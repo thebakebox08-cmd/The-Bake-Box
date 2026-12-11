@@ -24,7 +24,7 @@ export function HeroBento({ featuredProduct, storeSettings, onSelectProduct }: H
               Small-Batch Artisanal Bakery · Made Fresh Daily
             </p>
             <h1 className="font-display-tight text-espresso leading-[0.98] text-[clamp(2.25rem,4.5vw,3.5rem)] [text-wrap:balance]">
-              CAKES WORTH THE BOX.
+              ARTISANAL CAKES &amp; PASTRIES WORTH THE BOX.
             </h1>
             <p className="mt-4 text-sm sm:text-base text-espresso/85 leading-relaxed max-w-md font-medium">
               Handcrafted layer cakes, bento boxes, and freshly baked pastries made with Belgian
@@ -53,6 +53,8 @@ export function HeroBento({ featuredProduct, storeSettings, onSelectProduct }: H
               src={HERO_CAKE_IMAGE}
               alt="Signature Belgian Dark Chocolate Truffle Layer Cake"
               className="w-full h-full object-cover"
+              loading="eager"
+              fetchPriority="high"
             />
           </div>
         </div>

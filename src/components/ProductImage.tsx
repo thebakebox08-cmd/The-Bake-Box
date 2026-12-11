@@ -5,9 +5,28 @@ interface ProductImageProps {
   src: string;
   alt: string;
   className?: string;
+  /** Lazy by default. The hero/LCP image should pass `eager`. */
+  loading?: 'lazy' | 'eager';
+  fetchPriority?: 'high' | 'low' | 'auto';
 }
 
-export function ProductImage({ src, alt, className = '' }: ProductImageProps) {
+/**
+ * Only bundled local assets get a WebP sibling. Remote CMS/Firestore URLs keep
+ * their original `src` untouched.
+ */
+function webpVariant(src: string): string | null {
+  return /^\/src\/assets\/images\/[^/]+\.jpe?g$/i.test(src)
+    ? src.replace(/\.jpe?g$/i, '.webp')
+    : null;
+}
+
+export function ProductImage({
+  src,
+  alt,
+  className = '',
+  loading = 'lazy',
+  fetchPriority = 'auto',
+}: ProductImageProps) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -29,13 +48,26 @@ export function ProductImage({ src, alt, className = '' }: ProductImageProps) {
     );
   }
 
-  return (
+  const img = (
     <img
       src={src}
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}
+      loading={loading}
+      decoding="async"
+      fetchPriority={fetchPriority}
     />
+  );
+
+  const webp = webpVariant(src);
+  if (!webp) return img;
+
+  return (
+    <picture>
+      <source srcSet={webp} type="image/webp" />
+      {img}
+    </picture>
   );
 }

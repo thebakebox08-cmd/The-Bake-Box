@@ -3,42 +3,76 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>THE BAKE BOX — Artisanal Cakes &amp; Pastry Studio</title>
+    <meta name="theme-color" content="#442116" />
+    <title>THE BAKE BOX — Custom Cakes, Bento Cakes &amp; Fresh Pastries</title>
     <meta
       name="description"
-      content="Order handcrafted Belgian truffle cakes, bento cakes, and keepsake pastry boxes fresh daily from THE BAKE BOX. Match cravings or cake photos and order via WhatsApp."
+      content="Order handcrafted custom cakes, bento cakes and fresh pastry boxes from THE BAKE BOX. Eggless options, same-day pickup and local delivery. Order on WhatsApp."
     />
+
+    <!-- Absolute origin resolved at build/serve time; read by src/lib/seo.ts -->
+    <meta name="site-url" content="__SITE_URL__" />
+
+    <!-- Canonical (absolute, injected at build/serve time via vite.config.ts __SITE_URL__) -->
+    <link rel="canonical" href="__SITE_URL__/" />
+
+    <!-- Icons -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 
     <!-- OpenGraph Social Share Card -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="THE BAKE BOX" />
-    <meta property="og:title" content="THE BAKE BOX — Artisanal Cakes &amp; Pastry Studio" />
+    <meta property="og:locale" content="en_IN" />
+    <meta property="og:title" content="THE BAKE BOX — Custom Cakes, Bento Cakes &amp; Fresh Pastries" />
     <meta
       property="og:description"
-      content="Handcrafted layer cakes, bento cakes, and freshly baked pastries made with Belgian couverture chocolate and real Madagascar vanilla."
+      content="Handcrafted layer cakes, bento cakes, and freshly baked pastries made with Belgian couverture chocolate and real Madagascar vanilla. Order on WhatsApp."
     />
-    <meta property="og:image" content="/src/assets/images/hero_chocolate_truffle_1796994986907.jpg" />
+    <meta property="og:url" content="__SITE_URL__/" />
+    <meta property="og:image" content="__SITE_URL__/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Signature Belgian Dark Chocolate Truffle Cake from THE BAKE BOX" />
 
     <!-- Twitter / X Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="THE BAKE BOX — Artisanal Cakes &amp; Pastry Studio" />
+    <meta name="twitter:title" content="THE BAKE BOX — Custom Cakes, Bento Cakes &amp; Fresh Pastries" />
     <meta
       name="twitter:description"
-      content="Handcrafted layer cakes, bento cakes, and keepsake pastry boxes baked fresh daily with direct WhatsApp ordering."
+      content="Handcrafted layer cakes, bento cakes and pastries baked fresh daily. Direct WhatsApp ordering, same-day pickup and local delivery."
     />
-    <meta name="twitter:image" content="/src/assets/images/hero_chocolate_truffle_1796994986907.jpg" />
+    <meta name="twitter:image" content="__SITE_URL__/og-image.jpg" />
 
     <!-- Schema.org Bakery Structured Data -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "Bakery",
+        "@id": "__SITE_URL__/#bakery",
         "name": "THE BAKE BOX",
-        "description": "Small-batch artisanal bakery crafting celebration layer cakes, bento cakes, and keepsake pastry boxes.",
+        "description": "Small-batch artisanal bakery crafting celebration layer cakes, bento cakes, custom cakes and keepsake pastry boxes.",
+        "url": "__SITE_URL__/",
+        "telephone": "+918822102434",
         "servesCuisine": "Artisanal Bakery & Patisserie",
-        "openingHours": "Mo-Su 10:00-21:00",
         "priceRange": "₹₹",
-        "image": "/src/assets/images/hero_chocolate_truffle_1796994986907.jpg",
+        "currenciesAccepted": "INR",
+        "image": "__SITE_URL__/og-image.jpg",
+        "openingHoursSpecification": [
+          {
+            "@type": "OpeningHoursSpecification",
+            "dayOfWeek": [
+              "Monday",
+              "Tuesday",
+              "Wednesday",
+              "Thursday",
+              "Friday",
+              "Saturday",
+              "Sunday"
+            ],
+            "opens": "10:00",
+            "closes": "21:00"
+          }
+        ],
         "hasOfferCatalog": {
           "@type": "OfferCatalog",
           "name": "Daily Bakery Menu",

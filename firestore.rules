@@ -1,0 +1,270 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Shared Security Primitives
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && request.auth.token.email == 'thebakebox08@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints (Synchronized with firebase-blueprint.json)
+    // -------------------------------------------------------------------------
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'name',
+          'category',
+          'basePrice',
+          'flavorNote',
+          'description',
+          'image',
+          'isVisibleInMenu',
+          'isAvailable',
+          'isFeatured',
+          'egglessEnabled',
+          'egglessPrice',
+          'sizes',
+          'flavours',
+          'addons',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name',
+          'category',
+          'basePrice',
+          'flavorNote',
+          'description',
+          'image',
+          'isVisibleInMenu',
+          'isAvailable',
+          'isFeatured',
+          'egglessEnabled',
+          'egglessPrice',
+          'sizes',
+          'flavours',
+          'addons',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 150
+        && data.category in ['cakes', 'boxes', 'pastries']
+        && data.basePrice is number && data.basePrice >= 0 && data.basePrice <= 1000000
+        && data.flavorNote is string && data.flavorNote.size() <= 300
+        && data.description is string && data.description.size() <= 2000
+        && data.image is string && data.image.size() >= 1 && data.image.size() <= 900000
+        && data.isVisibleInMenu is bool
+        && data.isAvailable is bool
+        && data.isFeatured is bool
+        && data.egglessEnabled is bool
+        && data.egglessPrice is number && data.egglessPrice >= 0 && data.egglessPrice <= 100000
+        && data.sizes is list && data.sizes.size() <= 20
+        && (data.sizes.size() == 0 || data.sizes[0] is map)
+        && data.flavours is list && data.flavours.size() <= 20
+        && (data.flavours.size() == 0 || data.flavours[0] is map)
+        && data.addons is list && data.addons.size() <= 20
+        && (data.addons.size() == 0 || data.addons[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStoreSettings(data) {
+      return data.keys().hasAll([
+          'whatsappNumber',
+          'storeHours',
+          'storeLocation',
+          'currencySymbol',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'whatsappNumber',
+          'storeHours',
+          'storeLocation',
+          'currencySymbol',
+          'updatedAt'
+        ])
+        && data.whatsappNumber is string
+        && data.whatsappNumber.size() >= 7
+        && data.whatsappNumber.size() <= 20
+        && data.whatsappNumber.matches('^[0-9]+$')
+        && data.storeHours is string && data.storeHours.size() >= 1 && data.storeHours.size() <= 100
+        && data.storeLocation is string && data.storeLocation.size() <= 200
+        && data.currencySymbol is string && data.currencySymbol.size() >= 1 && data.currencySymbol.size() <= 6
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomStudio(data) {
+      return data.keys().hasAll([
+          'enabled',
+          'badge',
+          'heading',
+          'description',
+          'highlight1Badge',
+          'highlight1Title',
+          'highlight1Sub',
+          'highlight2Badge',
+          'highlight2Title',
+          'highlight2Sub',
+          'occasions',
+          'flavors',
+          'sizes',
+          'minNoticeDays',
+          'notesPlaceholder',
+          'submitButtonText',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'enabled',
+          'badge',
+          'heading',
+          'description',
+          'highlight1Badge',
+          'highlight1Title',
+          'highlight1Sub',
+          'highlight2Badge',
+          'highlight2Title',
+          'highlight2Sub',
+          'occasions',
+          'flavors',
+          'sizes',
+          'minNoticeDays',
+          'notesPlaceholder',
+          'submitButtonText',
+          'updatedAt'
+        ])
+        && data.enabled is bool
+        && data.badge is string && data.badge.size() <= 80
+        && data.heading is string && data.heading.size() >= 1 && data.heading.size() <= 120
+        && data.description is string && data.description.size() <= 1000
+        && data.highlight1Badge is string && data.highlight1Badge.size() <= 20
+        && data.highlight1Title is string && data.highlight1Title.size() <= 80
+        && data.highlight1Sub is string && data.highlight1Sub.size() <= 150
+        && data.highlight2Badge is string && data.highlight2Badge.size() <= 20
+        && data.highlight2Title is string && data.highlight2Title.size() <= 80
+        && data.highlight2Sub is string && data.highlight2Sub.size() <= 150
+        && data.occasions is list && data.occasions.size() <= 20
+        && (data.occasions.size() == 0 || data.occasions[0] is string)
+        && data.flavors is list && data.flavors.size() <= 30
+        && (data.flavors.size() == 0 || data.flavors[0] is string)
+        && data.sizes is list && data.sizes.size() <= 20
+        && (data.sizes.size() == 0 || data.sizes[0] is string)
+        && data.minNoticeDays is number && data.minNoticeDays >= 0 && data.minNoticeDays <= 365
+        && data.notesPlaceholder is string && data.notesPlaceholder.size() <= 300
+        && data.submitButtonText is string && data.submitButtonText.size() >= 1 && data.submitButtonText.size() <= 120
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules (Public Read, Verified Admin Write Only)
+    // -------------------------------------------------------------------------
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'category',
+          'basePrice',
+          'flavorNote',
+          'description',
+          'image',
+          'isVisibleInMenu',
+          'isAvailable',
+          'isFeatured',
+          'egglessEnabled',
+          'egglessPrice',
+          'sizes',
+          'flavours',
+          'addons',
+          'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    match /settings/store {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isAdmin()
+        && isValidStoreSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidStoreSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'whatsappNumber',
+          'storeHours',
+          'storeLocation',
+          'currencySymbol',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /settings/customStudio {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isAdmin()
+        && isValidCustomStudio(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidCustomStudio(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'enabled',
+          'badge',
+          'heading',
+          'description',
+          'highlight1Badge',
+          'highlight1Title',
+          'highlight1Sub',
+          'highlight2Badge',
+          'highlight2Title',
+          'highlight2Sub',
+          'occasions',
+          'flavors',
+          'sizes',
+          'minNoticeDays',
+          'notesPlaceholder',
+          'submitButtonText',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}

@@ -5,10 +5,21 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  // Absolute site origin used for SEO tags (canonical, og:image, JSON-LD url).
+  // __SITE_URL__ tokens in index.html are replaced at dev/serve/build time.
+  // Set APP_URL to the public production origin (e.g. https://thebakebox.in)
+  // before running `npm run build` for a production deployment.
+  const siteUrl = (process.env.APP_URL || 'http://localhost:3000').replace(/\/+$/, '');
   return {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'seo-site-url-tokens',
+        transformIndexHtml(html: string): string {
+          return html.split('__SITE_URL__').join(siteUrl);
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

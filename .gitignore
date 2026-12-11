@@ -8,3 +8,7 @@ coverage/
 !.env.example
 .playwright-cli/
 DRAFT_firestore.rules
+
+# ZCode Sites deploy artifacts
+.zcode-site/
+.zcode-site.json

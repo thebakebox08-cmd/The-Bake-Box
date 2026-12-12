@@ -1,9 +1,32 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset
+  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+  xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"
+>
   <url>
     <loc>https://the-bake-box.thebakebox08.workers.dev/</loc>
-    <lastmod>2026-12-11</lastmod>
+    <lastmod>2026-12-12</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://the-bake-box.thebakebox08.workers.dev/src/assets/images/hero_chocolate_truffle_1796994986907.webp</image:loc>
+      <image:title>Belgian dark chocolate truffle cake by THE BAKE BOX, Dibrugarh</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://the-bake-box.thebakebox08.workers.dev/src/assets/images/cake_cherry_vanilla_1796994987226.webp</image:loc>
+      <image:title>Cherry and vanilla layer cake by THE BAKE BOX</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://the-bake-box.thebakebox08.workers.dev/src/assets/images/cake_biscoff_bento_1796994986995.webp</image:loc>
+      <image:title>Biscoff caramel bento cake by THE BAKE BOX</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://the-bake-box.thebakebox08.workers.dev/src/assets/images/box_assorted_pastries_1796994987233.webp</image:loc>
+      <image:title>Assorted pastry keepsake box by THE BAKE BOX</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://the-bake-box.thebakebox08.workers.dev/src/assets/images/pastry_pistachio_tart_1796994986663.webp</image:loc>
+      <image:title>Pistachio raspberry tartlet by THE BAKE BOX</image:title>
+    </image:image>
   </url>
 </urlset>

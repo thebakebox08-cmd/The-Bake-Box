@@ -22,7 +22,7 @@ import serveHandler from 'serve-handler';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, 'dist');
 const INDEX_HTML = path.resolve(DIST_DIR, 'index.html');
-const PORT = 34567;
+const PORT = Number(process.env.PRERENDER_PORT) || 34567;
 const BASE_URL = `http://localhost:${PORT}`;
 
 // Step 0: parse --skip-build flag
@@ -102,7 +102,7 @@ async function main() {
     // Step 3: Fix canonical/og:url to the live deployed URL, then save
     const liveDomain = 'https://the-bake-box.thebakebox08.workers.dev/';
     const fixedHtml = renderedHtml
-      .replace(/http:\/\/localhost:34567\//g, liveDomain);
+      .replace(new RegExp(`http://localhost:${PORT}/`, 'g'), liveDomain);
     
     fs.writeFileSync(INDEX_HTML, fixedHtml);
     console.log('✅ Prerendered HTML saved to dist/index.html');

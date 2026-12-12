@@ -1,0 +1,41 @@
+# THE BAKE BOX
+
+> Small-batch artisanal bakery in Dibrugarh, Assam, India. Handcrafted celebration layer
+> cakes, bento cakes, and keepsake pastry boxes baked fresh daily. Custom cakes accepted
+> with photo matching and direct WhatsApp ordering.
+
+## Business
+
+- Name: THE BAKE BOX
+- Type: Bakery and patisserie
+- Address: Borborua, near Dristi Opticals, Dibrugarh, Assam 786007, India
+- Hours: Daily, 10:00 AM to 9:00 PM
+- Contact: WhatsApp +91 88221 02434
+- Currency: INR
+- Service area: Dibrugarh, Assam (pickup and local delivery)
+
+## Menu
+
+- Belgian Dark Chocolate Truffle Cake — INR 780
+- Classic Cherry & Vanilla Layer Cake — INR 750
+- Biscoff Caramel Bento Cake — INR 520
+- Assorted Pastry Box — INR 480
+- Pistachio Raspberry Tartlet — INR 290
+
+## Ordering
+
+- Custom cakes require at least two days notice.
+- Eggless versions available for most cakes at a small additional charge.
+- Orders are placed through the Custom Cake Studio on the site, which hands off to WhatsApp.
+
+## Pages
+
+- Home and menu: https://the-bake-box.thebakebox08.workers.dev/
+- Custom Cake Studio: https://the-bake-box.thebakebox08.workers.dev/#custom
+- FAQ: https://the-bake-box.thebakebox08.workers.dev/#faq
+- Contact: https://the-bake-box.thebakebox08.workers.dev/#contact
+
+## Notes
+
+- The storefront is a single-page site. All sections are anchor routes on the home URL.
+- Product prices and availability are managed in the bakery admin panel and may change.

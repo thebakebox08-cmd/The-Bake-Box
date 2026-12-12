@@ -246,7 +246,7 @@ export function SmartMenuSection({
                 aria-selected={active}
                 data-category={cat.key}
                 onClick={() => setActiveCategory(cat.key)}
-                className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                className={`px-3.5 py-3 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px] ${
                   active
                     ? 'bg-cream text-espresso shadow-sm'
                     : 'text-cocoa hover:text-espresso'
@@ -492,7 +492,7 @@ export function SmartMenuSection({
                       </span>
                     </div>
                     <span
-                      className={`px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                      className={`px-4 py-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px] ${
                         isOos
                           ? 'bg-espresso/10 text-cocoa'
                           : 'bg-cherry/10 text-cherry group-hover:bg-cherry group-hover:text-vanilla'

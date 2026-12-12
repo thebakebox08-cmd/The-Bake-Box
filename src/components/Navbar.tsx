@@ -132,21 +132,21 @@ export function Navbar({ onOpenAdmin, onOrderFeatured }: NavbarProps) {
           className="flex flex-col items-center justify-center gap-0.5 min-w-[64px] min-h-[44px] px-3 py-1 rounded-xl text-cherry transition-colors"
         >
           <Home className="w-4 h-4" aria-hidden="true" />
-          <span className="text-[11px] font-semibold leading-none">Home</span>
+          <span className="text-xs font-semibold leading-none">Home</span>
         </a>
         <a
           href="#menu"
           className="flex flex-col items-center justify-center gap-0.5 min-w-[64px] min-h-[44px] px-3 py-1 rounded-xl text-cocoa hover:text-espresso transition-colors"
         >
           <LayoutGrid className="w-4 h-4" aria-hidden="true" />
-          <span className="text-[11px] font-semibold leading-none">Menu</span>
+          <span className="text-xs font-semibold leading-none">Menu</span>
         </a>
         <a
           href="#custom"
           className="flex flex-col items-center justify-center gap-0.5 min-w-[64px] min-h-[44px] px-3 py-1 rounded-xl text-cocoa hover:text-espresso transition-colors"
         >
           <Sparkles className="w-4 h-4" aria-hidden="true" />
-          <span className="text-[11px] font-semibold leading-none">Custom</span>
+          <span className="text-xs font-semibold leading-none">Custom</span>
         </a>
         <button
           type="button"
@@ -154,7 +154,7 @@ export function Navbar({ onOpenAdmin, onOrderFeatured }: NavbarProps) {
           className="flex flex-col items-center justify-center gap-0.5 min-w-[64px] min-h-[44px] px-3 py-1 rounded-xl text-cocoa hover:text-cherry transition-colors"
         >
           <CakeSlice className="w-4 h-4" aria-hidden="true" />
-          <span className="text-[11px] font-semibold leading-none">Order</span>
+          <span className="text-xs font-semibold leading-none">Order</span>
         </button>
       </nav>
     </>

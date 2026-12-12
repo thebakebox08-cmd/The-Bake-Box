@@ -21,14 +21,15 @@ export function HeroBento({ featuredProduct, storeSettings, onSelectProduct }: H
         <div className="bento-tile lg:col-span-8 rounded-[24px] bg-biscuit/75 p-6 sm:p-10 flex flex-col justify-between relative overflow-hidden shadow-apple min-h-[380px] sm:min-h-[430px]">
           <div className="relative z-10 max-w-lg">
             <p className="text-xs font-bold tracking-[0.12em] uppercase text-espresso/80 mb-4">
-              Small-Batch Artisanal Bakery · Made Fresh Daily
+              Artisanal Bakery · Dibrugarh, Assam · Baked Daily
             </p>
             <h1 className="font-display-tight text-espresso leading-[0.98] text-[clamp(2.25rem,4.5vw,3.5rem)] [text-wrap:balance]">
               ARTISANAL CAKES &amp; PASTRIES WORTH THE BOX.
             </h1>
             <p className="mt-4 text-sm sm:text-base text-espresso/85 leading-relaxed max-w-md font-medium">
               Handcrafted layer cakes, bento boxes, and freshly baked pastries made with Belgian
-              couverture chocolate and real Madagascar vanilla.
+              couverture chocolate and real Madagascar vanilla. Baked fresh daily and delivered
+              across Dibrugarh, Assam.
             </p>
           </div>
 

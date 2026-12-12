@@ -8,6 +8,9 @@ interface ProductImageProps {
   /** Lazy by default. The hero/LCP image should pass `eager`. */
   loading?: 'lazy' | 'eager';
   fetchPriority?: 'high' | 'low' | 'auto';
+  /** Intrinsic dimensions reserve layout space (CLS). Defaults match bundled assets. */
+  width?: number;
+  height?: number;
 }
 
 /**
@@ -26,6 +29,8 @@ export function ProductImage({
   className = '',
   loading = 'lazy',
   fetchPriority = 'auto',
+  width = 1200,
+  height = 896,
 }: ProductImageProps) {
   const [failed, setFailed] = useState(false);
 
@@ -58,6 +63,8 @@ export function ProductImage({
       loading={loading}
       decoding="async"
       fetchPriority={fetchPriority}
+      width={width}
+      height={height}
     />
   );
 

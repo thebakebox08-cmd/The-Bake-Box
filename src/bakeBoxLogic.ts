@@ -107,6 +107,31 @@ export function calculateItemTotal(
 }
 
 /**
+ * Posts the inquiry to the worker so customer details never enter a URL.
+ * A hidden form keeps the new-tab behaviour and the mobile WhatsApp redirect.
+ */
+function submitInquiry(message: string): { ok: boolean; url: string } {
+  const endpoint = '/api/whatsapp-order';
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = endpoint;
+  form.target = '_blank';
+  form.style.display = 'none';
+
+  const input = document.createElement('input');
+  input.type = 'hidden';
+  input.name = 'text';
+  input.value = message;
+  form.appendChild(input);
+
+  document.body.appendChild(form);
+  form.submit();
+  form.remove();
+
+  return { ok: true, url: endpoint };
+}
+
+/**
  * Opens the WhatsApp order redirect endpoint.
  * The server reads the whatsappNumber securely using the service role key
  * and redirects to https://wa.me/<number>?text=... (mobile) or shows a
@@ -139,11 +164,7 @@ export async function openWhatsAppProductOrder(params: {
     `• Customer: ${params.customerName} (${params.customerPhone})`,
   ].filter(Boolean);
 
-  const message = encodeURIComponent(lines.join('\n'));
-  const endpoint = `/api/whatsapp-order?text=${message}`;
-  const w = window.open(endpoint, '_blank');
-  // If window.open returns null the popup was blocked by the browser.
-  return { ok: !!w, url: endpoint };
+  return submitInquiry(lines.join('\n'));
 }
 
 /**
@@ -173,10 +194,7 @@ export async function openWhatsAppCustomCakeInquiry(params: {
     params.notes ? `• Design Notes: ${params.notes}` : null,
   ].filter(Boolean);
 
-  const message = encodeURIComponent(lines.join('\n'));
-  const endpoint = `/api/whatsapp-order?text=${message}`;
-  const w = window.open(endpoint, '_blank');
-  return { ok: !!w, url: endpoint };
+  return submitInquiry(lines.join('\n'));
 }
 
 // Legacy aliases for backward compatibility (deprecated - use async versions above)

@@ -8,6 +8,50 @@
 
 const KEEPALIVE_PATH = '/rest/v1/products?select=id&limit=1';
 const WHATSAPP_ORDER_PATH = '/api/whatsapp-order';
+const MAX_MESSAGE_LENGTH = 2000;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX = 12;
+
+/** Per-isolate throttle. Cloudflare isolates are per-location and short-lived. */
+const rateBuckets = new Map();
+
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Content-Security-Policy':
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
+};
+
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function isRateLimited(request) {
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  const now = Date.now();
+  const bucket = rateBuckets.get(ip);
+
+  if (!bucket || now - bucket.start > RATE_LIMIT_WINDOW_MS) {
+    rateBuckets.set(ip, { start: now, count: 1 });
+    if (rateBuckets.size > 5000) {
+      for (const [key, value] of rateBuckets) {
+        if (now - value.start > RATE_LIMIT_WINDOW_MS) rateBuckets.delete(key);
+      }
+    }
+    return false;
+  }
+
+  bucket.count += 1;
+  return bucket.count > RATE_LIMIT_MAX;
+}
+
 
 const NOT_FOUND_HTML = `<!doctype html>
 <html lang="en">
@@ -37,7 +81,13 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // Handle WhatsApp order redirect endpoint
+    // Force HTTPS at the edge, independent of zone-level settings.
+    if (url.protocol === 'http:') {
+      url.protocol = 'https:';
+      return Response.redirect(url.toString(), 308);
+    }
+
+    // Handle WhatsApp order endpoint (POST only: customer details stay out of URLs)
     if (url.pathname === WHATSAPP_ORDER_PATH) {
       return handleWhatsAppOrder(request, url, env);
     }
@@ -55,7 +105,7 @@ export default {
     if (!isRoot && isFallback) {
       return new Response(NOT_FOUND_HTML, {
         status: 404,
-        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        headers: { 'Content-Type': 'text/html; charset=utf-8', ...SECURITY_HEADERS },
       });
     }
 
@@ -92,12 +142,44 @@ async function pingSupabase(env) {
 }
 
 async function handleWhatsAppOrder(request, url, env) {
-  // Only allow GET requests
-  if (url.searchParams.get('text') === null) {
-    return new Response('Missing required parameter: text', { status: 400 });
+  if (request.method !== 'POST') {
+    return new Response('Method not allowed', {
+      status: 405,
+      headers: { Allow: 'POST', ...SECURITY_HEADERS },
+    });
   }
 
-  const messageText = url.searchParams.get('text') || '';
+  if (isRateLimited(request)) {
+    return new Response('Too many requests', {
+      status: 429,
+      headers: { 'Retry-After': '60', ...SECURITY_HEADERS },
+    });
+  }
+
+  let messageText = '';
+  try {
+    const contentType = request.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const body = await request.json();
+      messageText = typeof body?.text === 'string' ? body.text : '';
+    } else {
+      const form = await request.formData();
+      const value = form.get('text');
+      messageText = typeof value === 'string' ? value : '';
+    }
+  } catch {
+    return new Response('Invalid request body', { status: 400, headers: SECURITY_HEADERS });
+  }
+
+  messageText = messageText.trim();
+
+  if (!messageText) {
+    return new Response('Missing required field: text', { status: 400, headers: SECURITY_HEADERS });
+  }
+
+  if (messageText.length > MAX_MESSAGE_LENGTH) {
+    return new Response('Message too long', { status: 413, headers: SECURITY_HEADERS });
+  }
 
   try {
     // Fetch whatsappNumber from Supabase using service role key (server-side only)
@@ -111,13 +193,13 @@ async function handleWhatsAppOrder(request, url, env) {
 
     if (!settingsRes.ok) {
       console.error(`Failed to fetch whatsappNumber: ${settingsRes.status}`);
-      return new Response('Configuration error', { status: 500 });
+      return new Response('Configuration error', { status: 500, headers: SECURITY_HEADERS });
     }
 
     const settings = await settingsRes.json();
     if (!settings?.length || !settings[0].whatsappNumber) {
       console.error('whatsappNumber not configured');
-      return new Response('WhatsApp not configured', { status: 503 });
+      return new Response('WhatsApp not configured', { status: 503, headers: SECURITY_HEADERS });
     }
 
     const waNumber = settings[0].whatsappNumber.replace(/\D/g, '');
@@ -158,17 +240,13 @@ async function handleWhatsAppOrder(request, url, env) {
     <body>
       <div class="card">
         <h1>Your inquiry is ready</h1>
-        <div class="msg" id="msg">${'Hello THE BAKE BOX! I\'d like to place an order:'}\n• Item: <strong>Custom Cake</strong>\n• Name: <strong id="name">Guest</strong>\n• Phone: <strong id="phone">+91 98765 43210</strong></div>
+        <div class="msg" id="msg">Your message is ready. Open WhatsApp to send it to our kitchen.</div>
         <div>
           <a href="${cleanWaUrl}" class="btn btn-app" target="_blank" rel="noopener noreferrer">Open on WhatsApp</a>
           <a href="${cleanWebUrl}" class="btn btn-web" target="_blank" rel="noopener noreferrer">Continue on WhatsApp Web</a>
         </div>
-        <div class="copy">Message: <code>${messageText.slice(0, 80)}${messageText.length > 80 ? '...' : ''}</code></div>
+        <div class="copy">Message: <code>${escapeHtml(messageText.slice(0, 80))}${messageText.length > 80 ? '...' : ''}</code></div>
       </div>
-      <script>
-        // Try to open WhatsApp app focus after page load, but keep the page as fallback
-        setTimeout(() => { window.focus(); }, 100);
-      </script>
     </body>
   </html>
   `;
@@ -176,10 +254,11 @@ async function handleWhatsAppOrder(request, url, env) {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store, must-revalidate',
+        ...SECURITY_HEADERS,
       },
     });
   } catch (err) {
     console.error('WhatsApp order error:', err);
-    return new Response('Internal server error', { status: 500 });
+    return new Response('Internal server error', { status: 500, headers: SECURITY_HEADERS });
   }
 }

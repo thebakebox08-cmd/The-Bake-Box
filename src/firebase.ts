@@ -3,6 +3,10 @@ import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
+// Prerender/build-time flag: if true, Firebase is not initialized
+// This allows the app to render with seed data during static generation
+const isPrerender = import.meta.env.VITE_PRERENDER === 'true';
+
 export enum OperationType {
   CREATE = 'create',
   UPDATE = 'update',
@@ -33,7 +37,7 @@ let app: FirebaseApp | null = null;
 let dbInstance: Firestore | null = null;
 let authInstance: Auth | null = null;
 
-if (firebaseConfig?.apiKey && firebaseConfig?.projectId) {
+if (!isPrerender && firebaseConfig?.apiKey && firebaseConfig?.projectId) {
   app = initializeApp(firebaseConfig);
   dbInstance = firebaseConfig.firestoreDatabaseId
     ? getFirestore(app, firebaseConfig.firestoreDatabaseId)

@@ -1,5 +1,3 @@
-import { AUTHORIZED_ADMIN_EMAIL } from './types/bakery';
-
 export interface PriceOption {
   label: string;
   price: number;
@@ -55,14 +53,17 @@ export function isAuthorizedAdminUser(
     emailVerified?: boolean;
     email_confirmed_at?: string | null;
     isAnonymous?: boolean;
-  } | null | undefined,
-  authorizedEmail: string = AUTHORIZED_ADMIN_EMAIL
+    app_metadata?: Record<string, unknown>;
+    user_metadata?: Record<string, unknown>;
+  } | null | undefined
 ): boolean {
   if (!user || user.isAnonymous || !user.email) return false;
   // Firebase exposed `emailVerified`; Supabase exposes `email_confirmed_at`.
   const verified = user.emailVerified ?? Boolean(user.email_confirmed_at);
   if (!verified) return false;
-  return user.email.trim().toLowerCase() === authorizedEmail.trim().toLowerCase();
+  // Supabase JWT check: app_metadata.role === 'admin'
+  const appMeta = user.app_metadata ?? user.user_metadata ?? {};
+  return appMeta.role === 'admin';
 }
 
 export function getStartingPrice(item: Pick<ProductItem, 'basePrice' | 'sizes'>): number {
@@ -105,6 +106,80 @@ export function calculateItemTotal(
   return total;
 }
 
+/**
+ * Opens the WhatsApp order redirect endpoint.
+ * The server reads the whatsappNumber securely using the service role key
+ * and redirects to https://wa.me/<number>?text=... (mobile) or shows a
+ * handoff page with app/web buttons (desktop).
+ * Returns { ok, url } so callers can attach fallback UI.
+ */
+export async function openWhatsAppProductOrder(params: {
+  currencySymbol: string;
+  item: ProductItem;
+  sizeLabel: string;
+  flavourLabel: string;
+  isEggless: boolean;
+  addons: string[];
+  messageNote?: string;
+  totalPrice: number;
+  customerName: string;
+  customerPhone: string;
+}): Promise<{ ok: boolean; url: string }> {
+  const sym = params.currencySymbol || '₹';
+  const formattedTotal = `${sym}${Number(params.totalPrice || 0).toLocaleString('en-IN')}`;
+  const lines = [
+    `Hello THE BAKE BOX! I'd like to place an order:`,
+    `• Item: ${params.item.name}`,
+    `• Size/Portion: ${params.sizeLabel}`,
+    `• Flavour: ${params.flavourLabel}`,
+    `• Eggless: ${params.isEggless ? 'Yes (100% Eggless)' : 'Regular'}`,
+    params.addons.length ? `• Add-ons: ${params.addons.join(', ')}` : null,
+    params.messageNote ? `• Cake Message: ${params.messageNote}` : null,
+    `• Total Price: ${formattedTotal}`,
+    `• Customer: ${params.customerName} (${params.customerPhone})`,
+  ].filter(Boolean);
+
+  const message = encodeURIComponent(lines.join('\n'));
+  const endpoint = `/api/whatsapp-order?text=${message}`;
+  const w = window.open(endpoint, '_blank');
+  // If window.open returns null the popup was blocked by the browser.
+  return { ok: !!w, url: endpoint };
+}
+
+/**
+ * Opens the WhatsApp custom cake inquiry redirect endpoint.
+ * The server reads the whatsappNumber securely using the service role key
+ * and redirects to https://wa.me/<number>?text=... (mobile) or shows a
+ * handoff page with app/web buttons (desktop).
+ * Returns { ok, url } so callers can attach fallback UI.
+ */
+export async function openWhatsAppCustomCakeInquiry(params: {
+  occasion: string;
+  flavor: string;
+  size: string;
+  date: string;
+  name: string;
+  phone: string;
+  notes?: string;
+}): Promise<{ ok: boolean; url: string }> {
+  const lines = [
+    `Hello THE BAKE BOX! Custom Cake Inquiry:`,
+    `• Occasion: ${params.occasion}`,
+    `• Flavor: ${params.flavor}`,
+    `• Size: ${params.size}`,
+    `• Date Needed: ${params.date}`,
+    `• Name: ${params.name}`,
+    `• Phone: ${params.phone}`,
+    params.notes ? `• Design Notes: ${params.notes}` : null,
+  ].filter(Boolean);
+
+  const message = encodeURIComponent(lines.join('\n'));
+  const endpoint = `/api/whatsapp-order?text=${message}`;
+  const w = window.open(endpoint, '_blank');
+  return { ok: !!w, url: endpoint };
+}
+
+// Legacy aliases for backward compatibility (deprecated - use async versions above)
 export function buildWhatsAppProductUrl(params: {
   whatsappNumber: string;
   currencySymbol: string;
@@ -131,9 +206,7 @@ export function buildWhatsAppProductUrl(params: {
     `• Total Price: ${formattedTotal}`,
     `• Customer: ${params.customerName} (${params.customerPhone})`,
   ].filter(Boolean);
-
-  const waNum = (params.whatsappNumber || '919876543210').replace(/\D/g, '');
-  return `https://wa.me/${waNum}?text=${encodeURIComponent(lines.join('\n'))}`;
+  return `/api/whatsapp-order?text=${encodeURIComponent(lines.join('\n'))}`;
 }
 
 export function buildWhatsAppCustomCakeUrl(params: {
@@ -156,7 +229,5 @@ export function buildWhatsAppCustomCakeUrl(params: {
     `• Phone: ${params.phone}`,
     params.notes ? `• Design Notes: ${params.notes}` : null,
   ].filter(Boolean);
-
-  const waNum = (params.whatsappNumber || '919876543210').replace(/\D/g, '');
-  return `https://wa.me/${waNum}?text=${encodeURIComponent(lines.join('\n'))}`;
+  return `/api/whatsapp-order?text=${encodeURIComponent(lines.join('\n'))}`;
 }

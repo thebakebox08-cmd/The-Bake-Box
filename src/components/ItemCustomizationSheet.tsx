@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MessageCircle, X } from 'lucide-react';
 import {
-  buildWhatsAppProductUrl,
+  openWhatsAppProductOrder,
   calculateItemTotal,
   formatCurrency,
 } from '../bakeBoxLogic';
@@ -11,7 +11,6 @@ import { ProductImage } from './ProductImage';
 interface ItemCustomizationSheetProps {
   item: Product | null;
   currencySymbol: string;
-  whatsappNumber: string;
   onClose: () => void;
   onOrderReady: (waUrl: string) => void;
   onValidationError: (message: string) => void;
@@ -20,7 +19,6 @@ interface ItemCustomizationSheetProps {
 export function ItemCustomizationSheet({
   item,
   currencySymbol,
-  whatsappNumber,
   onClose,
   onOrderReady,
   onValidationError,
@@ -74,12 +72,16 @@ export function ItemCustomizationSheet({
     });
   }
 
-  function handleWhatsAppSubmit() {
+  async function handleWhatsAppSubmit() {
     if (!item || isOos) return;
     const name = customerName.trim();
     const phone = customerPhone.trim();
     if (!name || !phone) {
       onValidationError('Please enter your name and phone number to order.');
+      return;
+    }
+    if (!/^[0-9+\s]+$/.test(phone) || phone.replace(/[+\s]/g, '').length < 7) {
+      onValidationError('Please enter a valid phone number (at least 7 digits including country code).');
       return;
     }
 
@@ -91,8 +93,7 @@ export function ItemCustomizationSheet({
           .filter((lbl): lbl is string => Boolean(lbl))
       : [];
 
-    const waUrl = buildWhatsAppProductUrl({
-      whatsappNumber,
+    const result = await openWhatsAppProductOrder({
       currencySymbol,
       item,
       sizeLabel,
@@ -105,8 +106,7 @@ export function ItemCustomizationSheet({
       customerPhone: phone,
     });
 
-    window.open(waUrl, '_blank', 'noopener,noreferrer');
-    onOrderReady(waUrl);
+    onOrderReady(result.url);
     onClose();
   }
 

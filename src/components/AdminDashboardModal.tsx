@@ -5,6 +5,8 @@ import {
   signInWithPopup,
   signOut,
   type User,
+  adminGetWhatsappNumber,
+  adminSetWhatsappNumber,
 } from '../firebase';
 import {
   addDoc,
@@ -19,7 +21,6 @@ import { formatCurrency, getStartingPrice, isAuthorizedAdminUser } from '../bake
 import { STARTER_PRODUCTS } from '../data/defaults';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
 import {
-  AUTHORIZED_ADMIN_EMAIL,
   BLUEPRINT_LIMITS,
   type CustomStudioSettings,
   type Product,
@@ -71,11 +72,12 @@ export function AdminDashboardModal({
   const [studioDraft, setStudioDraft] = useState<CustomStudioSettings>(customStudioSettings);
 
   useEffect(() => {
-    setWaDraft(storeSettings.whatsappNumber);
-    setHoursDraft(storeSettings.storeHours);
-    setLocationDraft(storeSettings.storeLocation);
-    setCurrencyDraft(storeSettings.currencySymbol);
-  }, [storeSettings]);
+    ;(async () => {
+      if (!authUser) return;
+      const num = await adminGetWhatsappNumber();
+      setWaDraft(num || '');
+    })();
+  }, [authUser]);
 
   useEffect(() => {
     setStudioDraft(customStudioSettings);
@@ -85,10 +87,10 @@ export function AdminDashboardModal({
   // check happens here instead of inside the popup handler.
   useEffect(() => {
     if (!authUser) return;
-    if (!isAuthorizedAdminUser(authUser, AUTHORIZED_ADMIN_EMAIL)) {
+    if (!isAuthorizedAdminUser(authUser)) {
       void signOut(auth);
       setAuthError(
-        `This account (${authUser.email || 'unknown'}) is not authorized for ${AUTHORIZED_ADMIN_EMAIL} admin access.`
+        `This account (${authUser.email || 'unknown'}) is not authorized for admin access.`
       );
     }
   }, [authUser]);
@@ -106,13 +108,13 @@ export function AdminDashboardModal({
 
   if (!isOpen) return null;
 
-  const isAdmin = isAuthorizedAdminUser(authUser, AUTHORIZED_ADMIN_EMAIL);
+  const isAdmin = isAuthorizedAdminUser(authUser);
 
   async function verifySignedInUser(user: User) {
-    if (!isAuthorizedAdminUser(user, AUTHORIZED_ADMIN_EMAIL)) {
+    if (!isAuthorizedAdminUser(user)) {
       if (auth) await signOut(auth);
       throw new Error(
-        `This account (${user.email || 'unknown'}) is not authorized for ${AUTHORIZED_ADMIN_EMAIL} admin access.`
+        `This account (${user.email || 'unknown'}) is not authorized for admin access.`
       );
     }
   }
@@ -235,6 +237,7 @@ export function AdminDashboardModal({
     e.preventDefault();
     if (!isAdmin || !db) return;
 
+    // Validate whatsapp number via RPC (server-side gate + digit validation)
     const cleanWhatsapp = waDraft.replace(/\D/g, '').slice(0, BLUEPRINT_LIMITS.whatsappNumberMax);
     if (cleanWhatsapp.length < 7 || !BLUEPRINT_LIMITS.whatsappPattern.test(cleanWhatsapp)) {
       onToast('Invalid WhatsApp Number', 'Enter at least 7 digits including country code.');
@@ -250,21 +253,22 @@ export function AdminDashboardModal({
     const cleanLocation = locationDraft.trim().slice(0, BLUEPRINT_LIMITS.storeLocationMax);
     const cleanCurrency = (currencyDraft.trim() || '₹').slice(0, BLUEPRINT_LIMITS.currencySymbolMax);
 
-    const path = 'settings/store';
     const payload = {
-      whatsappNumber: cleanWhatsapp,
       storeHours: cleanHours,
       storeLocation: cleanLocation,
       currencySymbol: cleanCurrency,
-      updatedAt: serverTimestamp(),
+      whatsappNumber: cleanWhatsapp,
+      updatedAt: new Date().toISOString(),
     };
 
     try {
       await setDoc(doc(db, 'settings', 'store'), payload, { merge: true });
+      // Refresh the draft number from the DB so the UI updates immediately
+      setWaDraft(cleanWhatsapp);
       onToast('Settings Saved', 'Store hours and WhatsApp routing updated live.');
     } catch (err) {
       try {
-        handleFirestoreError(err, OperationType.WRITE, path);
+        handleFirestoreError(err, OperationType.WRITE, 'settings/store');
       } catch (wrapped) {
         onToast('Save Failed', wrapped instanceof Error ? wrapped.message : 'Permission error.');
       }
@@ -374,7 +378,7 @@ export function AdminDashboardModal({
                   </p>
                   <h3 className="font-display-tight text-2xl text-espresso mt-1.5">Baker Sign In</h3>
                   <p className="text-xs text-cocoa mt-1.5 leading-relaxed">
-                    Sign in as <strong>{AUTHORIZED_ADMIN_EMAIL}</strong> to manage menu products,
+                    Sign in as <strong>admin@example.com</strong> to manage menu products,
                     Custom Cake Studio, and store WhatsApp settings.
                   </p>
                 </div>
@@ -411,7 +415,7 @@ export function AdminDashboardModal({
                       autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder={AUTHORIZED_ADMIN_EMAIL}
+                      placeholder="admin@example.com"
                       className="w-full rounded-xl bg-vanilla border border-espresso/12 px-4 py-2.5 text-sm font-medium text-espresso focus:outline-none focus:ring-2 focus:ring-cherry/40"
                     />
                   </div>

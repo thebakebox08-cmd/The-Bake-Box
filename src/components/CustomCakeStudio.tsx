@@ -1,17 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { buildWhatsAppCustomCakeUrl } from '../bakeBoxLogic';
+import { openWhatsAppCustomCakeInquiry } from '../bakeBoxLogic';
 import type { CustomStudioSettings } from '../types/bakery';
 
 interface CustomCakeStudioProps {
   config: CustomStudioSettings;
-  whatsappNumber: string;
   onInquirySent: (waUrl: string) => void;
+  onValidationError: (message: string) => void;
 }
 
 export function CustomCakeStudio({
   config,
-  whatsappNumber,
   onInquirySent,
+  onValidationError,
 }: CustomCakeStudioProps) {
   const occasions = config.occasions.length > 0 ? config.occasions : ['Birthday'];
   const flavors = config.flavors.length > 0 ? config.flavors : ['Signature Flavor'];
@@ -50,21 +50,36 @@ export function CustomCakeStudio({
 
   if (config.enabled === false) return null;
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const waUrl = buildWhatsAppCustomCakeUrl({
-      whatsappNumber,
+
+    // Validate before submitting
+    const nameVal = name.trim();
+    const phoneVal = phone.trim();
+    if (!nameVal || nameVal.length < 2) {
+      onValidationError('Please enter your name (at least 2 characters).');
+      return;
+    }
+    if (!phoneVal || !/^[0-9+\s]+$/.test(phoneVal) || phoneVal.replace(/[+\s]/g, '').length < 7) {
+      onValidationError('Please enter a valid phone number (at least 7 digits including country code).');
+      return;
+    }
+    if (!date || date < minDateIso) {
+      onValidationError('Please select a valid pickup/delivery date.');
+      return;
+    }
+
+    const result = await openWhatsAppCustomCakeInquiry({
       occasion: selectedOccasion,
       flavor,
       size,
       date,
-      name: name.trim(),
-      phone: phone.trim(),
+      name: nameVal,
+      phone: phoneVal,
       notes: notes.trim(),
     });
 
-    window.open(waUrl, '_blank', 'noopener,noreferrer');
-    onInquirySent(waUrl);
+    onInquirySent(result.url);
     setName('');
     setPhone('');
     setNotes('');
@@ -228,7 +243,7 @@ export function CustomCakeStudio({
               required
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="e.g., +91 98765 43210"
+              placeholder="e.g., +91 xxxxx xxxxx"
               className="w-full rounded-xl bg-vanilla/85 border border-espresso/12 px-4 py-3 text-sm font-medium text-espresso placeholder:text-cocoa/60 focus:outline-none focus:ring-2 focus:ring-cherry/40"
             />
           </div>

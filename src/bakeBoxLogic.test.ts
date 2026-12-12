@@ -30,33 +30,29 @@ test('isAuthorizedAdminUid rejects anonymous or mismatched UIDs', () => {
   assert.equal(isAuthorizedAdminUid({ uid: 'admin-123', isAnonymous: false }, 'admin-123'), true);
 });
 
-test('isAuthorizedAdminUser requires verified matching admin email', () => {
-  assert.equal(isAuthorizedAdminUser(null, 'thebakebox08@gmail.com'), false);
+test('isAuthorizedAdminUser requires verified user with admin role in app_metadata', () => {
+  assert.equal(isAuthorizedAdminUser(null), false);
   assert.equal(
     isAuthorizedAdminUser(
-      { uid: 'u1', email: 'thebakebox08@gmail.com', emailVerified: false, isAnonymous: false },
-      'thebakebox08@gmail.com'
+      { uid: 'u1', email: 'admin@example.com', emailVerified: false, isAnonymous: false }
     ),
     false
   );
   assert.equal(
     isAuthorizedAdminUser(
-      { uid: 'u2', email: 'other@gmail.com', emailVerified: true, isAnonymous: false },
-      'thebakebox08@gmail.com'
+      { uid: 'u2', email: 'other@gmail.com', emailVerified: true, isAnonymous: false }
     ),
     false
   );
   assert.equal(
     isAuthorizedAdminUser(
-      { uid: 'u3', email: 'thebakebox08@gmail.com', emailVerified: true, isAnonymous: true },
-      'thebakebox08@gmail.com'
+      { uid: 'u3', email: 'admin@example.com', emailVerified: true, isAnonymous: true }
     ),
     false
   );
   assert.equal(
     isAuthorizedAdminUser(
-      { uid: 'u4', email: 'TheBakeBox08@gmail.com', emailVerified: true, isAnonymous: false },
-      'thebakebox08@gmail.com'
+      { uid: 'u4', email: 'TheBakeBox08@gmail.com', emailVerified: true, isAnonymous: false, app_metadata: { role: 'admin' } }
     ),
     true
   );

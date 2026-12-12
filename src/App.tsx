@@ -109,7 +109,8 @@ function StorefrontApp() {
 
     const fetchStoreSettings = async () => {
       try {
-        const { data, error } = await supabase.from('settings_store').select('*').single();
+        // Exclude whatsappNumber from public query - it's sensitive and used server-side only
+        const { data, error } = await supabase.from('settings_store').select('storeHours, storeLocation, currencySymbol, updatedAt').single();
         if (error) throw error;
         if (data) setStoreSettings(data as StoreSettings);
       } catch (err: any) {
@@ -176,7 +177,6 @@ function StorefrontApp() {
 
         <CustomCakeStudio
           config={customStudioSettings}
-          whatsappNumber={storeSettings.whatsappNumber}
           onInquirySent={(waUrl) =>
             showToast(
               'WhatsApp Ready',
@@ -185,6 +185,7 @@ function StorefrontApp() {
               'Open WhatsApp'
             )
           }
+          onValidationError={(msg) => showToast('Details Needed', msg)}
         />
       </main>
 
@@ -193,7 +194,6 @@ function StorefrontApp() {
       <ItemCustomizationSheet
         item={selectedItem}
         currencySymbol={storeSettings.currencySymbol}
-        whatsappNumber={storeSettings.whatsappNumber}
         onClose={() => setSelectedItem(null)}
         onOrderReady={(waUrl) =>
           showToast(

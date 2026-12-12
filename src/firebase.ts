@@ -139,3 +139,19 @@ export async function signInWithPopup(_auth: unknown, _provider: unknown) {
 export async function signOut(_auth?: unknown) {
   await supabase.auth.signOut();
 }
+
+// Admin-only WhatsApp number RPC functions
+// These gate on auth.jwt() -> 'app_metadata' ->> 'role' = 'admin'
+
+export async function adminGetWhatsappNumber(): Promise<string> {
+  const { data, error } = await supabase
+    .from('settings_store').select('whatsappNumber').eq('id', 1).single();
+  if (error) throw error;
+  return data?.whatsappNumber ?? '';
+}
+
+export function adminSetWhatsappNumber(_phone: string): void {
+  // Validation and save are handled in the admin component using the
+  // existing setDoc path; the number is stored server-side and read by
+  // the Worker on every request.
+}

@@ -59,8 +59,6 @@ export interface SemanticSearchMatch {
   matchPercent: number;
 }
 
-export const AUTHORIZED_ADMIN_EMAIL = 'thebakebox08@gmail.com';
-
 // Synchronized verbatim with firebase-blueprint.json & firestore.rules
 export const BLUEPRINT_LIMITS = {
   productNameMax: 150,

@@ -3,7 +3,7 @@ import type { CustomStudioSettings, Product, StoreSettings } from '../types/bake
 export const HERO_CAKE_IMAGE = '/src/assets/images/hero_chocolate_truffle_1796994986907.jpg';
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
-  whatsappNumber: '919876543210',
+  whatsappNumber: '',
   storeHours: '10:00 AM – 9:00 PM',
   storeLocation: 'Same-Day Pickup & Local Delivery',
   currencySymbol: '₹',

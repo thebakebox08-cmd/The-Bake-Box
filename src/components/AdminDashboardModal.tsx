@@ -5,7 +5,7 @@ import {
   signInWithPopup,
   signOut,
   type User,
-} from 'firebase/auth';
+} from '../firebase';
 import {
   addDoc,
   collection,
@@ -14,7 +14,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
-} from 'firebase/firestore';
+} from '../firebase';
 import { formatCurrency, getStartingPrice, isAuthorizedAdminUser } from '../bakeBoxLogic';
 import { STARTER_PRODUCTS } from '../data/defaults';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
@@ -81,6 +81,18 @@ export function AdminDashboardModal({
     setStudioDraft(customStudioSettings);
   }, [customStudioSettings]);
 
+  // Supabase restores the OAuth session via redirect, so the authorization
+  // check happens here instead of inside the popup handler.
+  useEffect(() => {
+    if (!authUser) return;
+    if (!isAuthorizedAdminUser(authUser, AUTHORIZED_ADMIN_EMAIL)) {
+      void signOut(auth);
+      setAuthError(
+        `This account (${authUser.email || 'unknown'}) is not authorized for ${AUTHORIZED_ADMIN_EMAIL} admin access.`
+      );
+    }
+  }, [authUser]);
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKey = (e: KeyboardEvent) => {
@@ -107,15 +119,15 @@ export function AdminDashboardModal({
 
   async function handleGoogleSignIn() {
     if (!auth) {
-      setAuthError('Firebase Auth is not initialized.');
+      setAuthError('Supabase Auth is not initialized.');
       return;
     }
     setAuthError(null);
     setIsSigningIn(true);
     try {
-      const cred = await signInWithPopup(auth, googleProvider);
-      await verifySignedInUser(cred.user);
-      onToast('Welcome Back', 'Signed in to Baker Admin Dashboard.');
+      // Google OAuth redirects the browser; the session is restored on return.
+      await signInWithPopup(auth, googleProvider);
+      onToast('Redirecting', 'Continue with Google to finish signing in.');
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Google Sign-In failed.');
     } finally {
@@ -126,7 +138,7 @@ export function AdminDashboardModal({
   async function handleEmailPasswordSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!auth) {
-      setAuthError('Firebase Auth is not initialized.');
+      setAuthError('Supabase Auth is not initialized.');
       return;
     }
     setAuthError(null);
@@ -143,7 +155,7 @@ export function AdminDashboardModal({
         msg = 'Invalid email or password.';
       } else if (code === 'auth/operation-not-allowed') {
         msg =
-          'Email/Password sign-in is not yet enabled in Firebase Console. Use Sign in with Google above or enable Email/Password under Authentication → Sign-in method.';
+          'Email/Password sign-in is not enabled in Supabase. Use Sign in with Google above or enable the Email provider in Authentication → Providers.';
       } else if (code === 'auth/too-many-requests') {
         msg = 'Too many failed sign-in attempts. Please wait a moment and try again.';
       }

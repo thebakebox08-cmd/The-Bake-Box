@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
-import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, doc, serverTimestamp, updateDoc } from '../firebase';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { HERO_CAKE_IMAGE } from '../data/defaults';
 import {

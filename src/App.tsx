@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
-import {
-  collection,
-  doc,
-  limit,
-  onSnapshot,
-  query,
-  type Timestamp,
-} from 'firebase/firestore';
+import { type User } from '@supabase/supabase-js';
 import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { CraftAndFooter } from './components/CraftAndFooter';
 import { CustomCakeStudio } from './components/CustomCakeStudio';
@@ -22,19 +14,19 @@ import {
   DEFAULT_STORE_SETTINGS,
   SEED_PREVIEW_PRODUCTS,
 } from './data/defaults';
-import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import { supabase, handleSupabaseError, OperationType } from './supabase';
 import type { CustomStudioSettings, Product, StoreSettings } from './types/bakery';
 
 function getMillis(ts: unknown): number {
   if (!ts) return 0;
-  if (typeof (ts as Timestamp).toMillis === 'function') {
-    return (ts as Timestamp).toMillis();
+  if (typeof ts === 'object' && ts && typeof (ts as any).toISOString === 'function') {
+    return new Date(ts as string | Date).getTime();
   }
   return Number(ts) || 0;
 }
 
 function StorefrontApp() {
-  const [authReady, setAuthReady] = useState(!auth);
+  const [authReady, setAuthReady] = useState(true);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [firestoreProducts, setFirestoreProducts] = useState<Product[]>([]);
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
@@ -84,80 +76,56 @@ function StorefrontApp() {
 
   // Auth Readiness Gate
   useEffect(() => {
-    if (!auth) {
-      setAuthReady(true);
-      return;
-    }
-    const unsub = onAuthStateChanged(auth, (user) => {
-      setAuthUser(user);
-      setAuthReady(true);
+    setAuthReady(true);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+        setAuthUser(session?.user ?? null);
+      }
     });
-    return unsub;
+    return () => {
+      subscription.unsubscribe();
+    };
   }, []);
 
-  // Real-time Firestore Listeners (Quota-bounded with limit(50) & explicit error handling)
-  useEffect(() => {
-    if (!authReady || !db) return;
-
-    const productsQuery = query(collection(db, 'products'), limit(50));
-    const unsubProducts = onSnapshot(
-      productsQuery,
-      (snap) => {
-        const items = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<Product, 'id'>) }))
-          .sort((a, b) => getMillis(b.createdAt) - getMillis(a.createdAt));
-        setFirestoreProducts(items);
-      },
-      (err) => {
-        try {
-          handleFirestoreError(err, OperationType.LIST, 'products');
-        } catch (logged) {
-          console.error(logged);
-        }
+  // Data fetch from Supabase (replaces Firestore onSnapshot quota-bound listeners)
+  const loadSupabaseData = useCallback(async () => {
+    const fetchProducts = async () => {
+      try {
+        const { data, error } = await supabase.from('products').select('*').limit(50);
+        if (error) throw error;
+        setFirestoreProducts((data as Product[]) || []);
+      } catch (err: any) {
+        handleSupabaseError(err, 'LIST', 'products');
+        setFirestoreProducts([]);
       }
-    );
-
-    const unsubStore = onSnapshot(
-      doc(db, 'settings', 'store'),
-      (snap) => {
-        if (snap.exists()) {
-          setStoreSettings((prev) => ({ ...prev, ...(snap.data() as Partial<StoreSettings>) }));
-        }
-      },
-      (err) => {
-        try {
-          handleFirestoreError(err, OperationType.GET, 'settings/store');
-        } catch (logged) {
-          console.error(logged);
-        }
-      }
-    );
-
-    const unsubStudio = onSnapshot(
-      doc(db, 'settings', 'customStudio'),
-      (snap) => {
-        if (snap.exists()) {
-          setCustomStudioSettings((prev) => ({
-            ...prev,
-            ...(snap.data() as Partial<CustomStudioSettings>),
-          }));
-        }
-      },
-      (err) => {
-        try {
-          handleFirestoreError(err, OperationType.GET, 'settings/customStudio');
-        } catch (logged) {
-          console.error(logged);
-        }
-      }
-    );
-
-    return () => {
-      unsubProducts();
-      unsubStore();
-      unsubStudio();
     };
-  }, [authReady]);
+
+    const fetchStoreSettings = async () => {
+      try {
+        const { data, error } = await supabase.from('settings_store').select('*').single();
+        if (error) throw error;
+        if (data) setStoreSettings(data as StoreSettings);
+      } catch (err: any) {
+        handleSupabaseError(err, 'GET', 'settings/store');
+      }
+    };
+
+    const fetchCustomStudioSettings = async () => {
+      try {
+        const { data, error } = await supabase.from('settings_customstudio').select('*').single();
+        if (error) throw error;
+        if (data) setCustomStudioSettings(data as CustomStudioSettings);
+      } catch (err: any) {
+        handleSupabaseError(err, 'GET', 'settings/customStudio');
+      }
+    };
+
+    await Promise.all([fetchProducts(), fetchStoreSettings(), fetchCustomStudioSettings()]);
+  }, []);
+
+  useEffect(() => {
+    loadSupabaseData();
+  }, [loadSupabaseData]);
 
   const activeProducts =
     firestoreProducts.length > 0 ? firestoreProducts : SEED_PREVIEW_PRODUCTS;
@@ -238,7 +206,11 @@ function StorefrontApp() {
         hasFirestoreProducts={firestoreProducts.length > 0}
         storeSettings={storeSettings}
         customStudioSettings={customStudioSettings}
-        onClose={() => setAdminOpen(false)}
+        onClose={() => {
+          setAdminOpen(false);
+          // Admin writes happen client-side; refetch so the storefront shows them.
+          void loadSupabaseData();
+        }}
         onToast={(title, msg) => showToast(title, msg)}
       />
     </div>

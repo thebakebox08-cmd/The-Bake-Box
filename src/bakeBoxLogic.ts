@@ -49,14 +49,19 @@ export function isAuthorizedAdminUid(
 
 export function isAuthorizedAdminUser(
   user: {
-    uid: string;
+    uid?: string;
+    id?: string;
     email?: string | null;
     emailVerified?: boolean;
+    email_confirmed_at?: string | null;
     isAnonymous?: boolean;
   } | null | undefined,
   authorizedEmail: string = AUTHORIZED_ADMIN_EMAIL
 ): boolean {
-  if (!user || user.isAnonymous || !user.email || !user.emailVerified) return false;
+  if (!user || user.isAnonymous || !user.email) return false;
+  // Firebase exposed `emailVerified`; Supabase exposes `email_confirmed_at`.
+  const verified = user.emailVerified ?? Boolean(user.email_confirmed_at);
+  if (!verified) return false;
   return user.email.trim().toLowerCase() === authorizedEmail.trim().toLowerCase();
 }
 

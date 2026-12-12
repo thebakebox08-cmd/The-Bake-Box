@@ -1,92 +1,141 @@
-import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/firestore';
-import firebaseConfig from '../firebase-applet-config.json';
+// Supabase compatibility layer.
+// Firebase was fully removed; this module exposes the same API surface the
+// admin components were written against, backed by Supabase (PostgREST + Auth).
+// Keeping the surface stable avoids touching ~67 KB of JSX.
+import type { User as SupabaseUser } from '@supabase/supabase-js';
+import { supabase } from './supabase';
 
-// Prerender/build-time flag: if true, Firebase is not initialized
-// This allows the app to render with seed data during static generation
-const isPrerender = import.meta.env.VITE_PRERENDER === 'true';
+export type User = SupabaseUser;
 
-export enum OperationType {
-  CREATE = 'create',
-  UPDATE = 'update',
-  DELETE = 'delete',
-  LIST = 'list',
-  GET = 'get',
-  WRITE = 'write',
-}
+export const auth = supabase.auth;
+export const db = { provider: 'supabase' } as const;
+export const googleProvider = 'google' as const;
 
-export interface FirestoreErrorInfo {
-  error: string;
-  operationType: OperationType;
-  path: string | null;
-  authInfo: {
-    userId?: string | null;
-    email?: string | null;
-    emailVerified?: boolean | null;
-    isAnonymous?: boolean | null;
-    tenantId?: string | null;
-    providerInfo?: {
-      providerId?: string | null;
-      email?: string | null;
-    }[];
-  };
-}
-
-let app: FirebaseApp | null = null;
-let dbInstance: Firestore | null = null;
-let authInstance: Auth | null = null;
-
-if (!isPrerender && firebaseConfig?.apiKey && firebaseConfig?.projectId) {
-  app = initializeApp(firebaseConfig);
-  dbInstance = firebaseConfig.firestoreDatabaseId
-    ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
-    : getFirestore(app);
-  authInstance = getAuth(app);
-}
-
-export const firebaseApp = app;
-export const db = dbInstance;
-export const auth = authInstance;
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
+export const OperationType = {
+  CREATE: 'CREATE',
+  UPDATE: 'UPDATE',
+  DELETE: 'DELETE',
+  WRITE: 'WRITE',
+} as const;
+export type OperationType = (typeof OperationType)[keyof typeof OperationType];
 
 export function handleFirestoreError(
-  error: unknown,
-  operationType: OperationType,
-  path: string | null
+  err: unknown,
+  operation: OperationType,
+  path: string
 ): never {
-  const currentUser = authInstance?.currentUser;
-  const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: currentUser?.uid,
-      email: currentUser?.email,
-      emailVerified: currentUser?.emailVerified,
-      isAnonymous: currentUser?.isAnonymous,
-      tenantId: currentUser?.tenantId,
-      providerInfo:
-        currentUser?.providerData?.map((provider) => ({
-          providerId: provider.providerId,
-          email: provider.email,
-        })) ?? [],
-    },
-    operationType,
-    path,
-  };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  console.error(`[supabase] ${operation} ${path} failed:`, err);
+  const message =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'object' && err && 'message' in err
+        ? String((err as { message: unknown }).message)
+        : 'Database operation failed.';
+  throw new Error(message);
 }
 
-async function testConnection(): Promise<void> {
-  if (!dbInstance) return;
-  try {
-    await getDocFromServer(doc(dbInstance, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
+export function serverTimestamp(): string {
+  return new Date().toISOString();
+}
+
+export interface CollectionRef {
+  table: string;
+}
+export interface DocRef {
+  table: string;
+  id?: string;
+}
+
+const SETTINGS_TABLES: Record<string, string> = {
+  store: 'settings_store',
+  customStudio: 'settings_customstudio',
+};
+
+export function collection(_db: unknown, table: string): CollectionRef {
+  return { table };
+}
+
+export function doc(_db: unknown, tableOrPath: string, maybeId?: string): DocRef {
+  if (tableOrPath === 'settings') {
+    const key = maybeId ?? '';
+    return {
+      table: SETTINGS_TABLES[key] ?? `settings_${key.toLowerCase()}`,
+      id: '1',
+    };
   }
+  return { table: tableOrPath, id: maybeId };
 }
 
-void testConnection();
+export async function addDoc(ref: CollectionRef | DocRef, data: Record<string, unknown>) {
+  const now = serverTimestamp();
+  const payload = { ...data, createdAt: data.createdAt ?? now, updatedAt: data.updatedAt ?? now };
+  const { data: rows, error } = await supabase.from(ref.table).insert(payload).select();
+  if (error) throw error;
+  return { id: (rows?.[0] as { id?: string } | undefined)?.id };
+}
+
+export async function updateDoc(ref: DocRef, data: Record<string, unknown>) {
+  if (!ref.id) throw new Error('updateDoc requires a document id.');
+  const { error } = await supabase.from(ref.table).update(data).eq('id', ref.id);
+  if (error) throw error;
+}
+
+export async function deleteDoc(ref: DocRef) {
+  if (!ref.id) throw new Error('deleteDoc requires a document id.');
+  const { error } = await supabase.from(ref.table).delete().eq('id', ref.id);
+  if (error) throw error;
+}
+
+export async function setDoc(
+  ref: DocRef,
+  data: Record<string, unknown>,
+  _options?: { merge?: boolean }
+) {
+  const isSettings = ref.table.startsWith('settings_');
+  const row = { ...data, id: isSettings ? Number(ref.id ?? 1) : ref.id };
+  const { error } = await supabase.from(ref.table).upsert(row, { onConflict: 'id' });
+  if (error) throw error;
+}
+
+// Supabase auth errors use different codes than Firebase. Map them back so the
+// existing Firebase message branches in the UI keep working.
+function mapAuthCode(error: { code?: string; message: string }): string {
+  const code = (error.code || '').toLowerCase();
+  if (code === 'invalid_credentials') return 'auth/invalid-credential';
+  if (code === 'user_not_found') return 'auth/user-not-found';
+  if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit') {
+    return 'auth/too-many-requests';
+  }
+  if (code === 'email_provider_disabled' || code === 'provider_disabled') {
+    return 'auth/operation-not-allowed';
+  }
+  return code ? `auth/${code}` : 'auth/unknown';
+}
+
+export async function signInWithEmailAndPassword(
+  _auth: unknown,
+  email: string,
+  password: string
+) {
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) {
+    throw Object.assign(new Error(error.message), { code: mapAuthCode(error) });
+  }
+  return { user: data.user };
+}
+
+export async function signInWithPopup(_auth: unknown, _provider: unknown) {
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: `${window.location.origin}${window.location.pathname}` },
+  });
+  if (error) {
+    throw Object.assign(new Error(error.message), { code: mapAuthCode(error) });
+  }
+  // OAuth redirects the browser, so there is no immediate credential object.
+  return { user: null as SupabaseUser | null };
+}
+
+export async function signOut(_auth?: unknown) {
+  await supabase.auth.signOut();
+}

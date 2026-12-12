@@ -1,12 +1,16 @@
 /**
  * Prerender script for The Bake Box
  * 
- * 1. Builds the app with VITE_PRERENDER=true (skips Firebase)
+ * 1. (Optional) Builds the app with VITE_PRERENDER=true (skips Firebase)
  * 2. Starts a local HTTP server to serve dist/
  * 3. Uses Playwright to render the page (waits for React to hydrate)
  * 4. Saves the rendered HTML back to dist/index.html
  * 
- * Run: node prerender.js
+ * Run: node prerender.js [--skip-build]
+ *   Without --skip-build: runs npm run build then renders
+ *   With --skip-build: assumes dist/ already built; skips step 1
+ * 
+ * CI/build integration: "vite build && node prerender.js --skip-build"
  */
 import { execSync } from 'child_process';
 import fs from 'fs';
@@ -20,6 +24,9 @@ const DIST_DIR = path.resolve(__dirname, 'dist');
 const INDEX_HTML = path.resolve(DIST_DIR, 'index.html');
 const PORT = 34567;
 const BASE_URL = `http://localhost:${PORT}`;
+
+// Step 0: parse --skip-build flag
+const SKIP_BUILD = process.argv.includes('--skip-build');
 
 async function startServer() {
   return new Promise((resolve, reject) => {
@@ -36,14 +43,18 @@ async function startServer() {
 }
 
 async function main() {
-  console.log('🏗️  Building with VITE_PRERENDER=true...');
-  
-  // Step 1: Build with prerender flag
-  execSync('npm run build', {
-    cwd: __dirname,
-    stdio: 'inherit',
-    env: { ...process.env, VITE_PRERENDER: 'true' },
-  });
+  console.log(SKIP_BUILD
+    ? '⏭️  Skipping build (--skip-build flag set)'
+    : '🏗️  Building with VITE_PRERENDER=true...');
+
+  // Step 1: Build with prerender flag (skip if --skip-build)
+  if (!SKIP_BUILD) {
+    execSync('npm run build', {
+      cwd: __dirname,
+      stdio: 'inherit',
+      env: { ...process.env, VITE_PRERENDER: 'true' },
+    });
+  }
 
   console.log('🚀 Starting local HTTP server...');
   const server = await startServer();
@@ -88,10 +99,10 @@ async function main() {
     const renderedHtml = await page.content();
     await browser.close();
     
-    // Step 3: Fix canonical/og:url to production domain, then save
-    const productionDomain = 'https://www.thebakebox.com/';
+    // Step 3: Fix canonical/og:url to the live deployed URL, then save
+    const liveDomain = 'https://the-bake-box.thebakebox08.workers.dev/';
     const fixedHtml = renderedHtml
-      .replace(/http:\/\/localhost:34567\//g, productionDomain);
+      .replace(/http:\/\/localhost:34567\//g, liveDomain);
     
     fs.writeFileSync(INDEX_HTML, fixedHtml);
     console.log('✅ Prerendered HTML saved to dist/index.html');

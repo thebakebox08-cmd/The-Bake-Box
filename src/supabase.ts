@@ -5,9 +5,13 @@ export type OperationType = 'CREATE' | 'UPDATE' | 'DELETE' | 'WRITE' | 'LIST' | 
 // handleSupabaseError(err, OperationType.CREATE, path)
 export const OperationType = { CREATE: 'CREATE', UPDATE: 'UPDATE', DELETE: 'DELETE', WRITE: 'WRITE', LIST: 'LIST', GET: 'GET' }
 
-// Read env at runtime — Vite injects import.meta.env from .env
-const supabaseUrl = import.meta.env.VITE_PUBLIC_SUPABASE_URL
-const supabaseKey = import.meta.env.VITE_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+// Public Supabase config. The publishable (anon) key is safe to ship in the
+// browser bundle; it is protected by row level security. Env vars override it.
+const FALLBACK_SUPABASE_URL = 'https://pkoroigwgsinhudghews.supabase.co'
+const FALLBACK_SUPABASE_KEY = 'sb_publishable_tZbFlzSvcwNcuv0VFuRJgw_3ZmmsT6Z'
+
+const supabaseUrl = import.meta.env.VITE_PUBLIC_SUPABASE_URL || FALLBACK_SUPABASE_URL
+const supabaseKey = import.meta.env.VITE_PUBLIC_SUPABASE_PUBLISHABLE_KEY || FALLBACK_SUPABASE_KEY
 
 // Prerender/build-time flag: if true, Supabase client is not initialized
 // This allows the app to render with seed data during static generation

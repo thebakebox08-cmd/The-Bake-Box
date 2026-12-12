@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type User } from '@supabase/supabase-js';
-import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { CraftAndFooter } from './components/CraftAndFooter';
 import { CustomCakeStudio } from './components/CustomCakeStudio';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -16,6 +15,13 @@ import {
 } from './data/defaults';
 import { supabase, handleSupabaseError, OperationType } from './supabase';
 import type { CustomStudioSettings, Product, StoreSettings } from './types/bakery';
+
+// Admin-only UI is code-split so storefront visitors never download it.
+const AdminDashboardModal = lazy(() =>
+  import('./components/AdminDashboardModal').then((module) => ({
+    default: module.AdminDashboardModal,
+  }))
+);
 
 function getMillis(ts: unknown): number {
   if (!ts) return 0;
@@ -54,9 +60,10 @@ function StorefrontApp() {
     []
   );
 
-  // Dynamic Canonical & OpenGraph URL sync for SEO
+  // Canonical & OpenGraph URL stay pinned to the site root. The storefront is a
+  // single page with hash anchors, so any other path is not a real page.
   useEffect(() => {
-    const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
+    const canonicalUrl = `${window.location.origin}/`;
     let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (!canonical) {
       canonical = document.createElement('link');
@@ -199,20 +206,24 @@ function StorefrontApp() {
         onValidationError={(msg) => showToast('Details Needed', msg)}
       />
 
-      <AdminDashboardModal
-        isOpen={adminOpen}
-        authUser={authUser}
-        products={firestoreProducts}
-        hasFirestoreProducts={firestoreProducts.length > 0}
-        storeSettings={storeSettings}
-        customStudioSettings={customStudioSettings}
-        onClose={() => {
-          setAdminOpen(false);
-          // Admin writes happen client-side; refetch so the storefront shows them.
-          void loadSupabaseData();
-        }}
-        onToast={(title, msg) => showToast(title, msg)}
-      />
+      {adminOpen && (
+        <Suspense fallback={null}>
+          <AdminDashboardModal
+            isOpen={adminOpen}
+            authUser={authUser}
+            products={firestoreProducts}
+            hasFirestoreProducts={firestoreProducts.length > 0}
+            storeSettings={storeSettings}
+            customStudioSettings={customStudioSettings}
+            onClose={() => {
+              setAdminOpen(false);
+              // Admin writes happen client-side; refetch so the storefront shows them.
+              void loadSupabaseData();
+            }}
+            onToast={(title, msg) => showToast(title, msg)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

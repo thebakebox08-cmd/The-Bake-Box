@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://www.thebakebox.com/sitemap.xml
+Sitemap: https://the-bake-box.thebakebox08.workers.dev/sitemap.xml

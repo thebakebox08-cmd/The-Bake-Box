@@ -53,7 +53,7 @@ for i, b in enumerate(blocks):
 if parsed:
     bakery = parsed[0]
     check("Bakery @type", bakery.get("@type") == "Bakery")
-    check("Bakery url", bakery.get("url") == "https://www.thebakebox.com/")
+    check("Bakery url", bakery.get("url") == "https://the-bake-box.thebakebox08.workers.dev/")
     check("Bakery telephone", bool(bakery.get("telephone")))
     items = bakery.get("hasOfferCatalog", {}).get("itemListElement", [])
     check("5 offers present", len(items) == 5, str(len(items)))

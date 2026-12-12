@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="THE BAKE BOX">
+  <rect width="64" height="64" rx="14" fill="#442116"/>
+  <rect x="12" y="38" width="40" height="16" rx="3" fill="#FAF3EB"/>
+  <rect x="12" y="38" width="40" height="5" rx="2.5" fill="#E7D3BE"/>
+  <path d="M20 38c0-5 5-9 12-9s12 4 12 9z" fill="#B83B3B"/>
+  <circle cx="32" cy="24" r="4.5" fill="#FAF3EB"/>
+  <path d="M32 20c1.5-3 4-4 6-3" stroke="#FAF3EB" stroke-width="2" stroke-linecap="round" fill="none"/>
+</svg>

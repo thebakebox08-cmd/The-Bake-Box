@@ -53,7 +53,7 @@ export function HomePage({
         />
         <div className="absolute inset-0 bg-[#3D1F16]/25" />
 
-        <div className="relative z-10 max-w-xl w-[92%] sm:w-full mx-auto bg-[#F9F6F1]/60 px-4 sm:px-12 py-3 sm:py-8 text-center shadow-xl border border-[#E2D7C8]/80">
+        <div className="relative z-10 max-w-xl w-[92%] sm:w-full mx-auto bg-[#F9F6F1]/70 px-4 sm:px-12 py-3 sm:py-8 text-center shadow-xl border border-[#E2D7C8]/80">
           <p className="text-[10px] sm:text-[11px] font-bold tracking-[0.22em] uppercase text-[#8C6D58] mb-2 sm:mb-3">
             {settings.heroEyebrow}
           </p>

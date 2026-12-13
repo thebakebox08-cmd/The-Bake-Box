@@ -1,4 +1,4 @@
-export type ProductCategory = 'cakes' | 'boxes' | 'pastries';
+export type ProductCategory = string;
 
 export interface PriceOption {
   label: string;
@@ -25,12 +25,49 @@ export interface Product {
   updatedAt?: unknown;
 }
 
+export interface Category {
+  id: string;
+  name: string;
+  description: string;
+  image: string;
+  sortOrder: number;
+  isActive: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
 export interface StoreSettings {
-  whatsappNumber: string;
+  /** Read only by admins. The Worker reads it server-side for WhatsApp links. */
+  whatsappNumber?: string;
   storeHours: string;
   storeLocation: string;
   currencySymbol: string;
+  bakeryName: string;
+  tagline: string;
+  phoneDisplay: string;
+  email: string;
+  address: string;
+  mapUrl: string;
+  pickupInfo: string;
+  deliveryInfo: string;
+  aboutText: string;
+  heroEyebrow: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  heroImage: string;
+  offerEnabled: boolean;
+  offerTitle: string;
+  offerText: string;
+  instagramUrl: string;
+  facebookUrl: string;
   updatedAt?: unknown;
+}
+
+export interface PricedOption {
+  id: string;
+  name: string;
+  price: number;
+  active: boolean;
 }
 
 export interface CustomStudioSettings {
@@ -50,14 +87,79 @@ export interface CustomStudioSettings {
   minNoticeDays: number;
   notesPlaceholder: string;
   submitButtonText: string;
+  cakeFlavours: PricedOption[];
+  cakeWeights: PricedOption[];
+  cakeToppings: PricedOption[];
+  egglessEnabled: boolean;
+  egglessPrice: number;
   updatedAt?: unknown;
 }
 
-export interface SemanticSearchMatch {
-  id: string;
-  score: number;
-  matchPercent: number;
+export interface CartItemDetails {
+  flavour?: string;
+  weight?: string;
+  toppings?: string[];
+  eggless?: boolean;
+  occasion?: string;
+  cakeMessage?: string;
+  size?: string;
+  addons?: string[];
 }
+
+export interface CartItem {
+  key: string;
+  productId: string;
+  name: string;
+  image: string;
+  unitPrice: number;
+  quantity: number;
+  customDetails?: CartItemDetails;
+}
+
+export interface OrderItemPayload {
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  customDetails?: CartItemDetails;
+}
+
+export interface CheckoutDetails {
+  customerName: string;
+  customerPhone: string;
+  fulfillment: string;
+  address: string;
+  requiredDate: string;
+  notes: string;
+}
+
+export interface OrderPayload extends CheckoutDetails {
+  ref: string;
+  type: string;
+  items: OrderItemPayload[];
+  total: number;
+}
+
+export type OrderStatus = 'Pending' | 'Confirmed' | 'Preparing' | 'Ready' | 'Completed';
+
+export interface Order extends CheckoutDetails {
+  id: string;
+  ref: string;
+  createdAt: string;
+  expiresAt: string;
+  status: OrderStatus | string;
+  type: string;
+  items: OrderItemPayload[];
+  total: number;
+  updatedAt?: string;
+}
+
+export const ORDER_STATUSES: OrderStatus[] = [
+  'Pending',
+  'Confirmed',
+  'Preparing',
+  'Ready',
+  'Completed',
+];
 
 // Synchronized verbatim with firebase-blueprint.json & firestore.rules
 export const BLUEPRINT_LIMITS = {
@@ -80,4 +182,10 @@ export const BLUEPRINT_LIMITS = {
   studioSubmitButtonMax: 120,
   maxArrayItems: 20,
   maxFlavorsItems: 30,
+  maxOrderItems: 20,
+  maxCustomerName: 120,
+  maxCustomerPhone: 30,
+  maxAddress: 500,
+  maxOrderNotes: 1000,
+  maxOrderTotal: 1_000_000,
 } as const;

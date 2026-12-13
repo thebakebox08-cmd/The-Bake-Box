@@ -10,7 +10,7 @@
     "run_worker_first": true
   },
   "triggers": {
-    "crons": ["0 6 * * *"]
+    "crons": ["0 6 * * *", "15 * * * *"]
   },
   "vars": {
     "SUPABASE_URL": "https://pkoroigwgsinhudghews.supabase.co",

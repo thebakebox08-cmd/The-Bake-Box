@@ -11,6 +11,10 @@ const WHATSAPP_ORDER_PATH = '/api/whatsapp-order';
 const MAX_MESSAGE_LENGTH = 2000;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 12;
+const ORDER_RETENTION_MS = 72 * 60 * 60 * 1000;
+const ORDER_PURGE_CRON = '15 * * * *';
+const MAX_ORDER_ITEMS = 20;
+const MAX_ORDER_TOTAL = 1_000_000;
 
 /** Per-isolate throttle. Cloudflare isolates are per-location and short-lived. */
 const rateBuckets = new Map();
@@ -112,10 +116,143 @@ export default {
     return response;
   },
 
-  async scheduled(_controller, env, ctx) {
+  async scheduled(controller, env, ctx) {
+    // Hourly purge keeps customer PII inside the 72-hour retention window.
+    if (controller && controller.cron === ORDER_PURGE_CRON) {
+      ctx.waitUntil(purgeExpiredOrders(env));
+      return;
+    }
     ctx.waitUntil(pingSupabase(env));
   },
 };
+
+function cleanOrderText(value, maxLength) {
+  return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
+}
+
+/** Accepts the checkout payload and returns a bounded row, or null. */
+function sanitizeOrder(input) {
+  let raw = input;
+  if (typeof raw === 'string') {
+    try {
+      raw = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+
+  const customerName = cleanOrderText(raw.customerName, 120);
+  const customerPhone = cleanOrderText(raw.customerPhone, 30);
+  if (!customerName || customerPhone.replace(/\D/g, '').length < 7) return null;
+
+  if (!Array.isArray(raw.items) || raw.items.length === 0) return null;
+
+  const items = raw.items.slice(0, MAX_ORDER_ITEMS).map((item) => {
+    if (!item || typeof item !== 'object') return null;
+    const name = cleanOrderText(item.name, 160);
+    const quantity = Math.min(99, Math.max(1, Math.trunc(Number(item.quantity) || 1)));
+    const unitPrice = Math.min(MAX_ORDER_TOTAL, Math.max(0, Number(item.unitPrice) || 0));
+    if (!name) return null;
+    const entry = { name, quantity, unitPrice };
+    const details = item.customDetails;
+    if (details && typeof details === 'object' && !Array.isArray(details)) {
+      const safeDetails = {};
+      for (const [key, value] of Object.entries(details).slice(0, 12)) {
+        if (!/^[A-Za-z][A-Za-z0-9]{0,19}$/.test(key)) continue;
+        if (typeof value === 'string') safeDetails[key] = value.slice(0, 200);
+        else if (typeof value === 'boolean') safeDetails[key] = value;
+        else if (Array.isArray(value)) {
+          safeDetails[key] = value
+            .filter((v) => typeof v === 'string')
+            .slice(0, 10)
+            .map((v) => v.slice(0, 120));
+        }
+      }
+      if (Object.keys(safeDetails).length > 0) entry.customDetails = safeDetails;
+    }
+    return entry;
+  }).filter(Boolean);
+
+  if (items.length === 0) return null;
+
+  const computedTotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+  const total = Math.min(MAX_ORDER_TOTAL, Math.max(0, computedTotal));
+
+  const rawRef = cleanOrderText(raw.ref, 32);
+  const ref = /^[A-Za-z0-9-]{4,32}$/.test(rawRef)
+    ? rawRef
+    : `BB-${Date.now().toString(36).toUpperCase()}`;
+
+  const fulfillment = raw.fulfillment === 'Local Delivery' ? 'Local Delivery' : 'Store Pickup';
+  const address = cleanOrderText(raw.address, 500);
+  if (fulfillment === 'Local Delivery' && !address) return null;
+
+  return {
+    ref,
+    type: cleanOrderText(raw.type, 40) || 'Storefront Order',
+    customerName,
+    customerPhone,
+    fulfillment,
+    address,
+    requiredDate: cleanOrderText(raw.requiredDate, 20),
+    notes: cleanOrderText(raw.notes, 1000),
+    items,
+    total,
+  };
+}
+
+async function insertOrder(env, order) {
+  if (!env.SUPABASE_SERVICE_ROLE_KEY) {
+    console.error('Order capture skipped: SUPABASE_SERVICE_ROLE_KEY is not set');
+    return false;
+  }
+
+  const expiresAt = new Date(Date.now() + ORDER_RETENTION_MS).toISOString();
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders`, {
+    method: 'POST',
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      'Content-Type': 'application/json',
+      Prefer: 'return=minimal',
+    },
+    body: JSON.stringify({ ...order, expiresAt }),
+  });
+
+  if (!res.ok) {
+    console.error(
+      JSON.stringify({ event: 'orders.insert', ok: false, status: res.status })
+    );
+  }
+  return res.ok;
+}
+
+async function purgeExpiredOrders(env) {
+  if (!env.SUPABASE_SERVICE_ROLE_KEY) {
+    console.error('Order purge skipped: SUPABASE_SERVICE_ROLE_KEY is not set');
+    return;
+  }
+
+  const cutoff = encodeURIComponent(new Date().toISOString());
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?expiresAt=lt.${cutoff}`, {
+    method: 'DELETE',
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      Prefer: 'return=minimal',
+    },
+  });
+
+  console.log(
+    JSON.stringify({
+      event: 'orders.purge',
+      ok: res.ok,
+      status: res.status,
+      at: new Date().toISOString(),
+    })
+  );
+}
 
 async function pingSupabase(env) {
   const url = `${env.SUPABASE_URL}${KEEPALIVE_PATH}`;
@@ -157,15 +294,18 @@ async function handleWhatsAppOrder(request, url, env) {
   }
 
   let messageText = '';
+  let rawOrder = null;
   try {
     const contentType = request.headers.get('content-type') || '';
     if (contentType.includes('application/json')) {
       const body = await request.json();
       messageText = typeof body?.text === 'string' ? body.text : '';
+      rawOrder = body?.order ?? null;
     } else {
       const form = await request.formData();
       const value = form.get('text');
       messageText = typeof value === 'string' ? value : '';
+      rawOrder = form.get('order');
     }
   } catch {
     return new Response('Invalid request body', { status: 400, headers: SECURITY_HEADERS });
@@ -179,6 +319,17 @@ async function handleWhatsAppOrder(request, url, env) {
 
   if (messageText.length > MAX_MESSAGE_LENGTH) {
     return new Response('Message too long', { status: 413, headers: SECURITY_HEADERS });
+  }
+
+  // Persist the structured order before redirecting. A storage failure must
+  // never block the WhatsApp handoff, so errors are logged and ignored.
+  const order = sanitizeOrder(rawOrder);
+  if (order) {
+    try {
+      await insertOrder(env, order);
+    } catch (err) {
+      console.error('Order capture error:', err);
+    }
   }
 
   try {

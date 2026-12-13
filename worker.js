@@ -16,7 +16,14 @@ const ORDER_PURGE_CRON = '15 * * * *';
 const MAX_ORDER_ITEMS = 20;
 const MAX_ORDER_TOTAL = 1_000_000;
 
-/** Per-isolate throttle. Cloudflare isolates are per-location and short-lived. */
+/**
+ * Per-isolate throttle. Cloudflare Workers run on many short-lived isolates
+ * per location, so this in-memory Map only rate-limits within a single
+ * isolate. It is NOT a global rate limit. For global enforcement, enable
+ * Cloudflare Rate Limiting rules at the zone level (requires a custom domain,
+ * not workers.dev). This keeps the WhatsApp order endpoint resilient against
+ * per-isolate abuse while documenting the architectural limit.
+ */
 const rateBuckets = new Map();
 
 const SECURITY_HEADERS = {

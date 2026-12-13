@@ -1,64 +1,119 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type User } from '@supabase/supabase-js';
-import { CraftAndFooter } from './components/CraftAndFooter';
-import { CustomCakeStudio } from './components/CustomCakeStudio';
-import { ErrorBoundary } from './components/ErrorBoundary';
-import { HeroBento } from './components/HeroBento';
-import { ItemCustomizationSheet } from './components/ItemCustomizationSheet';
-import { Navbar } from './components/Navbar';
-import { SmartMenuSection } from './components/SmartMenuSection';
-import { ToastBanner, type ToastState } from './components/ToastBanner';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import type { User } from '@supabase/supabase-js';
 import {
+  Clock,
+  Facebook,
+  Instagram,
+  Lock,
+  MessageCircle,
+  Phone,
+  ShoppingBag,
+  X,
+  Menu as MenuIcon,
+} from 'lucide-react';
+import { supabase } from './supabase';
+import { AboutContactPage } from './components/AboutContactPage';
+import { BrandLogo } from './components/Brand';
+import { CartDrawer } from './components/CartDrawer';
+import { CraftAndFooter } from './components/CraftAndFooter';
+import { CustomCakePage } from './components/CustomCakePage';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { HomePage } from './components/HomePage';
+import { ItemCustomizationSheet } from './components/ItemCustomizationSheet';
+import { MenuPage } from './components/MenuPage';
+import { OrderConfirmation } from './components/OrderConfirmation';
+import {
+  DEFAULT_CATEGORIES,
   DEFAULT_CUSTOM_STUDIO_SETTINGS,
   DEFAULT_STORE_SETTINGS,
   SEED_PREVIEW_PRODUCTS,
 } from './data/defaults';
-import { supabase, handleSupabaseError, OperationType } from './supabase';
-import type { CustomStudioSettings, Product, StoreSettings } from './types/bakery';
+import {
+  addCartItem,
+  buildCartOrderMessage,
+  buildOrderPayload,
+  cartCount,
+  cartKeyFor,
+  isAuthorizedAdminUser,
+  openWhatsAppCartOrder,
+} from './bakeBoxLogic';
+import type {
+  CartItem,
+  Category,
+  CheckoutDetails,
+  CustomStudioSettings,
+  Order,
+  OrderPayload,
+  Product,
+  StoreSettings,
+} from './types/bakery';
+import {
+  loadCategories,
+  loadOrders,
+  loadStoreSettings,
+  loadStudioSettings,
+} from './lib/adminApi';
 
-// Admin-only UI is code-split so storefront visitors never download it.
-const AdminDashboardModal = lazy(() =>
-  import('./components/AdminDashboardModal').then((module) => ({
-    default: module.AdminDashboardModal,
-  }))
+const CART_STORAGE_KEY = 'tbb_cart_v2';
+
+// The admin panel never ships to anonymous visitors: its chunk is fetched only
+// after the visitor navigates to #admin.
+const AdminPanel = lazy(() =>
+  import('./components/admin/AdminPanel').then((module) => ({ default: module.AdminPanel }))
 );
 
-function getMillis(ts: unknown): number {
-  if (!ts) return 0;
-  if (typeof ts === 'object' && ts && typeof (ts as any).toISOString === 'function') {
-    return new Date(ts as string | Date).getTime();
+function readStoredCart(): CartItem[] {
+  try {
+    const raw = localStorage.getItem(CART_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((entry): entry is CartItem => Boolean(entry) && typeof entry === 'object')
+      .map((entry) => ({
+        ...entry,
+        key: entry.key || cartKeyFor(entry.productId || 'item'),
+        quantity: Math.max(1, Math.min(99, Math.trunc(Number(entry.quantity) || 1))),
+        unitPrice: Math.max(0, Number(entry.unitPrice) || 0),
+      }))
+      .slice(0, 40);
+  } catch {
+    return [];
   }
-  return Number(ts) || 0;
+}
+
+function currentRoute(): string {
+  return window.location.hash.replace(/^#/, '').split('?')[0];
 }
 
 function StorefrontApp() {
-  const [authReady, setAuthReady] = useState(true);
-  const [authUser, setAuthUser] = useState<User | null>(null);
-  const [firestoreProducts, setFirestoreProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
-  const [customStudioSettings, setCustomStudioSettings] = useState<CustomStudioSettings>(
+  const [studioSettings, setStudioSettings] = useState<CustomStudioSettings>(
     DEFAULT_CUSTOM_STUDIO_SETTINGS
   );
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [authUser, setAuthUser] = useState<User | null>(null);
 
+  const [route, setRoute] = useState<string>(currentRoute);
   const [selectedItem, setSelectedItem] = useState<Product | null>(null);
-  const [adminOpen, setAdminOpen] = useState(false);
-  const [toast, setToast] = useState<ToastState>({
-    visible: false,
-    title: '',
-    message: '',
-  });
-  const toastTimerRef = useRef<number | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState('All');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  const showToast = useCallback(
-    (title: string, message: string, actionHref?: string, actionLabel?: string) => {
-      setToast({ visible: true, title, message, actionHref, actionLabel });
-      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-      toastTimerRef.current = window.setTimeout(() => {
-        setToast((prev) => ({ ...prev, visible: false }));
-      }, 5000);
-    },
-    []
-  );
+  const [cart, setCart] = useState<CartItem[]>(readStoredCart);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [confirmation, setConfirmation] = useState<{
+    order: OrderPayload;
+    message: string;
+  } | null>(null);
+
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast((current) => (current === message ? null : current)), 3600);
+  }, []);
 
   // Canonical & OpenGraph URL stay pinned to the site root. The storefront is a
   // single page with hash anchors, so any other path is not a real page.
@@ -81,148 +136,411 @@ function StorefrontApp() {
     ogUrl.content = canonicalUrl;
   }, []);
 
-  // Auth Readiness Gate
   useEffect(() => {
-    setAuthReady(true);
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
-        setAuthUser(session?.user ?? null);
-      }
+    const onHashChange = () => {
+      setRoute(currentRoute());
+      setMobileNavOpen(false);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  // Admin-only UI is never served to anonymous visitors: the chunk is imported
+  // lazily only after Supabase confirms a session with the admin role.
+  useEffect(() => {
+    void supabase.auth.getSession().then(({ data }) => {
+      setAuthUser(data.session?.user ?? null);
     });
-    return () => {
-      subscription.unsubscribe();
-    };
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAuthUser(session?.user ?? null);
+    });
+    return () => subscription.unsubscribe();
   }, []);
 
-  // Data fetch from Supabase (replaces Firestore onSnapshot quota-bound listeners)
-  const loadSupabaseData = useCallback(async () => {
-    const fetchProducts = async () => {
-      try {
-        const { data, error } = await supabase.from('products').select('*').limit(50);
-        if (error) throw error;
-        setFirestoreProducts((data as Product[]) || []);
-      } catch (err: any) {
-        handleSupabaseError(err, 'LIST', 'products');
-        setFirestoreProducts([]);
-      }
-    };
+  const isAdmin = isAuthorizedAdminUser(authUser);
 
-    const fetchStoreSettings = async () => {
-      try {
-        // Exclude whatsappNumber from public query - it's sensitive and used server-side only
-        const { data, error } = await supabase.from('settings_store').select('storeHours, storeLocation, currencySymbol, updatedAt').single();
-        if (error) throw error;
-        if (data) setStoreSettings(data as StoreSettings);
-      } catch (err: any) {
-        handleSupabaseError(err, 'GET', 'settings/store');
-      }
-    };
+  const refreshData = useCallback(async () => {
+    const [productsResult, storeResult, studioResult, categoriesResult] = await Promise.allSettled([
+      supabase
+        .from('products')
+        .select('*')
+        .order('createdAt', { ascending: true })
+        .limit(200),
+      loadStoreSettings(),
+      loadStudioSettings(),
+      loadCategories(),
+    ]);
 
-    const fetchCustomStudioSettings = async () => {
-      try {
-        const { data, error } = await supabase.from('settings_customstudio').select('*').single();
-        if (error) throw error;
-        if (data) setCustomStudioSettings(data as CustomStudioSettings);
-      } catch (err: any) {
-        handleSupabaseError(err, 'GET', 'settings/customStudio');
-      }
-    };
+    if (productsResult.status === 'fulfilled' && !productsResult.value.error) {
+      setProducts((productsResult.value.data as Product[]) ?? []);
+    }
 
-    await Promise.all([fetchProducts(), fetchStoreSettings(), fetchCustomStudioSettings()]);
-  }, []);
+    if (storeResult.status === 'fulfilled' && storeResult.value) {
+      setStoreSettings({ ...DEFAULT_STORE_SETTINGS, ...storeResult.value });
+    }
+
+    if (studioResult.status === 'fulfilled' && studioResult.value) {
+      setStudioSettings({ ...DEFAULT_CUSTOM_STUDIO_SETTINGS, ...studioResult.value });
+    }
+
+    if (categoriesResult.status === 'fulfilled' && categoriesResult.value) {
+      const loaded = categoriesResult.value.filter((category) => category.isActive !== false);
+      if (loaded.length > 0) {
+        setCategories(loaded);
+      } else {
+        const names = new Set(
+          (productsResult.status === 'fulfilled'
+            ? ((productsResult.value.data as Product[]) ?? [])
+            : []
+          ).map((product) => product.category)
+        );
+        setCategories(
+          DEFAULT_CATEGORIES.filter((category) => names.size === 0 || names.has(category.name))
+        );
+      }
+    }
+
+    if (isAdmin) {
+      try {
+        setOrders(await loadOrders());
+      } catch {
+        setOrders([]);
+      }
+    }
+  }, [isAdmin]);
 
   useEffect(() => {
-    loadSupabaseData();
-  }, [loadSupabaseData]);
+    void refreshData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin]);
 
-  const activeProducts =
-    firestoreProducts.length > 0 ? firestoreProducts : SEED_PREVIEW_PRODUCTS;
+  useEffect(() => {
+    try {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    } catch {
+      // Storage may be full or blocked; the in-memory cart still works.
+    }
+  }, [cart]);
 
-  const featuredProduct = useMemo(() => {
-    const visible = activeProducts.filter((p) => p.isVisibleInMenu !== false);
-    return (
-      visible.find((p) => p.isFeatured && p.isAvailable !== false) ||
-      visible.find((p) => p.isFeatured) ||
-      visible[0] ||
-      null
+  useEffect(() => {
+    if (route !== 'admin') return;
+    window.scrollTo({ top: 0 });
+  }, [route]);
+
+  const activeProducts = products.length > 0 ? products : SEED_PREVIEW_PRODUCTS;
+  const menuProducts = useMemo(
+    () => activeProducts.filter((product) => product.isVisibleInMenu !== false),
+    [activeProducts]
+  );
+  const cartBadge = cartCount(cart);
+
+  const handleAddToCart = (item: CartItem) => {
+    setCart((prev) => addCartItem(prev, item));
+    showToast(`Added "${item.name}" to your box`);
+  };
+
+  const handleUpdateQty = (key: string, delta: number) => {
+    setCart((prev) =>
+      prev
+        .map((item) =>
+          item.key === key ? { ...item, quantity: Math.max(1, item.quantity + delta) } : item
+        )
+        .filter((item) => item.quantity > 0)
     );
-  }, [activeProducts]);
+  };
+
+  const handleRemove = (key: string) => {
+    setCart((prev) => prev.filter((item) => item.key !== key));
+  };
+
+  const sendOrder = (order: OrderPayload) => {
+    const message = buildCartOrderMessage(order, {
+      bakeryName: storeSettings.bakeryName,
+      currencySymbol: storeSettings.currencySymbol,
+    });
+
+    void openWhatsAppCartOrder({
+      order,
+      bakeryName: storeSettings.bakeryName,
+      currencySymbol: storeSettings.currencySymbol,
+    }).catch(() => showToast('Could not open WhatsApp. Please try again.'));
+
+    setConfirmation({ order, message });
+  };
+
+  const handleCheckout = (details: CheckoutDetails) => {
+    if (cart.length === 0) return;
+    sendOrder(buildOrderPayload({ cart, details }));
+    setCart([]);
+    setCartOpen(false);
+  };
+
+  const handleCustomCakeOrder = (order: OrderPayload) => {
+    sendOrder(order);
+  };
+
+  const goToAdmin = () => {
+    window.location.hash = '#admin';
+    setRoute('admin');
+  };
+
+  const exitAdmin = () => {
+    window.location.hash = '#home';
+    setRoute('home');
+  };
+
+  if (route === 'admin') {
+    return (
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#EFE8DE] flex items-center justify-center">
+            <p className="text-sm font-semibold text-[#6B5E55]">Loading admin panel…</p>
+          </div>
+        }
+      >
+        <AdminPanel
+          authUser={authUser}
+          products={products}
+          categories={categories}
+          orders={orders}
+          storeSettings={storeSettings}
+          studioSettings={studioSettings}
+          onRefresh={refreshData}
+          onExitToStore={exitAdmin}
+          showToast={showToast}
+        />
+      </Suspense>
+    );
+  }
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <ToastBanner
-        toast={toast}
-        onDismiss={() => setToast((prev) => ({ ...prev, visible: false }))}
-      />
+    <div className="min-h-screen bg-[#EFE8DE] text-[#3D1F16] selection:bg-[#6E4A3A] selection:text-[#F9F6F1]">
+      {/* TOP UTILITY BAR */}
+      <div className="bg-[#E7DDD0] border-b border-[#DDD0BF] text-[#5C4A3E] text-[11px] sm:text-xs">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-4">
+            <span className="inline-flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-[#6E4A3A]" aria-hidden="true" />
+              <span>{storeSettings.storeHours}</span>
+            </span>
+            <span className="hidden md:inline-flex items-center gap-1.5">
+              <Phone className="w-3.5 h-3.5 text-[#6E4A3A]" aria-hidden="true" />
+              <span>{storeSettings.phoneDisplay}</span>
+            </span>
+          </div>
+          <div className="flex items-center gap-3.5">
+            <a
+              href={storeSettings.instagramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Instagram"
+              className="hover:text-[#3D1F16] transition-colors p-2"
+            >
+              <Instagram className="w-3.5 h-3.5" aria-hidden="true" />
+            </a>
+            <a
+              href={storeSettings.facebookUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Facebook"
+              className="hover:text-[#3D1F16] transition-colors p-2"
+            >
+              <Facebook className="w-3.5 h-3.5" aria-hidden="true" />
+            </a>
+            <a
+              href="#contact"
+              aria-label="WhatsApp and contact details"
+              className="hover:text-[#3D1F16] transition-colors p-2"
+            >
+              <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+            </a>
+            <span className="text-[#C8B9A6]">|</span>
+            <button
+              type="button"
+              onClick={goToAdmin}
+              className="flex items-center justify-center w-9 h-9 rounded-full bg-[#F9F6F1] border border-[#E2D7C8] text-[#4A251B]"
+            >
+              <Lock className="w-3 h-3" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </div>
 
-      <Navbar
-        onOpenAdmin={() => setAdminOpen(true)}
-        onOrderFeatured={() => {
-          if (featuredProduct) setSelectedItem(featuredProduct);
-        }}
-      />
+      {/* MAIN STICKY NAVBAR */}
+      <header className="sticky top-0 z-40 bg-[#EFE8DE]/95 backdrop-blur-md border-b border-[#E2D7C8]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
+          <a href="#home" className="flex items-center focus:outline-none group" aria-label="THE BAKE BOX home">
+            <BrandLogo className="h-11 sm:h-12 w-auto transition-transform group-hover:scale-[1.02]" />
+          </a>
 
-      <main className="max-w-6xl w-full mx-auto px-4 sm:px-6 flex-1">
-        <HeroBento
-          featuredProduct={featuredProduct}
-          storeSettings={storeSettings}
+          <nav
+            aria-label="Primary"
+            className="hidden md:flex items-center gap-7 text-xs font-semibold tracking-[0.12em] uppercase text-[#5C4A3E]"
+          >
+            {[
+              { href: '#home', label: 'Home' },
+              { href: '#menu', label: 'Cake Menu' },
+              { href: '#custom', label: 'Custom Cake' },
+              { href: '#craft', label: 'Our Craft' },
+              { href: '#contact', label: 'About & Visit' },
+            ].map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                onClick={() => {
+                  if (link.href === '#menu') setSelectedCategory('All');
+                }}
+                className={`py-1 transition-colors border-b-2 ${
+                  route === link.href.slice(1)
+                    ? 'text-[#3D1F16] border-[#6E4A3A]'
+                    : 'border-transparent hover:text-[#3D1F16]'
+                }`}
+              >
+                {link.label}
+              </a>
+            ))}
+          </nav>
+
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => setCartOpen(true)}
+              className="relative p-2.5 rounded-full bg-[#F9F6F1] border border-[#E2D7C8] text-[#4A251B] hover:border-[#6E4A3A] transition-colors"
+              aria-label={`Open cart, ${cartBadge} item${cartBadge === 1 ? '' : 's'}`}
+            >
+              <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
+              {cartBadge > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-[#6E4A3A] text-[#F9F6F1] text-[11px] font-bold flex items-center justify-center tabular-nums">
+                  {cartBadge}
+                </span>
+              )}
+            </button>
+
+            <a
+              href="#menu"
+              className="hidden sm:inline-flex items-center justify-center px-6 py-2.5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] text-[#F9F6F1] text-xs font-bold tracking-[0.1em] uppercase transition-colors shadow-sm"
+            >
+              Order Now
+            </a>
+
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen((prev) => !prev)}
+              className="md:hidden p-2.5 rounded-full bg-[#F9F6F1] border border-[#E2D7C8] text-[#4A251B]"
+              aria-label="Toggle menu"
+              aria-expanded={mobileNavOpen}
+            >
+              {mobileNavOpen ? (
+                <X className="w-5 h-5" aria-hidden="true" />
+              ) : (
+                <MenuIcon className="w-5 h-5" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {mobileNavOpen && (
+          <div className="md:hidden bg-[#F9F6F1] border-t border-[#E2D7C8] px-4 py-4 space-y-1.5 shadow-lg">
+            {[
+              { href: '#home', label: 'Home' },
+              { href: '#menu', label: 'Cake Menu' },
+              { href: '#custom', label: 'Custom Cake Builder' },
+              { href: '#craft', label: 'Our Craft' },
+              { href: '#faq', label: 'FAQ' },
+              { href: '#contact', label: 'About & Visit Us' },
+            ].map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  if (item.href === '#menu') setSelectedCategory('All');
+                }}
+                className="block w-full text-left px-4 py-3 rounded-xl text-sm font-semibold text-[#6B5E55] hover:bg-[#EFE8DE]/60"
+              >
+                {item.label}
+              </a>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileNavOpen(false);
+                goToAdmin();
+              }}
+              className="w-full text-left px-4 py-3 rounded-xl text-sm font-semibold text-[#6B5E55] hover:bg-[#EFE8DE]/60"
+            >
+              Baker Admin Panel
+            </button>
+          </div>
+        )}
+      </header>
+
+      <main>
+        <HomePage
+          settings={storeSettings}
+          categories={categories}
+          products={menuProducts}
+          cart={cart}
+          isPaused={cartOpen || Boolean(selectedItem)}
           onSelectProduct={setSelectedItem}
         />
 
-        <SmartMenuSection
-          products={activeProducts}
+        <MenuPage
+          products={menuProducts}
+          categories={categories}
           currencySymbol={storeSettings.currencySymbol}
+          cart={cart}
+          selectedCategory={selectedCategory}
+          onSelectCategory={setSelectedCategory}
           onSelectProduct={setSelectedItem}
+          isPaused={cartOpen || Boolean(selectedItem)}
         />
 
-        <CustomCakeStudio
-          config={customStudioSettings}
-          onInquirySent={(waUrl) =>
-            showToast(
-              'WhatsApp Ready',
-              'Send your custom cake inquiry directly to our kitchen.',
-              waUrl,
-              'Open WhatsApp'
-            )
-          }
-          onValidationError={(msg) => showToast('Details Needed', msg)}
+        <CustomCakePage
+          customizations={studioSettings}
+          settings={storeSettings}
+          onAddToCart={handleAddToCart}
+          onSendOrder={handleCustomCakeOrder}
         />
+
+        <CraftAndFooter storeSettings={storeSettings} onOpenAdmin={goToAdmin} />
+
+        <AboutContactPage settings={storeSettings} />
       </main>
 
-      <CraftAndFooter storeSettings={storeSettings} onOpenAdmin={() => setAdminOpen(true)} />
+      <CartDrawer
+        open={cartOpen}
+        onClose={() => setCartOpen(false)}
+        cart={cart}
+        settings={storeSettings}
+        onUpdateQty={handleUpdateQty}
+        onRemove={handleRemove}
+        onSubmit={handleCheckout}
+      />
 
       <ItemCustomizationSheet
         item={selectedItem}
         currencySymbol={storeSettings.currencySymbol}
         onClose={() => setSelectedItem(null)}
-        onOrderReady={(waUrl) =>
-          showToast(
-            'WhatsApp Ready',
-            'Confirm your customized bake directly on WhatsApp.',
-            waUrl,
-            'Open WhatsApp'
-          )
-        }
-        onValidationError={(msg) => showToast('Details Needed', msg)}
+        onAdd={handleAddToCart}
       />
 
-      {adminOpen && (
-        <Suspense fallback={null}>
-          <AdminDashboardModal
-            isOpen={adminOpen}
-            authUser={authUser}
-            products={firestoreProducts}
-            hasFirestoreProducts={firestoreProducts.length > 0}
-            storeSettings={storeSettings}
-            customStudioSettings={customStudioSettings}
-            onClose={() => {
-              setAdminOpen(false);
-              // Admin writes happen client-side; refetch so the storefront shows them.
-              void loadSupabaseData();
-            }}
-            onToast={(title, msg) => showToast(title, msg)}
-          />
-        </Suspense>
+      {confirmation && (
+        <OrderConfirmation
+          order={confirmation.order}
+          message={confirmation.message}
+          onClose={() => setConfirmation(null)}
+        />
+      )}
+
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-[60]" role="status" aria-live="polite">
+          <div className="flex items-center gap-2.5 px-4 py-3 rounded-full bg-[#3D1F16] text-[#F9F6F1] text-sm font-medium shadow-xl border border-[#6E4A3A]">
+            <span>{toast}</span>
+          </div>
+        </div>
       )}
     </div>
   );

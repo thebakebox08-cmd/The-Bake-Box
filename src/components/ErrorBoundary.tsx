@@ -48,7 +48,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
       return (
         <div className="min-h-screen bg-vanilla text-espresso flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-cream rounded-[24px] border border-espresso/15 shadow-apple p-7 text-center space-y-4">
+          <div className="max-w-md w-full bg-cream rounded-[24px] border border-espresso/15 p-7 text-center space-y-4">
             <h1 className="font-display-tight text-2xl text-espresso">Something went wrong</h1>
             <p className="text-sm text-cocoa leading-relaxed break-words">{friendlyDetail}</p>
             <button

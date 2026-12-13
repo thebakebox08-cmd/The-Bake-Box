@@ -1,4 +1,4 @@
-import { Lock } from 'lucide-react';
+import { Instagram, Facebook, Lock } from 'lucide-react';
 import type { StoreSettings } from '../types/bakery';
 
 interface CraftAndFooterProps {
@@ -139,6 +139,26 @@ export function CraftAndFooter({ storeSettings, onOpenAdmin }: CraftAndFooterPro
               <a href="#contact" className="hover:text-cherry transition-colors inline-flex min-h-[44px] items-center">
                 Contact
               </a>
+              {storeSettings.instagramUrl && (
+                <a
+                  href={storeSettings.instagramUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-cherry transition-colors inline-flex min-h-[44px] items-center gap-1.5"
+                >
+                  <Instagram className="w-3.5 h-3.5" aria-hidden="true" /> Instagram
+                </a>
+              )}
+              {storeSettings.facebookUrl && (
+                <a
+                  href={storeSettings.facebookUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-cherry transition-colors inline-flex min-h-[44px] items-center gap-1.5"
+                >
+                  <Facebook className="w-3.5 h-3.5" aria-hidden="true" /> Facebook
+                </a>
+              )}
               <button
                 type="button"
                 onClick={onOpenAdmin}

@@ -71,7 +71,7 @@ export function isAuthorizedAdminUser(
   const verified = user.emailVerified ?? Boolean(user.email_confirmed_at);
   if (!verified) return false;
   // Supabase JWT check: app_metadata.role === 'admin'
-  const appMeta = user.app_metadata ?? user.user_metadata ?? {};
+  const appMeta = user.app_metadata ?? {};
   return appMeta.role === 'admin';
 }
 
@@ -412,6 +412,11 @@ export async function openWhatsAppCustomCakeOrder(params: {
   currencySymbol?: string;
 }): Promise<{ ok: boolean; url: string }> {
   return openWhatsAppCartOrder({ ...params, bakeryName: params.bakeryName });
+}
+
+/** Posts a plain inquiry (no order row) to the Worker's WhatsApp handoff. */
+export function openWhatsAppMessage(message: string): { ok: boolean; url: string } {
+  return submitInquiry(message.trim().slice(0, 1900));
 }
 
 /**

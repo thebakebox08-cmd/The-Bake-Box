@@ -1,357 +1,273 @@
-import { useEffect, useMemo, useState } from 'react';
-import { MessageCircle, X } from 'lucide-react';
-import {
-  openWhatsAppProductOrder,
-  calculateItemTotal,
-  formatCurrency,
-} from '../bakeBoxLogic';
-import type { Product } from '../types/bakery';
-import { ProductImage } from './ProductImage';
+import { useEffect, useState } from 'react';
+import { Minus, Plus, ShoppingBag, X } from 'lucide-react';
+import type { CartItem, Product } from '../types/bakery';
+import { buildProductCartItem, formatCurrency } from '../bakeBoxLogic';
+import { BakeryImage, VegIndicator } from './Brand';
 
 interface ItemCustomizationSheetProps {
   item: Product | null;
   currencySymbol: string;
   onClose: () => void;
-  onOrderReady: (waUrl: string) => void;
-  onValidationError: (message: string) => void;
+  onAdd: (item: CartItem) => void;
 }
 
 export function ItemCustomizationSheet({
   item,
   currencySymbol,
   onClose,
-  onOrderReady,
-  onValidationError,
+  onAdd,
 }: ItemCustomizationSheetProps) {
   const [selectedSizeIdx, setSelectedSizeIdx] = useState(0);
   const [selectedFlavourIdx, setSelectedFlavourIdx] = useState(0);
   const [isEggless, setIsEggless] = useState(false);
-  const [selectedAddonIndices, setSelectedAddonIndices] = useState<Set<number>>(new Set());
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [messageNote, setMessageNote] = useState('');
+  const [selectedAddonIndices, setSelectedAddonIndices] = useState<number[]>([]);
+  const [cakeMessage, setCakeMessage] = useState('');
+  const [quantity, setQuantity] = useState(1);
 
   useEffect(() => {
     setSelectedSizeIdx(0);
     setSelectedFlavourIdx(0);
     setIsEggless(false);
-    setSelectedAddonIndices(new Set());
+    setSelectedAddonIndices([]);
+    setCakeMessage('');
+    setQuantity(1);
   }, [item?.id]);
 
   useEffect(() => {
     if (!item) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
     };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    document.addEventListener('keydown', onKeyDown);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = '';
+    };
   }, [item, onClose]);
-
-  const totalPrice = useMemo(() => {
-    if (!item) return 0;
-    return calculateItemTotal(
-      item,
-      selectedSizeIdx,
-      selectedFlavourIdx,
-      isEggless,
-      selectedAddonIndices
-    );
-  }, [item, selectedSizeIdx, selectedFlavourIdx, isEggless, selectedAddonIndices]);
 
   if (!item) return null;
 
-  const isOos = item.isAvailable === false;
-  const egglessPrice = Number(item.egglessPrice) || 0;
+  const toggleAddon = (index: number) => {
+    setSelectedAddonIndices((prev) =>
+      prev.includes(index) ? prev.filter((value) => value !== index) : [...prev, index]
+    );
+  };
 
-  function toggleAddon(idx: number) {
-    setSelectedAddonIndices((prev) => {
-      const next = new Set(prev);
-      if (next.has(idx)) next.delete(idx);
-      else next.add(idx);
-      return next;
-    });
-  }
+  const draft = buildProductCartItem(item, {
+    sizeIdx: selectedSizeIdx,
+    flavourIdx: selectedFlavourIdx,
+    isEggless,
+    addonIndices: selectedAddonIndices,
+    cakeMessage,
+  });
 
-  async function handleWhatsAppSubmit() {
-    if (!item || isOos) return;
-    const name = customerName.trim();
-    const phone = customerPhone.trim();
-    if (!name || !phone) {
-      onValidationError('Please enter your name and phone number to order.');
-      return;
-    }
-    if (!/^[0-9+\s]+$/.test(phone) || phone.replace(/[+\s]/g, '').length < 7) {
-      onValidationError('Please enter a valid phone number (at least 7 digits including country code).');
-      return;
-    }
-
-    const sizeLabel = item.sizes?.[selectedSizeIdx]?.label || 'Standard';
-    const flavourLabel = item.flavours?.[selectedFlavourIdx]?.label || 'Standard';
-    const addons = Array.isArray(item.addons)
-      ? Array.from(selectedAddonIndices)
-          .map((i) => item.addons[i]?.label)
-          .filter((lbl): lbl is string => Boolean(lbl))
-      : [];
-
-    const result = await openWhatsAppProductOrder({
-      currencySymbol,
-      item,
-      sizeLabel,
-      flavourLabel,
-      isEggless,
-      addons,
-      messageNote: messageNote.trim(),
-      totalPrice,
-      customerName: name,
-      customerPhone: phone,
-    });
-
-    onOrderReady(result.url);
+  const handleAdd = () => {
+    onAdd({ ...draft, quantity });
     onClose();
-  }
+  };
 
   return (
-    <div
-      id="itemSheet"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="sheetTitle"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 bg-espresso/45 backdrop-blur-xs flex items-end md:items-center justify-center md:p-6"
-    >
-      <div className="w-full md:max-w-lg max-h-[92vh] overflow-y-auto bg-cream rounded-t-[28px] md:rounded-[28px] shadow-sheet border border-espresso/12">
-        <div className="relative h-56 sm:h-64 bg-biscuit/40 overflow-hidden md:rounded-t-[28px]">
-          <ProductImage src={item.image} alt={item.name} className="w-full h-full object-cover" />
-          {isOos && (
-            <div className="absolute inset-0 bg-espresso/55 flex items-center justify-center">
-              <span className="px-4 py-1.5 rounded-lg bg-cream text-espresso text-xs font-bold uppercase tracking-wider shadow">
-                Currently Out of Stock
-              </span>
-            </div>
-          )}
+    <div className="fixed inset-0 z-50 bg-[#2B1D16]/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div
+        className="bg-[#F9F6F1] border border-[#E2D7C8] rounded-t-2xl sm:rounded-2xl max-w-lg w-full max-h-[88vh] overflow-y-auto shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Customize ${item.name}`}
+      >
+        <div className="relative">
+          <BakeryImage
+            src={item.image}
+            alt={item.name}
+            className="w-full h-32 sm:h-48 object-cover bg-[#E7DDD0]"
+          />
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close details"
-            className="absolute top-3.5 right-3.5 w-9 h-9 rounded-full bg-cream/90 text-espresso flex items-center justify-center shadow-sm hover:bg-cream transition-colors"
+            className="absolute top-3 right-3 p-2 rounded-full bg-[#F9F6F1]/95 text-[#4A251B] hover:bg-[#EFE8DE]"
+            aria-label="Close customization"
           >
-            <X className="w-5 h-5" aria-hidden="true" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         <div className="p-5 sm:p-6 space-y-5">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold text-cherry">
-                {item.isFeatured ? 'Featured Bake' : item.category}
-              </p>
-              <h3 id="sheetTitle" className="font-display-tight text-2xl text-espresso mt-1 leading-tight">
+          <div>
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="font-heading text-xl font-extrabold text-[#3D1F16] leading-snug">
                 {item.name}
-              </h3>
+              </h2>
+              <VegIndicator eggless={item.egglessEnabled} />
             </div>
-            <div className="text-right shrink-0">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-cocoa block">
-                Total
-              </span>
-              <p id="sheetPrice" className="font-display-tight text-2xl text-cherry tabular-nums">
-                {formatCurrency(totalPrice, currencySymbol)}
-              </p>
-            </div>
+            <p className="text-xs text-[#6B5E55] leading-relaxed mt-1.5">{item.description}</p>
           </div>
 
-          <p className="text-sm text-cocoa leading-relaxed">{item.description || item.flavorNote}</p>
+          {item.sizes.length > 0 && (
+            <fieldset className="space-y-2">
+              <legend className="text-[11px] font-bold uppercase tracking-wider text-[#5C4A3E]">
+                Size / Portion
+              </legend>
+              <div className="grid grid-cols-2 gap-2">
+                {item.sizes.map((size, index) => (
+                  <button
+                    type="button"
+                    key={`${size.label}-${index}`}
+                    onClick={() => setSelectedSizeIdx(index)}
+                    aria-pressed={selectedSizeIdx === index}
+                    className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 ${
+                      selectedSizeIdx === index
+                        ? 'bg-[#EFE8DE] border-[#6E4A3A] ring-1 ring-[#6E4A3A] text-[#3D1F16]'
+                        : 'bg-white text-[#4A251B] border-[#DFD3C3]'
+                    }`}
+                  >
+                    <span>{size.label}</span>
+                    <span className="tabular-nums text-[#6E4A3A]">
+                      {formatCurrency(size.price, currencySymbol)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
 
-          {/* Portion / Size Selector */}
-          {Array.isArray(item.sizes) && item.sizes.length > 0 && (
-            <div>
-              <span className="block text-xs font-bold uppercase tracking-[0.12em] text-cocoa mb-2">
-                Select Portion / Size
-              </span>
-              <div className="grid grid-cols-2 gap-2.5">
-                {item.sizes.map((s, idx) => {
-                  const active = idx === selectedSizeIdx;
+          {item.flavours.length > 0 && (
+            <fieldset className="space-y-2">
+              <legend className="text-[11px] font-bold uppercase tracking-wider text-[#5C4A3E]">
+                Flavour
+              </legend>
+              <div className="grid grid-cols-2 gap-2">
+                {item.flavours.map((flavour, index) => (
+                  <button
+                    type="button"
+                    key={`${flavour.label}-${index}`}
+                    onClick={() => setSelectedFlavourIdx(index)}
+                    aria-pressed={selectedFlavourIdx === index}
+                    className={`px-3 py-2 rounded-xl border text-xs font-semibold text-left flex flex-col gap-0.5 ${
+                      selectedFlavourIdx === index
+                        ? 'bg-[#EFE8DE] border-[#6E4A3A] ring-1 ring-[#6E4A3A] text-[#3D1F16]'
+                        : 'bg-white text-[#4A251B] border-[#DFD3C3]'
+                    }`}
+                  >
+                    <span>{flavour.label}</span>
+                    <span className="tabular-nums text-[#6E4A3A]">
+                      {flavour.price > 0
+                        ? `+${formatCurrency(flavour.price, currencySymbol)}`
+                        : 'Included'}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
+
+          {item.addons.length > 0 && (
+            <fieldset className="space-y-2">
+              <legend className="text-[11px] font-bold uppercase tracking-wider text-[#5C4A3E]">
+                Add-ons
+              </legend>
+              <div className="space-y-2">
+                {item.addons.map((addon, index) => {
+                  const active = selectedAddonIndices.includes(index);
                   return (
-                    <button
-                      key={`${s.label}-${idx}`}
-                      type="button"
-                      onClick={() => setSelectedSizeIdx(idx)}
-                      className={`p-3 rounded-xl border text-left transition-colors ${
+                    <label
+                      key={`${addon.label}-${index}`}
+                      className={`flex items-center justify-between gap-3 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer ${
                         active
-                          ? 'border-cherry bg-cherry/10 text-espresso'
-                          : 'border-espresso/12 bg-vanilla/70 text-espresso hover:bg-vanilla'
+                          ? 'bg-[#EFE8DE] border-[#6E4A3A] text-[#3D1F16]'
+                          : 'bg-white border-[#DFD3C3] text-[#4A251B]'
                       }`}
                     >
-                      <span className="block text-xs font-bold">{s.label}</span>
-                      <span className="block text-sm font-display-tight text-cherry mt-0.5 tabular-nums">
-                        {formatCurrency(s.price, currencySymbol)}
+                      <span className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={active}
+                          onChange={() => toggleAddon(index)}
+                          className="w-4 h-4 accent-[#6E4A3A]"
+                        />
+                        <span>{addon.label}</span>
                       </span>
-                    </button>
+                      <span className="tabular-nums text-[#6E4A3A]">
+                        +{formatCurrency(addon.price, currencySymbol)}
+                      </span>
+                    </label>
                   );
                 })}
               </div>
-            </div>
+            </fieldset>
           )}
 
-          {/* Flavour Selector */}
-          {Array.isArray(item.flavours) && item.flavours.length > 0 && (
-            <div>
-              <span className="block text-xs font-bold uppercase tracking-[0.12em] text-cocoa mb-2">
-                Select Flavour
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {item.flavours.map((f, idx) => {
-                  const active = idx === selectedFlavourIdx;
-                  const extra = Number(f.price) || 0;
-                  return (
-                    <button
-                      key={`${f.label}-${idx}`}
-                      type="button"
-                      onClick={() => setSelectedFlavourIdx(idx)}
-                      className={`p-3 rounded-xl border text-left transition-colors flex items-center justify-between gap-2 ${
-                        active
-                          ? 'border-cherry bg-cherry/10 text-espresso'
-                          : 'border-espresso/12 bg-vanilla/70 text-espresso hover:bg-vanilla'
-                      }`}
-                    >
-                      <span className="text-xs font-bold">{f.label}</span>
-                      <span className="text-xs font-semibold text-cocoa shrink-0 tabular-nums">
-                        {extra > 0 ? `+${formatCurrency(extra, currencySymbol)}` : 'Included'}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Eggless Toggle */}
           {item.egglessEnabled && (
-            <div className="flex items-center justify-between p-3.5 rounded-2xl bg-vanilla/85 border border-espresso/10">
-              <div>
-                <p className="text-sm font-semibold text-espresso">
-                  100% Eggless Preparation{' '}
-                  <span className="text-xs font-bold text-cherry ml-1 tabular-nums">
-                    {egglessPrice > 0
-                      ? `(+${formatCurrency(egglessPrice, currencySymbol)})`
-                      : '(Free)'}
-                  </span>
-                </p>
-                <p className="text-xs text-cocoa">Toggle on for eggless sponge</p>
-              </div>
-              <button
-                type="button"
-                id="egglessToggle"
-                role="switch"
-                aria-checked={isEggless}
-                aria-label="Toggle 100% Eggless Preparation"
-                onClick={() => setIsEggless((prev) => !prev)}
-                className={`w-12 h-7 rounded-full relative transition-colors shrink-0 ${
-                  isEggless ? 'bg-cherry' : 'bg-espresso/20'
-                }`}
-              >
-                <span
-                  className={`w-6 h-6 rounded-full bg-cream absolute top-0.5 left-0.5 shadow transition-transform ${
-                    isEggless ? 'translate-x-5' : 'translate-x-0'
-                  }`}
-                />
-              </button>
-            </div>
-          )}
-
-          {/* Add-ons */}
-          {Array.isArray(item.addons) && item.addons.length > 0 && (
-            <div>
-              <span className="block text-xs font-bold uppercase tracking-[0.12em] text-cocoa mb-2">
-                Optional Add-Ons
+            <label className="flex items-center justify-between p-3 rounded-xl bg-[#EFE8DE]/70 border border-[#DFD3C3] cursor-pointer">
+              <span className="flex items-center gap-2">
+                <VegIndicator eggless />
+                <span className="text-xs font-bold text-[#3D1F16]">
+                  100% Eggless
+                  {item.egglessPrice > 0 && (
+                    <span className="block text-[11px] font-normal text-[#6B5E55]">
+                      +{formatCurrency(item.egglessPrice, currencySymbol)}
+                    </span>
+                  )}
+                </span>
               </span>
-              <div className="flex flex-wrap gap-2">
-                {item.addons.map((a, idx) => {
-                  const active = selectedAddonIndices.has(idx);
-                  const extra = Number(a.price) || 0;
-                  return (
-                    <button
-                      key={`${a.label}-${idx}`}
-                      type="button"
-                      onClick={() => toggleAddon(idx)}
-                      className={`px-3.5 py-2 rounded-lg border text-xs font-semibold transition-colors ${
-                        active
-                          ? 'border-cherry bg-cherry text-vanilla'
-                          : 'border-espresso/12 bg-vanilla/70 text-espresso hover:bg-vanilla'
-                      }`}
-                    >
-                      {a.label} {extra > 0 ? `(+${formatCurrency(extra, currencySymbol)})` : ''}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+              <input
+                type="checkbox"
+                checked={isEggless}
+                onChange={(event) => setIsEggless(event.target.checked)}
+                className="w-4 h-4 accent-[#2E7D32]"
+              />
+            </label>
           )}
-
-          {/* Customer Details */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            <div>
-              <label
-                htmlFor="sheetCustomerName"
-                className="block text-xs font-bold uppercase tracking-[0.12em] text-cocoa mb-1.5"
-              >
-                Your Name *
-              </label>
-              <input
-                id="sheetCustomerName"
-                type="text"
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="e.g., Rhea"
-                className="w-full rounded-xl bg-vanilla/85 border border-espresso/12 px-3.5 py-2.5 text-sm font-medium text-espresso placeholder:text-cocoa/60 focus:outline-none focus:ring-2 focus:ring-cherry/40"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="sheetCustomerPhone"
-                className="block text-xs font-bold uppercase tracking-[0.12em] text-cocoa mb-1.5"
-              >
-                Phone Number *
-              </label>
-              <input
-                id="sheetCustomerPhone"
-                type="tel"
-                value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                placeholder="e.g., 9876543210"
-                className="w-full rounded-xl bg-vanilla/85 border border-espresso/12 px-3.5 py-2.5 text-sm font-medium text-espresso placeholder:text-cocoa/60 focus:outline-none focus:ring-2 focus:ring-cherry/40"
-              />
-            </div>
-          </div>
 
           <div>
             <label
-              htmlFor="sheetMessage"
-              className="block text-xs font-bold uppercase tracking-[0.12em] text-cocoa mb-1.5"
+              htmlFor="item-cake-message"
+              className="block text-[11px] font-bold uppercase tracking-wider text-[#5C4A3E] mb-1"
             >
-              Message on Cake / Box (Optional)
+              Message on Cake (optional)
             </label>
             <input
-              id="sheetMessage"
+              id="item-cake-message"
               type="text"
-              value={messageNote}
-              onChange={(e) => setMessageNote(e.target.value)}
-              placeholder="e.g., Happy Birthday Rhea!"
-              className="w-full rounded-xl bg-vanilla/85 border border-espresso/12 px-3.5 py-2.5 text-sm font-medium text-espresso placeholder:text-cocoa/60 focus:outline-none focus:ring-2 focus:ring-cherry/40"
+              value={cakeMessage}
+              onChange={(event) => setCakeMessage(event.target.value)}
+              maxLength={60}
+              placeholder='e.g. "Happy Birthday!"'
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
             />
           </div>
 
-          <button
-            id="sheetOrderBtn"
-            type="button"
-            disabled={isOos}
-            onClick={handleWhatsAppSubmit}
-            className="w-full py-3.5 px-6 rounded-lg bg-cherry hover:bg-cherry-dark disabled:bg-cocoa/40 disabled:cursor-not-allowed text-vanilla text-sm sm:text-base font-semibold shadow-sm transition-colors flex items-center justify-center gap-2.5"
-          >
-            <MessageCircle className="w-5 h-5" aria-hidden="true" />
-            <span>{isOos ? 'Currently Out of Stock' : 'Order on WhatsApp'}</span>
-          </button>
+          <div className="flex items-center justify-between gap-3 pt-1">
+            <div className="flex items-center gap-2 bg-[#EFE8DE] rounded-full px-1.5 py-0.5">
+              <button
+                type="button"
+                onClick={() => setQuantity((prev) => Math.max(1, prev - 1))}
+                className="w-7 h-7 rounded-full bg-white flex items-center justify-center text-[#4A251B]"
+                aria-label="Reduce quantity"
+              >
+                <Minus className="w-3 h-3" aria-hidden="true" />
+              </button>
+              <span className="text-sm font-bold tabular-nums w-5 text-center">{quantity}</span>
+              <button
+                type="button"
+                onClick={() => setQuantity((prev) => Math.min(20, prev + 1))}
+                className="w-7 h-7 rounded-full bg-[#6E4A3A] text-white flex items-center justify-center"
+                aria-label="Increase quantity"
+              >
+                <Plus className="w-3 h-3" aria-hidden="true" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleAdd}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] text-[#F9F6F1] text-xs font-bold uppercase tracking-[0.1em] transition-colors"
+            >
+              <ShoppingBag className="w-4 h-4" aria-hidden="true" />
+              <span>
+                Add {quantity} — {formatCurrency(draft.unitPrice * quantity, currencySymbol)}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

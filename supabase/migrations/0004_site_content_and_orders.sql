@@ -20,6 +20,7 @@ alter table public.categories enable row level security;
 
 grant select on public.categories to anon, authenticated;
 grant insert, update, delete on public.categories to authenticated;
+revoke insert, update, delete on public.categories from anon;
 grant all on public.categories to service_role;
 revoke truncate, references, trigger on public.categories from anon, authenticated;
 

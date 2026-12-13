@@ -66,10 +66,10 @@ export function CraftAndFooter({ storeSettings, onOpenAdmin }: CraftAndFooterPro
       </section>
 
       <section id="faq" className="py-10 sm:py-14 scroll-mt-20">
-        <h2 className="font-display-tight text-2xl sm:text-3xl text-espresso">
+        <h2 className="text-center font-display-tight text-2xl sm:text-3xl text-espresso">
           Cake delivery &amp; custom orders in Dibrugarh
         </h2>
-        <p className="text-sm text-cocoa mt-2 max-w-2xl leading-relaxed">
+        <p className="text-center text-sm text-cocoa mt-2 max-w-2xl leading-relaxed">
           Answers to the questions we get most often from customers across Dibrugarh, Assam.
         </p>
         <div className="mt-6 space-y-3">
@@ -87,9 +87,9 @@ export function CraftAndFooter({ storeSettings, onOpenAdmin }: CraftAndFooterPro
         </div>
       </section>
 
-      <section id="contact" className="py-8 scroll-mt-20">
-        <h2 className="font-display-tight text-2xl sm:text-3xl text-espresso">Visit or contact us</h2>
-        <address className="not-italic text-sm text-cocoa mt-3 leading-relaxed">
+      <section id="contact" className="text-center py-8 sm:py-10 scroll-mt-20">
+        <h2 className="text-center font-display-tight text-2xl sm:text-3xl text-espresso">Visit or contact us</h2>
+        <address className="text-center text-sm text-cocoa mt-3 leading-relaxed">
           <strong className="text-espresso">THE BAKE BOX</strong>
           <br />
           Borborua, near Dristi Opticals

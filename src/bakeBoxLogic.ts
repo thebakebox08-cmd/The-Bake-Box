@@ -24,25 +24,6 @@ export interface ProductItem {
   addons?: PriceOption[];
 }
 
-export interface FirebaseWebConfig {
-  apiKey?: string;
-  authDomain?: string;
-  projectId?: string;
-  storageBucket?: string;
-  messagingSenderId?: string;
-  appId?: string;
-}
-
-export function isFirebaseConfigured(config: FirebaseWebConfig | null | undefined): boolean {
-  return Boolean(
-    config &&
-      config.apiKey &&
-      !config.apiKey.startsWith('YOUR_') &&
-      config.projectId &&
-      !config.projectId.startsWith('YOUR_')
-  );
-}
-
 export function isAuthorizedAdminUid(
   user: { uid: string; isAnonymous?: boolean } | null | undefined,
   configuredAdminUid: string
@@ -406,130 +387,9 @@ export async function openWhatsAppCartOrder(params: {
   return submitInquiry(message, params.order);
 }
 
-export async function openWhatsAppCustomCakeOrder(params: {
-  order: OrderPayload;
-  bakeryName?: string;
-  currencySymbol?: string;
-}): Promise<{ ok: boolean; url: string }> {
-  return openWhatsAppCartOrder({ ...params, bakeryName: params.bakeryName });
-}
-
 /** Posts a plain inquiry (no order row) to the Worker's WhatsApp handoff. */
 export function openWhatsAppMessage(message: string): { ok: boolean; url: string } {
   return submitInquiry(message.trim().slice(0, 1900));
 }
 
-/**
- * Opens the WhatsApp order redirect endpoint.
- * The server reads the whatsappNumber securely using the service role key
- * and redirects to https://wa.me/<number>?text=... (mobile) or shows a
- * handoff page with app/web buttons (desktop).
- */
-export async function openWhatsAppProductOrder(params: {
-  currencySymbol: string;
-  item: ProductItem;
-  sizeLabel: string;
-  flavourLabel: string;
-  isEggless: boolean;
-  addons: string[];
-  messageNote?: string;
-  totalPrice: number;
-  customerName: string;
-  customerPhone: string;
-}): Promise<{ ok: boolean; url: string }> {
-  const sym = params.currencySymbol || '₹';
-  const formattedTotal = `${sym}${Number(params.totalPrice || 0).toLocaleString('en-IN')}`;
-  const lines = [
-    `Hello THE BAKE BOX! I'd like to place an order:`,
-    `• Item: ${params.item.name}`,
-    `• Size/Portion: ${params.sizeLabel}`,
-    `• Flavour: ${params.flavourLabel}`,
-    `• Eggless: ${params.isEggless ? 'Yes (100% Eggless)' : 'Regular'}`,
-    params.addons.length ? `• Add-ons: ${params.addons.join(', ')}` : null,
-    params.messageNote ? `• Cake Message: ${params.messageNote}` : null,
-    `• Total Price: ${formattedTotal}`,
-    `• Customer: ${params.customerName} (${params.customerPhone})`,
-  ].filter(Boolean);
 
-  return submitInquiry(lines.join('\n'));
-}
-
-/**
- * Opens the WhatsApp custom cake inquiry redirect endpoint.
- * The server reads the whatsappNumber securely using the service role key.
- */
-export async function openWhatsAppCustomCakeInquiry(params: {
-  occasion: string;
-  flavor: string;
-  size: string;
-  date: string;
-  name: string;
-  phone: string;
-  notes?: string;
-}): Promise<{ ok: boolean; url: string }> {
-  const lines = [
-    `Hello THE BAKE BOX! Custom Cake Inquiry:`,
-    `• Occasion: ${params.occasion}`,
-    `• Flavor: ${params.flavor}`,
-    `• Size: ${params.size}`,
-    `• Date Needed: ${params.date}`,
-    `• Name: ${params.name}`,
-    `• Phone: ${params.phone}`,
-    params.notes ? `• Design Notes: ${params.notes}` : null,
-  ].filter(Boolean);
-
-  return submitInquiry(lines.join('\n'));
-}
-
-// Legacy aliases for backward compatibility (deprecated - use async versions above)
-export function buildWhatsAppProductUrl(params: {
-  whatsappNumber: string;
-  currencySymbol: string;
-  item: ProductItem;
-  sizeLabel: string;
-  flavourLabel: string;
-  isEggless: boolean;
-  addons: string[];
-  messageNote?: string;
-  totalPrice: number;
-  customerName: string;
-  customerPhone: string;
-}): string {
-  const sym = params.currencySymbol || '₹';
-  const formattedTotal = `${sym}${Number(params.totalPrice || 0).toLocaleString('en-IN')}`;
-  const lines = [
-    `Hello THE BAKE BOX! I'd like to place an order:`,
-    `• Item: ${params.item.name}`,
-    `• Size/Portion: ${params.sizeLabel}`,
-    `• Flavour: ${params.flavourLabel}`,
-    `• Eggless: ${params.isEggless ? 'Yes (100% Eggless)' : 'Regular'}`,
-    params.addons.length ? `• Add-ons: ${params.addons.join(', ')}` : null,
-    params.messageNote ? `• Cake Message: ${params.messageNote}` : null,
-    `• Total Price: ${formattedTotal}`,
-    `• Customer: ${params.customerName} (${params.customerPhone})`,
-  ].filter(Boolean);
-  return `/api/whatsapp-order?text=${encodeURIComponent(lines.join('\n'))}`;
-}
-
-export function buildWhatsAppCustomCakeUrl(params: {
-  whatsappNumber: string;
-  occasion: string;
-  flavor: string;
-  size: string;
-  date: string;
-  name: string;
-  phone: string;
-  notes?: string;
-}): string {
-  const lines = [
-    `Hello THE BAKE BOX! Custom Cake Inquiry:`,
-    `• Occasion: ${params.occasion}`,
-    `• Flavor: ${params.flavor}`,
-    `• Size: ${params.size}`,
-    `• Date Needed: ${params.date}`,
-    `• Name: ${params.name}`,
-    `• Phone: ${params.phone}`,
-    params.notes ? `• Design Notes: ${params.notes}` : null,
-  ].filter(Boolean);
-  return `/api/whatsapp-order?text=${encodeURIComponent(lines.join('\n'))}`;
-}

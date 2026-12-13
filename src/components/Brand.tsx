@@ -115,11 +115,15 @@ export function BakeryImage({
   alt,
   className = '',
   eager = false,
+  width,
+  height,
 }: {
   src: string;
   alt: string;
   className?: string;
   eager?: boolean;
+  width?: number;
+  height?: number;
 }) {
   const [failed, setFailed] = useState(false);
 
@@ -142,6 +146,8 @@ export function BakeryImage({
     <img
       src={src}
       alt={alt}
+      width={width}
+      height={height}
       loading={eager ? 'eager' : 'lazy'}
       decoding="async"
       fetchPriority={eager ? 'high' : 'auto'}

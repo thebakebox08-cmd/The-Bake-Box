@@ -1,14 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  isFirebaseConfigured,
   isAuthorizedAdminUid,
   isAuthorizedAdminUser,
   getStartingPrice,
   formatCurrency,
   calculateItemTotal,
-  buildWhatsAppProductUrl,
-  buildWhatsAppCustomCakeUrl,
   cartKeyFor,
   buildProductCartItem,
   validateCheckout,
@@ -17,17 +14,6 @@ import {
   type ProductItem,
 } from './bakeBoxLogic';
 import type { Product } from './types/bakery';
-
-test('isFirebaseConfigured rejects placeholders and accepts real config', () => {
-  assert.equal(
-    isFirebaseConfigured({ apiKey: 'YOUR_FIREBASE_API_KEY', projectId: 'YOUR_PROJECT_ID' }),
-    false
-  );
-  assert.equal(
-    isFirebaseConfigured({ apiKey: 'AIzaSyRealKey123', projectId: 'the-bake-box-prod' }),
-    true
-  );
-});
 
 test('isAuthorizedAdminUid rejects anonymous or mismatched UIDs', () => {
   assert.equal(isAuthorizedAdminUid(null, 'admin-123'), false);
@@ -238,44 +224,4 @@ test('buildCartOrderMessage includes every order field the kitchen needs', () =>
   assert.ok(message.length <= 1950);
 });
 
-test('legacy URL builders keep details out of the query string', () => {
-  const cake: ProductItem = {
-    id: 'cake-1',
-    name: 'Classic Cherry Cake',
-    category: 'Signature Cakes',
-    basePrice: 750,
-  };
-  const productUrl = buildWhatsAppProductUrl({
-    whatsappNumber: '',
-    currencySymbol: '₹',
-    item: cake,
-    sizeLabel: '500g',
-    flavourLabel: 'Vanilla & Sour Cherry',
-    isEggless: true,
-    addons: ['Gift Ribbon Box'],
-    messageNote: 'Happy Birthday!',
-    totalPrice: 810,
-    customerName: 'Rhea',
-    customerPhone: '9876543210',
-  });
 
-  assert.ok(productUrl.startsWith('/api/whatsapp-order?text='));
-  assert.ok(decodeURIComponent(productUrl).includes('Classic Cherry Cake'));
-  assert.ok(decodeURIComponent(productUrl).includes('Happy Birthday!'));
-  assert.ok(!productUrl.includes('919876543210'));
-
-  const customUrl = buildWhatsAppCustomCakeUrl({
-    whatsappNumber: '',
-    occasion: 'Anniversary',
-    flavor: 'Lotus Biscoff Caramel',
-    size: '1 kg',
-    date: '2026-12-20',
-    name: 'Ananya',
-    phone: '9876543210',
-    notes: 'Pastel cream finish',
-  });
-
-  assert.ok(customUrl.startsWith('/api/whatsapp-order?text='));
-  assert.ok(decodeURIComponent(customUrl).includes('Anniversary'));
-  assert.ok(decodeURIComponent(customUrl).includes('Pastel cream finish'));
-});

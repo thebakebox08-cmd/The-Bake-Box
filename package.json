@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "prerender": "node prerender.js --skip-build"
+    "prerender": "node prerender.js --skip-build",
+    "verify:live": "node scripts/verify-live.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.9.0",
@@ -37,6 +38,7 @@
     "serve-handler": "^6.1.8",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "wrangler": "^4.173.1"
   }
 }

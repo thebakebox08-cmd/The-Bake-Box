@@ -2,9 +2,7 @@
 dist/
 *.png
 .env
-.env.example
 .wrangler/
 .dev.vars/
 .gemini/
 the-bake-box-thebakebox08-workers-dev-audit/
-.cloudflare/

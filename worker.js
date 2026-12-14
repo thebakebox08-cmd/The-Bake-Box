@@ -191,9 +191,9 @@ function sanitizeOrder(input) {
     ? rawRef
     : `BB-${Date.now().toString(36).toUpperCase()}`;
 
-  const fulfillment = raw.fulfillment === 'Local Delivery' ? 'Local Delivery' : 'Store Pickup';
+  const fulfillment = raw.fulfillment === 'Home Delivery' ? 'Home Delivery' : 'Store Pickup';
   const address = cleanOrderText(raw.address, 500);
-  if (fulfillment === 'Local Delivery' && !address) return null;
+  if (fulfillment === 'Home Delivery' && !address) return null;
 
   return {
     ref,

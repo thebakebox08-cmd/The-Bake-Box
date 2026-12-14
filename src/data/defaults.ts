@@ -18,7 +18,7 @@ export const IMAGES = {
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   whatsappNumber: '',
   storeHours: '10:00 AM – 9:00 PM',
-  storeLocation: 'Same-Day Pickup & Local Delivery',
+  storeLocation: 'Same-Day Pickup & Home Delivery',
   currencySymbol: '₹',
   bakeryName: 'THE BAKE BOX',
   tagline: 'Handcrafted Cakes & Artisanal Bakes',

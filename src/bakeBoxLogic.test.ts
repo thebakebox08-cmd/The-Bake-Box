@@ -173,7 +173,7 @@ test('validateCheckout rejects incomplete details', () => {
   assert.match(validateCheckout(DETAILS, { hasItems: false }) ?? '', /empty/i);
   assert.match(
     validateCheckout(
-      { ...DETAILS, fulfillment: 'Local Delivery', address: '' },
+      { ...DETAILS, fulfillment: 'Home Delivery', address: '' },
       { hasItems: true }
     ) ?? '',
     /address/i

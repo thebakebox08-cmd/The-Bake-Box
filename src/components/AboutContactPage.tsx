@@ -32,7 +32,7 @@ export function AboutContactPage({ settings }: AboutContactPageProps) {
           <div className="w-10 h-10 rounded-full bg-[#EFE8DE] flex items-center justify-center text-[#6E4A3A]">
             <Truck className="w-5 h-5" aria-hidden="true" />
           </div>
-          <h3 className="font-heading text-lg font-bold text-[#3D1F16]">Local Delivery</h3>
+          <h3 className="font-heading text-lg font-bold text-[#3D1F16]">Home Delivery</h3>
           <p className="text-sm text-[#6B5E55] leading-relaxed">{settings.deliveryInfo}</p>
         </div>
       </div>

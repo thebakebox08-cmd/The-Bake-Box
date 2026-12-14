@@ -45,7 +45,7 @@ export function CartDrawer({
       customerPhone: customerPhone.trim(),
       fulfillment,
       address:
-        fulfillment === 'Local Delivery'
+        fulfillment === 'Home Delivery'
           ? address.trim()
           : `Store Pickup — ${settings.address}`,
       requiredDate,
@@ -187,7 +187,7 @@ export function CartDrawer({
                 </h3>
 
                 <div className="grid grid-cols-2 gap-2.5">
-                  {['Store Pickup', 'Local Delivery'].map((mode) => (
+                  {['Store Pickup', 'Home Delivery'].map((mode) => (
                     <button
                       type="button"
                       key={mode}
@@ -254,7 +254,7 @@ export function CartDrawer({
                   />
                 </div>
 
-                {fulfillment === 'Local Delivery' && (
+                {fulfillment === 'Home Delivery' && (
                   <>
                     <label className="sr-only" htmlFor="cart-address">
                       Delivery address

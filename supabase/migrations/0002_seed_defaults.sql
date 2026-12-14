@@ -4,7 +4,7 @@
 update public.settings_store
 set "whatsappNumber" = '919876543210',
     "storeHours" = '10:00 AM – 9:00 PM',
-    "storeLocation" = 'Same-Day Pickup & Local Delivery',
+    "storeLocation" = 'Same-Day Pickup & Home Delivery',
     "currencySymbol" = '₹',
     "updatedAt" = now()
 where id = 1;

@@ -1,0 +1,115 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Artisanal bakery menu item managed by the baker admin.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 150 },
+        "category": { "type": "string", "enum": ["cakes", "boxes", "pastries"] },
+        "basePrice": { "type": "number" },
+        "flavorNote": { "type": "string", "maxLength": 300 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "image": { "type": "string", "maxLength": 900000 },
+        "isVisibleInMenu": { "type": "boolean" },
+        "isAvailable": { "type": "boolean" },
+        "isFeatured": { "type": "boolean" },
+        "egglessEnabled": { "type": "boolean" },
+        "egglessPrice": { "type": "number" },
+        "sizes": { "type": "array" },
+        "flavours": { "type": "array" },
+        "addons": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "category",
+        "basePrice",
+        "flavorNote",
+        "description",
+        "image",
+        "isVisibleInMenu",
+        "isAvailable",
+        "isFeatured",
+        "egglessEnabled",
+        "egglessPrice",
+        "sizes",
+        "flavours",
+        "addons",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Global bakery WhatsApp routing, hours, location, and currency settings.",
+      "type": "object",
+      "properties": {
+        "whatsappNumber": { "type": "string", "maxLength": 20, "pattern": "^[0-9]+$" },
+        "storeHours": { "type": "string", "maxLength": 100 },
+        "storeLocation": { "type": "string", "maxLength": 200 },
+        "currencySymbol": { "type": "string", "maxLength": 6 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["whatsappNumber", "storeHours", "storeLocation", "currencySymbol", "updatedAt"]
+    },
+    "CustomStudioSettings": {
+      "title": "CustomStudioSettings",
+      "description": "Configuration for the Custom Cake Studio storefront section.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "badge": { "type": "string", "maxLength": 80 },
+        "heading": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "highlight1Badge": { "type": "string", "maxLength": 20 },
+        "highlight1Title": { "type": "string", "maxLength": 80 },
+        "highlight1Sub": { "type": "string", "maxLength": 150 },
+        "highlight2Badge": { "type": "string", "maxLength": 20 },
+        "highlight2Title": { "type": "string", "maxLength": 80 },
+        "highlight2Sub": { "type": "string", "maxLength": 150 },
+        "occasions": { "type": "array" },
+        "flavors": { "type": "array" },
+        "sizes": { "type": "array" },
+        "minNoticeDays": { "type": "number" },
+        "notesPlaceholder": { "type": "string", "maxLength": 300 },
+        "submitButtonText": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "enabled",
+        "badge",
+        "heading",
+        "description",
+        "highlight1Badge",
+        "highlight1Title",
+        "highlight1Sub",
+        "highlight2Badge",
+        "highlight2Title",
+        "highlight2Sub",
+        "occasions",
+        "flavors",
+        "sizes",
+        "minNoticeDays",
+        "notesPlaceholder",
+        "submitButtonText",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Publicly readable bakery menu items; writable only by the admin UID."
+    },
+    "/settings/store": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Publicly readable store settings; writable only by the admin UID."
+    },
+    "/settings/customStudio": {
+      "schema": { "$ref": "#/entities/CustomStudioSettings" },
+      "description": "Publicly readable Custom Cake Studio configuration; writable only by the admin UID."
+    }
+  }
+}

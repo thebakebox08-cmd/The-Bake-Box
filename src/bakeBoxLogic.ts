@@ -219,8 +219,8 @@ export function validateCheckout(
     return 'That phone number is too long.';
   }
   if (options.hasItems === false) return 'Your box is empty. Add a bake first.';
-  if (details.fulfillment === 'Home Delivery' && details.address.trim().length < 5) {
-    return 'Please enter your home delivery address.';
+  if (details.fulfillment === 'Local Delivery' && details.address.trim().length < 5) {
+    return 'Please enter your local delivery address.';
   }
   if (details.address.trim().length > BLUEPRINT_LIMITS.maxAddress) {
     return 'That delivery address is too long.';
@@ -269,7 +269,7 @@ export function buildOrderPayload(params: {
     customerName: params.details.customerName.trim().slice(0, BLUEPRINT_LIMITS.maxCustomerName),
     customerPhone: params.details.customerPhone.trim().slice(0, BLUEPRINT_LIMITS.maxCustomerPhone),
     fulfillment:
-      params.details.fulfillment === 'Home Delivery' ? 'Home Delivery' : 'Store Pickup',
+      params.details.fulfillment === 'Local Delivery' ? 'Local Delivery' : 'Store Pickup',
     address: params.details.address.trim().slice(0, BLUEPRINT_LIMITS.maxAddress),
     requiredDate: params.details.requiredDate.slice(0, 20),
     notes: params.details.notes.trim().slice(0, BLUEPRINT_LIMITS.maxOrderNotes),
@@ -294,7 +294,7 @@ export function buildCartOrderMessage(
     `*Fulfillment:* ${order.fulfillment}`,
   ];
 
-  if (order.fulfillment === 'Home Delivery' && order.address) {
+  if (order.fulfillment === 'Local Delivery' && order.address) {
     lines.push(`*Delivery Address:* ${order.address}`);
   }
   if (order.requiredDate) lines.push(`*Required Date:* ${order.requiredDate}`);

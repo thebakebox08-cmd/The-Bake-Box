@@ -1,4 +1,4 @@
-﻿import type { OrderStatus } from '../../types/bakery';
+import type { OrderStatus } from '../../types/bakery';
 
 export function getStatusStyle(status: string): string {
   switch (status) {

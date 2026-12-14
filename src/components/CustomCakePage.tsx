@@ -135,7 +135,7 @@ export function CustomCakePage({
       customerPhone: customerPhone.trim(),
       fulfillment,
       address:
-        fulfillment === 'Home Delivery'
+        fulfillment === 'Local Delivery'
           ? deliveryAddress.trim()
           : `Store Pickup — ${settings.address}`,
       requiredDate,
@@ -425,7 +425,7 @@ export function CustomCakePage({
             </div>
 
             <div className="grid grid-cols-2 gap-3 pt-1">
-              {['Store Pickup', 'Home Delivery'].map((mode) => (
+              {['Store Pickup', 'Local Delivery'].map((mode) => (
                 <button
                   type="button"
                   key={mode}
@@ -447,13 +447,13 @@ export function CustomCakePage({
               ))}
             </div>
 
-            {fulfillment === 'Home Delivery' && (
+            {fulfillment === 'Local Delivery' && (
               <div>
                 <label
                   htmlFor="custom-address"
                   className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5"
                 >
-                  Home Delivery Address *
+                  Local Delivery Address *
                 </label>
                 <textarea
                   id="custom-address"

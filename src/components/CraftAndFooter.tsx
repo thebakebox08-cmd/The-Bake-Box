@@ -27,7 +27,7 @@ const CRAFT_PILLARS = [
 const FAQS = [
   {
     q: 'Do you deliver cakes in Dibrugarh?',
-    a: 'Yes. THE BAKE BOX offers same-day pickup and home delivery across Dibrugarh, Assam. Message us on WhatsApp to confirm delivery to your area.',
+    a: 'Yes. THE BAKE BOX offers same-day pickup and local delivery across Dibrugarh, Assam. Message us on WhatsApp to confirm delivery to your area.',
   },
   {
     q: 'How do I order a custom cake from THE BAKE BOX?',

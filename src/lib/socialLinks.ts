@@ -1,9 +1,9 @@
-﻿/**
+/**
  * Normalises Instagram and Facebook inputs for the storefront.
  * Accepts:
-   - A complete URL (https://instagram.com/â€¦ or https://facebook.com/â€¦)
+   - A complete URL (https://instagram.com/… or https://facebook.com/…)
    - A bare username / page name (alphanumeric, dots, underscores)
-   - Empty / invalid â†’ returns null
+   - Empty / invalid → returns null
  * Returns a normalised absolute URL or null.
  */
 

@@ -1,11 +1,11 @@
-import type {
+﻿import type {
   Category,
   CustomStudioSettings,
   Product,
   StoreSettings,
 } from '../types/bakery';
 
-export const HERO_CAKE_IMAGE = '/src/assets/images/hero_chocolate_truffle_1796994986907.webp';
+export const HERO_CAKE_IMAGE = "";
 
 export const IMAGES = {
   hero: '/src/assets/images/hero_chocolate_truffle_1796994986907.webp',
@@ -17,9 +17,9 @@ export const IMAGES = {
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   whatsappNumber: '',
-  storeHours: '10:00 AM – 9:00 PM',
+  storeHours: '10:00 AM â€“ 9:00 PM',
   storeLocation: 'Same-Day Pickup & Home Delivery',
-  currencySymbol: '₹',
+  currencySymbol: 'â‚¹',
   bakeryName: 'THE BAKE BOX',
   tagline: 'Handcrafted Cakes & Artisanal Bakes',
   phoneDisplay: '+91 88221 02434',
@@ -41,7 +41,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   offerEnabled: true,
   offerTitle: 'Weekend Celebration Offer',
   offerText:
-    'Complimentary handcrafted chocolate truffle jar on custom cake orders above ₹1,500.',
+    'Complimentary handcrafted chocolate truffle jar on custom cake orders above â‚¹1,500.',
   instagramUrl: 'https://instagram.com',
   facebookUrl: 'https://facebook.com',
 };
@@ -79,7 +79,7 @@ export const DEFAULT_CUSTOM_STUDIO_SETTINGS: CustomStudioSettings = {
   badge: 'Bespoke Celebrations',
   heading: 'CUSTOM CAKE STUDIO',
   description:
-    'Planning a birthday, anniversary, or intimate celebration? Share your flavour, size, and design vision—we’ll confirm your bespoke bake directly on WhatsApp.',
+    'Planning a birthday, anniversary, or intimate celebration? Share your flavour, size, and design visionâ€”weâ€™ll confirm your bespoke bake directly on WhatsApp.',
   highlight1Badge: '24h',
   highlight1Title: 'Minimum Notice',
   highlight1Sub: 'For custom themed & multi-tier cakes',
@@ -95,9 +95,9 @@ export const DEFAULT_CUSTOM_STUDIO_SETTINGS: CustomStudioSettings = {
     'Red Velvet Cream Cheese',
   ],
   sizes: [
-    '500g (4–6 servings)',
-    '1 kg (8–12 servings)',
-    '1.5 kg (14–18 servings)',
+    '500g (4â€“6 servings)',
+    '1 kg (8â€“12 servings)',
+    '1.5 kg (14â€“18 servings)',
     '2 kg+ / Tiered Cake',
   ],
   minNoticeDays: 1,
@@ -112,10 +112,10 @@ export const DEFAULT_CUSTOM_STUDIO_SETTINGS: CustomStudioSettings = {
     { id: 'fl-6', name: 'Fresh Strawberry & Cream', price: 120, active: true },
   ],
   cakeWeights: [
-    { id: 'wt-1', name: '500g (Serves 4–6)', price: 750, active: true },
-    { id: 'wt-2', name: '1 kg (Serves 8–12)', price: 1400, active: true },
-    { id: 'wt-3', name: '1.5 kg (Serves 14–18)', price: 2050, active: true },
-    { id: 'wt-4', name: '2 kg Two-Tier (Serves 20–25)', price: 2800, active: true },
+    { id: 'wt-1', name: '500g (Serves 4â€“6)', price: 750, active: true },
+    { id: 'wt-2', name: '1 kg (Serves 8â€“12)', price: 1400, active: true },
+    { id: 'wt-3', name: '1.5 kg (Serves 14â€“18)', price: 2050, active: true },
+    { id: 'wt-4', name: '2 kg Two-Tier (Serves 20â€“25)', price: 2800, active: true },
   ],
   cakeToppings: [
     { id: 'tp-1', name: 'Fresh Seasonal Berries', price: 180, active: true },
@@ -211,7 +211,7 @@ export const STARTER_PRODUCTS: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>[]
     basePrice: 480,
     flavorNote: 'Burnt Basque cheesecake, dark chocolate ganache & hazelnut choux',
     description:
-      'Packed in a signature biscuit-toned gift box—a curated tasting flight of Basque cheesecake slices, chocolate tarts, and hazelnut praline choux.',
+      'Packed in a signature biscuit-toned gift boxâ€”a curated tasting flight of Basque cheesecake slices, chocolate tarts, and hazelnut praline choux.',
     image: IMAGES.pastryBox,
     isVisibleInMenu: true,
     isAvailable: true,
@@ -223,7 +223,7 @@ export const STARTER_PRODUCTS: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>[]
       { label: 'Box of 8', price: 890 },
     ],
     flavours: [
-      { label: 'Chef’s Assortment', price: 0 },
+      { label: 'Chefâ€™s Assortment', price: 0 },
       { label: 'All Chocolate Box', price: 70 },
     ],
     addons: [{ label: 'Handwritten Gift Card', price: 30 }],

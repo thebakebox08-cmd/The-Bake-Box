@@ -85,7 +85,7 @@ export function DashboardView({
                 >
                   <div>
                     <p className="text-sm font-bold text-[#3D1F16]">
-                      #{order.ref} — {order.customerName}
+                      {order.customerName}
                     </p>
                     <p className="text-xs text-[#6B5E55]">
                       {order.type} • {order.fulfillment} • {order.items.length} item(s)

@@ -287,7 +287,6 @@ export function buildCartOrderMessage(
   const money = (amount: number) => `${sym}${Number(amount || 0).toLocaleString('en-IN')}`;
   const lines = [
     `*NEW ORDER — ${options.bakeryName || 'THE BAKE BOX'}*`,
-    `Order Ref: *#${order.ref}*`,
     `--------------------------------`,
     `*Customer:* ${order.customerName}`,
     `*Phone:* ${order.customerPhone}`,
@@ -317,6 +316,9 @@ export function buildCartOrderMessage(
       if (details.toppings && details.toppings.length > 0) {
         lines.push(`   • Toppings/Add-ons: ${details.toppings.join(', ')}`);
       }
+      if (details.customTopping) {
+        lines.push(`   • Custom Topping: ${details.customTopping}`);
+      }
       if (details.occasion) lines.push(`   • Occasion: ${details.occasion}`);
       if (details.cakeMessage) lines.push(`   • Message on Cake: "${details.cakeMessage}"`);
     }
@@ -332,6 +334,21 @@ export function buildCartOrderMessage(
   );
 
   return lines.join('\n').slice(0, 1950);
+}
+
+/** Builds the short WhatsApp message that carries the 24-hour reference image link. */
+export function buildCakePictureMessage(
+  url: string,
+  options: { bakeryName?: string } = {}
+): string {
+  return [
+    `*CAKE REFERENCE PICTURE — ${options.bakeryName || 'THE BAKE BOX'}*`,
+    '',
+    'Reference Cake Picture (available for 24 hours):',
+    url,
+  ]
+    .join('\n')
+    .slice(0, 1950);
 }
 
 // ---------------------------------------------------------------------------

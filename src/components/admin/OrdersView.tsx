@@ -24,7 +24,7 @@ interface OrdersViewProps {
 
 function customerChatUrl(order: Order, bakeryName: string): string {
   const digits = order.customerPhone.replace(/\D/g, '');
-  const text = `Hi ${order.customerName}, this is ${bakeryName} about your order #${order.ref}.`;
+  const text = `Hi ${order.customerName}, this is ${bakeryName} about your recent order.`;
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
 
@@ -44,7 +44,7 @@ export function OrdersView({ orders, settings, onRefresh, showToast }: OrdersVie
       await setOrderStatus(order.id, status);
       await onRefresh();
       setSelectedOrder((prev) => (prev && prev.id === order.id ? { ...prev, status } : prev));
-      showToast(`Order #${order.ref} marked as ${status}`);
+      showToast(`Order for ${order.customerName} marked as ${status}`);
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not update the order.');
     } finally {
@@ -94,14 +94,11 @@ export function OrdersView({ orders, settings, onRefresh, showToast }: OrdersVie
               className="w-full text-left p-4 sm:p-5 hover:bg-[#EFE8DE]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors"
             >
               <div>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="font-heading font-extrabold text-sm text-[#3D1F16]">
-                    #{order.ref}
-                  </span>
+                <div>
                   <span className="text-sm font-semibold text-[#3D1F16]">
                     {order.customerName}
                   </span>
-                  <span className="text-xs text-[#6B5E55]">{order.customerPhone}</span>
+                  <span className="text-xs text-[#6B5E55] ml-2.5">{order.customerPhone}</span>
                 </div>
                 <p className="text-xs text-[#6B5E55] mt-1">
                   {order.type} • {order.fulfillment} • Needed: {order.requiredDate || 'ASAP'}
@@ -132,12 +129,12 @@ export function OrdersView({ orders, settings, onRefresh, showToast }: OrdersVie
             className="bg-[#F9F6F1] w-full max-w-lg h-full flex flex-col shadow-2xl border-l border-[#E2D7C8]"
             role="dialog"
             aria-modal="true"
-            aria-label={`Order ${selectedOrder.ref}`}
+            aria-label="Order details"
           >
             <div className="px-6 py-4 border-b border-[#E2D7C8] bg-[#EFE8DE] flex items-center justify-between">
               <div>
                 <h2 className="font-heading text-lg font-extrabold text-[#3D1F16]">
-                  Order #{selectedOrder.ref}
+                  Order Details
                 </h2>
                 <p className="text-xs text-[#6B5E55]">{selectedOrder.type}</p>
               </div>
@@ -245,6 +242,12 @@ export function OrdersView({ orders, settings, onRefresh, showToast }: OrdersVie
                         {item.customDetails.toppings && item.customDetails.toppings.length > 0 && (
                           <p>
                             Toppings: <strong>{item.customDetails.toppings.join(', ')}</strong>
+                          </p>
+                        )}
+                        {item.customDetails.customTopping && (
+                          <p>
+                            Custom Topping:{' '}
+                            <strong>{item.customDetails.customTopping}</strong>
                           </p>
                         )}
                         {item.customDetails.occasion && (

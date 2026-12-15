@@ -6,6 +6,12 @@
  * low activity, so a daily cron runs one real table query to count as activity.
  */
 
+import {
+  CAKE_PICTURE_PATH,
+  handleCakePictureUpload,
+  purgeExpiredCakePictures,
+} from './workerCakePicture.js';
+
 const KEEPALIVE_PATH = '/rest/v1/products?select=id&limit=1';
 const WHATSAPP_ORDER_PATH = '/api/whatsapp-order';
 const MAX_MESSAGE_LENGTH = 2000;
@@ -103,6 +109,13 @@ export default {
       return handleWhatsAppOrder(request, url, env);
     }
 
+    // Upload one temporary Custom Cake reference picture (24-hour signed link)
+    if (url.pathname === CAKE_PICTURE_PATH) {
+      return handleCakePictureUpload(request, env, {
+        rateLimit: () => isRateLimited(request),
+      });
+    }
+
     const response = await env.ASSETS.fetch(request);
 
     // Workers Assets serves the SPA shell for unknown paths. The app has no
@@ -124,9 +137,12 @@ export default {
   },
 
   async scheduled(controller, env, ctx) {
-    // Hourly purge keeps customer PII inside the 72-hour retention window.
+    // Hourly purge keeps customer PII inside the 72-hour retention window and
+    // removes temporary Custom Cake reference pictures after 24 hours.
     if (controller && controller.cron === ORDER_PURGE_CRON) {
-      ctx.waitUntil(purgeExpiredOrders(env));
+      ctx.waitUntil(
+        Promise.all([purgeExpiredOrders(env), purgeExpiredCakePictures(env)])
+      );
       return;
     }
     ctx.waitUntil(pingSupabase(env));

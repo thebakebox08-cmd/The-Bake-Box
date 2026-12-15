@@ -11,6 +11,7 @@ import {
   validateCheckout,
   buildOrderPayload,
   buildCartOrderMessage,
+  buildCakePictureMessage,
   type ProductItem,
 } from './bakeBoxLogic';
 import type { Product } from './types/bakery';
@@ -214,7 +215,8 @@ test('buildCartOrderMessage includes every order field the kitchen needs', () =>
   });
   const message = buildCartOrderMessage(payload, { bakeryName: 'THE BAKE BOX' });
 
-  assert.ok(message.includes('BB-MSG1'));
+  assert.ok(!message.includes('Order Ref'));
+  assert.ok(!message.includes('BB-MSG1'));
   assert.ok(message.includes('Ananya Sharma'));
   assert.ok(message.includes('+91 98640 11223'));
   assert.ok(message.includes('Store Pickup'));
@@ -239,6 +241,31 @@ test('home delivery order uses Home Delivery wording in payload and WhatsApp mes
   assert.match(message, /\*Fulfillment:\* Home Delivery/);
   assert.match(message, /\*Delivery Address:\* House 12, Dibrugarh/);
   assert.ok(!message.includes('Local Delivery'));
+});
+
+test('custom topping is kept on the order and included in the WhatsApp message', () => {
+  const base = buildProductCartItem(PRODUCT, { sizeIdx: 0 });
+  const cart = [
+    {
+      ...base,
+      customDetails: { ...base.customDetails, customTopping: 'Chocolate curls' },
+    },
+  ];
+  const payload = buildOrderPayload({ cart, details: DETAILS, ref: 'BB-TOP1' });
+  const message = buildCartOrderMessage(payload, { bakeryName: 'THE BAKE BOX' });
+
+  assert.equal(payload.items[0].customDetails?.customTopping, 'Chocolate curls');
+  assert.ok(message.includes('Custom Topping: Chocolate curls'));
+  assert.ok(!message.includes('BB-TOP1'));
+});
+
+test('cake picture WhatsApp message includes the temporary 24-hour link', () => {
+  const link = 'https://example.supabase.co/storage/v1/object/sign/cake-reference-images/references/session.jpg?token=abc';
+  const message = buildCakePictureMessage(link, { bakeryName: 'THE BAKE BOX' });
+
+  assert.match(message, /Reference Cake Picture/i);
+  assert.ok(message.includes(link));
+  assert.match(message, /24 hours/i);
 });
 
 

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Check,
+  ImagePlus,
+  Loader2,
   MessageCircle,
   Store,
   Truck,
@@ -13,12 +15,15 @@ import type {
   StoreSettings,
 } from '../types/bakery';
 import {
+  buildCakePictureMessage,
   buildOrderPayload,
   formatCurrency,
   minimumOrderDate,
+  openWhatsAppMessage,
   todayIso,
   validateCheckout,
 } from '../bakeBoxLogic';
+import { uploadCakeReferencePicture } from '../lib/cakePicture';
 import { BakeryEmblem, VegIndicator, formatINR } from './Brand';
 
 interface CustomCakePageProps {
@@ -59,6 +64,7 @@ export function CustomCakePage({
   const [selectedWeightId, setSelectedWeightId] = useState(activeWeights[0]?.id || '');
   const [selectedToppingIds, setSelectedToppingIds] = useState<string[]>([]);
   const [isEggless, setIsEggless] = useState(customizations.egglessEnabled);
+  const [customTopping, setCustomTopping] = useState('');
   const [occasion, setOccasion] = useState(customizations.occasions[0] ?? 'Birthday');
   const [requiredDate, setRequiredDate] = useState(() => minimumOrderDate(1));
   const [cakeMessage, setCakeMessage] = useState('');
@@ -67,6 +73,64 @@ export function CustomCakePage({
   const [fulfillment, setFulfillment] = useState('Store Pickup');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [formError, setFormError] = useState('');
+
+  const [uploadSessionId] = useState(() => crypto.randomUUID());
+  const [pictureFile, setPictureFile] = useState<File | null>(null);
+  const [picturePreview, setPicturePreview] = useState('');
+  const [isUploadingPicture, setIsUploadingPicture] = useState(false);
+  const [pictureError, setPictureError] = useState('');
+  const [pictureStatus, setPictureStatus] = useState('');
+  const [pictureLink, setPictureLink] = useState('');
+
+  useEffect(() => {
+    return () => {
+      if (picturePreview) URL.revokeObjectURL(picturePreview);
+    };
+  }, [picturePreview]);
+
+  const handlePictureChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+    event.target.value = '';
+    setPictureError('');
+    setPictureStatus('');
+    setPictureLink('');
+    setPictureFile(null);
+    setPicturePreview('');
+
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setPictureError('Please choose an image file.');
+      return;
+    }
+    setPictureFile(file);
+    setPicturePreview(URL.createObjectURL(file));
+  };
+
+  const handleSendPicture = async () => {
+    if (!pictureFile || isUploadingPicture) return;
+    setPictureError('');
+    setPictureStatus('');
+    setIsUploadingPicture(true);
+
+    try {
+      const uploaded = await uploadCakeReferencePicture(pictureFile, uploadSessionId);
+      setPictureLink(uploaded.url);
+      setPictureStatus(
+        `Picture sent via WhatsApp. The link expires after 24 hours (${new Date(
+          uploaded.expiresAt
+        ).toLocaleString()}).`
+      );
+      openWhatsAppMessage(
+        buildCakePictureMessage(uploaded.url, { bakeryName: settings.bakeryName })
+      );
+    } catch (error) {
+      setPictureError(
+        error instanceof Error ? error.message : 'Could not upload picture. Please try again.'
+      );
+    } finally {
+      setIsUploadingPicture(false);
+    }
+  };
 
   // Keep selections valid if an admin edits the priced options.
   useEffect(() => {
@@ -100,7 +164,7 @@ export function CustomCakePage({
   const buildCustomItem = (): CartItem => ({
     key: `custom-cake|${selectedFlavourId}|${selectedWeightId}|${selectedToppingIds.join('.')}|${
       isEggless ? 'e' : 'r'
-    }`,
+    }|${customTopping.trim().toLowerCase()}`,
     productId: 'custom-cake',
     name: `Custom Cake — ${selectedFlavour?.name || 'Bespoke'}`,
     image: CUSTOM_CAKE_IMAGE,
@@ -111,6 +175,7 @@ export function CustomCakePage({
       weight: selectedWeight?.name || '',
       size: selectedWeight?.name || '',
       toppings: selectedToppings.map((option) => option.name),
+      customTopping: customTopping.trim() || undefined,
       eggless: customizations.egglessEnabled ? isEggless : false,
       occasion,
       cakeMessage: cakeMessage.trim() || undefined,
@@ -279,6 +344,23 @@ export function CustomCakePage({
                 );
               })}
             </div>
+            <div className="mt-4">
+              <label
+                htmlFor="custom-topping"
+                className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5"
+              >
+                Custom Topping (Optional)
+              </label>
+              <input
+                id="custom-topping"
+                type="text"
+                value={customTopping}
+                onChange={(event) => setCustomTopping(event.target.value)}
+                maxLength={120}
+                placeholder="Describe any custom topping, cream or finish"
+                className="w-full px-4 py-2.5 rounded-xl bg-white border border-[#DFD3C3] text-sm text-[#3D1F16] focus:outline-none focus:border-[#6E4A3A]"
+              />
+            </div>
           </div>
 
           {/* Step 4: Eggless, Occasion & Date */}
@@ -381,10 +463,108 @@ export function CustomCakePage({
             </div>
           </div>
 
-          {/* Step 5: Customer Details */}
+          {/* Step 5: Reference Cake Picture */}
+          <div className="bg-[#F9F6F1] border border-[#E2D7C8] p-6">
+            <h3 className="font-heading text-base font-bold text-[#3D1F16] mb-1">
+              5. Reference Cake Picture (Optional)
+            </h3>
+            <p className="text-xs text-[#6B5E55] mb-4 leading-relaxed">
+              Upload one picture of the cake design you want. It is sent to WhatsApp as a
+              private link, removed after 24 hours, and not saved with your order.
+            </p>
+
+            <div className="flex flex-col sm:flex-row gap-4">
+              <div className="w-full sm:w-36 h-36 rounded-xl border border-[#DFD3C3] bg-white overflow-hidden flex items-center justify-center shrink-0">
+                {picturePreview ? (
+                  <img
+                    src={picturePreview}
+                    alt="Selected cake reference preview"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <ImagePlus className="w-8 h-8 text-[#B9A58F]" aria-hidden="true" />
+                )}
+              </div>
+
+              <div className="flex-1 min-w-0 space-y-3">
+                <div>
+                  <label
+                    htmlFor="custom-cake-picture"
+                    className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5"
+                  >
+                    Choose Picture
+                  </label>
+                  <input
+                    id="custom-cake-picture"
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePictureChange}
+                    disabled={isUploadingPicture}
+                    className="block w-full text-xs text-[#6B5E55] file:mr-3 file:py-2.5 file:px-4 file:rounded-full file:border-0 file:bg-[#6E4A3A] file:text-[#F9F6F1] file:text-xs file:font-bold file:uppercase file:tracking-wider hover:file:bg-[#4A251B] file:cursor-pointer cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
+                  />
+                  <p className="text-[11px] text-[#8C6D58] mt-1.5">
+                    One picture at a time. Choosing a new picture replaces this one.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleSendPicture}
+                  disabled={!pictureFile || isUploadingPicture}
+                  className="inline-flex items-center justify-center gap-2 py-3 px-5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] disabled:bg-[#C9B9A6] disabled:cursor-not-allowed text-[#F9F6F1] text-xs font-bold uppercase tracking-[0.1em] transition-colors"
+                >
+                  {isUploadingPicture ? (
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                  )}
+                  <span>{isUploadingPicture ? 'Uploading…' : 'Send the pic'}</span>
+                </button>
+
+                {pictureError && (
+                  <div
+                    role="alert"
+                    className="flex items-center gap-2 text-xs font-medium text-red-800 bg-red-50 border border-red-200 rounded-xl px-4 py-3"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{pictureError}</span>
+                  </div>
+                )}
+
+                {pictureStatus && (
+                  <div
+                    role="status"
+                    className="text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 leading-relaxed"
+                  >
+                    {pictureStatus}
+                    {pictureLink && (
+                      <>
+                        {' '}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openWhatsAppMessage(
+                              buildCakePictureMessage(pictureLink, {
+                                bakeryName: settings.bakeryName,
+                              })
+                            )
+                          }
+                          className="underline font-bold hover:text-emerald-700"
+                        >
+                          Open WhatsApp again
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Step 6: Customer Details */}
           <div className="bg-[#F9F6F1] border border-[#E2D7C8] p-6 space-y-4">
             <h3 className="font-heading text-base font-bold text-[#3D1F16]">
-              5. Your Contact &amp; Fulfillment Details
+              6. Your Contact &amp; Fulfillment Details
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

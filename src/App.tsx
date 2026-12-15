@@ -103,10 +103,7 @@ function StorefrontApp() {
 
   const [cart, setCart] = useState<CartItem[]>(readStoredCart);
   const [cartOpen, setCartOpen] = useState(false);
-  const [confirmation, setConfirmation] = useState<{
-    order: OrderPayload;
-    message: string;
-  } | null>(null);
+  const [confirmation, setConfirmation] = useState<{ message: string } | null>(null);
 
   const [toast, setToast] = useState<string | null>(null);
 
@@ -267,7 +264,7 @@ function StorefrontApp() {
       currencySymbol: storeSettings.currencySymbol,
     }).catch(() => showToast('Could not open WhatsApp. Please try again.'));
 
-    setConfirmation({ order, message });
+    setConfirmation({ message });
   };
 
   const handleCheckout = (details: CheckoutDetails) => {
@@ -529,7 +526,6 @@ function StorefrontApp() {
 
       {confirmation && (
         <OrderConfirmation
-          order={confirmation.order}
           message={confirmation.message}
           onClose={() => setConfirmation(null)}
         />

@@ -2,7 +2,6 @@ import { CheckCircle2, MessageCircle, X } from 'lucide-react';
 import type { OrderPayload } from '../types/bakery';
 
 interface OrderConfirmationProps {
-  order: OrderPayload;
   message: string;
   onClose: () => void;
 }
@@ -11,7 +10,7 @@ interface OrderConfirmationProps {
  * Confirmation shown after checkout. The WhatsApp handoff is a plain form POST
  * so the message never enters a URL and the CSP needs no inline script.
  */
-export function OrderConfirmation({ order, message, onClose }: OrderConfirmationProps) {
+export function OrderConfirmation({ message, onClose }: OrderConfirmationProps) {
   return (
     <div className="fixed inset-0 z-50 bg-[#2B1D16]/60 backdrop-blur-sm flex items-center justify-center p-4">
       <div
@@ -30,7 +29,7 @@ export function OrderConfirmation({ order, message, onClose }: OrderConfirmation
                 id="order-confirmation-title"
                 className="font-heading text-lg font-bold text-[#3D1F16]"
               >
-                Order #{order.ref} Ready
+                Order Ready
               </h2>
               <p className="text-xs text-[#6B5E55]">
                 Formatted for WhatsApp and shared with the kitchen

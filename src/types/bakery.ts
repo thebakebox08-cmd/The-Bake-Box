@@ -99,6 +99,7 @@ export interface CartItemDetails {
   flavour?: string;
   weight?: string;
   toppings?: string[];
+  customTopping?: string;
   eggless?: boolean;
   occasion?: string;
   cakeMessage?: string;

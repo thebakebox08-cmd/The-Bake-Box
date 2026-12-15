@@ -139,6 +139,9 @@ export function CartDrawer({
                             item.customDetails.flavour,
                             item.customDetails.eggless ? 'Eggless' : null,
                             item.customDetails.toppings?.join(', '),
+                            item.customDetails.customTopping
+                              ? `Custom: ${item.customDetails.customTopping}`
+                              : null,
                             item.customDetails.occasion,
                           ]
                             .filter(Boolean)

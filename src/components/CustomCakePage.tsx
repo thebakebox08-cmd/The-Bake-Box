@@ -3,7 +3,6 @@ import {
   AlertCircle,
   Check,
   ImagePlus,
-  Loader2,
   MessageCircle,
   Store,
   Truck,
@@ -15,11 +14,10 @@ import type {
   StoreSettings,
 } from '../types/bakery';
 import {
-  buildCakePictureMessage,
+  buildCartOrderMessage,
   buildOrderPayload,
   formatCurrency,
   minimumOrderDate,
-  openWhatsAppMessage,
   todayIso,
   validateCheckout,
 } from '../bakeBoxLogic';
@@ -79,8 +77,6 @@ export function CustomCakePage({
   const [picturePreview, setPicturePreview] = useState('');
   const [isUploadingPicture, setIsUploadingPicture] = useState(false);
   const [pictureError, setPictureError] = useState('');
-  const [pictureStatus, setPictureStatus] = useState('');
-  const [pictureLink, setPictureLink] = useState('');
 
   useEffect(() => {
     return () => {
@@ -92,8 +88,6 @@ export function CustomCakePage({
     const file = event.target.files?.[0] ?? null;
     event.target.value = '';
     setPictureError('');
-    setPictureStatus('');
-    setPictureLink('');
     setPictureFile(null);
     setPicturePreview('');
 
@@ -106,33 +100,108 @@ export function CustomCakePage({
     setPicturePreview(URL.createObjectURL(file));
   };
 
-  const handleSendPicture = async () => {
-    if (!pictureFile || isUploadingPicture) return;
-    setPictureError('');
-    setPictureStatus('');
-    setIsUploadingPicture(true);
+  async function sendOrderWithPicture(pictureUrl: string): Promise<void> {
+    setFormError('');
 
+    const details = {
+      customerName: customerName.trim(),
+      customerPhone: customerPhone.trim(),
+      fulfillment,
+      address:
+        fulfillment === 'Home Delivery'
+          ? deliveryAddress.trim()
+          : `Store Pickup — ${settings.address}`,
+      requiredDate,
+      notes: cakeMessage.trim() ? `Message on cake: "${cakeMessage.trim()}"` : '',
+    };
+
+    const error = validateCheckout(details, { minDate, hasItems: true });
+    if (error) {
+      setFormError(error);
+      return;
+    }
+
+    const order = buildOrderPayload({
+      cart: [buildCustomItem()],
+      details,
+      type: 'Custom Cake',
+    });
+
+    const caption = buildCartOrderMessage(order, {
+      bakeryName: settings.bakeryName,
+      currencySymbol: settings.currencySymbol,
+    });
+
+    setIsUploadingPicture(true);
     try {
-      const uploaded = await uploadCakeReferencePicture(pictureFile, uploadSessionId);
-      setPictureLink(uploaded.url);
-      setPictureStatus(
-        `Picture sent via WhatsApp. The link expires after 24 hours (${new Date(
-          uploaded.expiresAt
-        ).toLocaleString()}).`
-      );
-      openWhatsAppMessage(
-        buildCakePictureMessage(uploaded.url, { bakeryName: settings.bakeryName })
-      );
+      const res = await fetch('/api/send-whatsapp-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phoneNumber: details.customerPhone,
+          imageUrl: pictureUrl,
+          caption,
+        }),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(errText || 'Failed to send picture via WhatsApp.');
+      }
+
+      onSendOrder(order);
     } catch (error) {
-      setPictureError(
-        error instanceof Error ? error.message : 'Could not upload picture. Please try again.'
+      setFormError(
+        error instanceof Error ? error.message : 'Could not send picture via WhatsApp. Please try again.'
       );
     } finally {
       setIsUploadingPicture(false);
     }
-  };
+  }
 
-  // Keep selections valid if an admin edits the priced options.
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    setFormError('');
+
+    const pictureFileLocal = pictureFile;
+    if (pictureFileLocal) {
+      try {
+        const uploaded = await uploadCakeReferencePicture(pictureFileLocal, uploadSessionId);
+        await sendOrderWithPicture(uploaded.url);
+      } catch (error) {
+        setFormError(
+          error instanceof Error ? error.message : 'Could not upload picture. Please try again.'
+        );
+      }
+      return;
+    }
+
+    const details = {
+      customerName: customerName.trim(),
+      customerPhone: customerPhone.trim(),
+      fulfillment,
+      address:
+        fulfillment === 'Home Delivery'
+          ? deliveryAddress.trim()
+          : `Store Pickup — ${settings.address}`,
+      requiredDate,
+      notes: cakeMessage.trim() ? `Message on cake: "${cakeMessage.trim()}"` : '',
+    };
+
+    const error = validateCheckout(details, { minDate, hasItems: true });
+    if (error) {
+      setFormError(error);
+      return;
+    }
+
+    const order = buildOrderPayload({
+      cart: [buildCustomItem()],
+      details,
+      type: 'Custom Cake',
+    });
+
+    onSendOrder(order);
+  }
   useEffect(() => {
     if (!activeFlavours.some((option) => option.id === selectedFlavourId) && activeFlavours[0]) {
       setSelectedFlavourId(activeFlavours[0].id);
@@ -189,37 +258,6 @@ export function CustomCakePage({
       return;
     }
     onAddToCart(buildCustomItem());
-  };
-
-  const handleSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
-    setFormError('');
-
-    const details = {
-      customerName: customerName.trim(),
-      customerPhone: customerPhone.trim(),
-      fulfillment,
-      address:
-        fulfillment === 'Home Delivery'
-          ? deliveryAddress.trim()
-          : `Store Pickup — ${settings.address}`,
-      requiredDate,
-      notes: cakeMessage.trim() ? `Message on cake: "${cakeMessage.trim()}"` : '',
-    };
-
-    const error = validateCheckout(details, { minDate, hasItems: true });
-    if (error) {
-      setFormError(error);
-      return;
-    }
-
-    const order = buildOrderPayload({
-      cart: [buildCustomItem()],
-      details,
-      type: 'Custom Cake',
-    });
-
-    onSendOrder(order);
   };
 
   return (
@@ -514,33 +552,6 @@ export function CustomCakePage({
                   >
                     <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>{pictureError}</span>
-                  </div>
-                )}
-
-                {pictureStatus && (
-                  <div
-                    role="status"
-                    className="text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 leading-relaxed"
-                  >
-                    {pictureStatus}
-                    {pictureLink && (
-                      <>
-                        {' '}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            openWhatsAppMessage(
-                              buildCakePictureMessage(pictureLink, {
-                                bakeryName: settings.bakeryName,
-                              })
-                            )
-                          }
-                          className="underline font-bold hover:text-emerald-700"
-                        >
-                          Open WhatsApp again
-                        </button>
-                      </>
-                    )}
                   </div>
                 )}
               </div>

@@ -303,7 +303,7 @@ export function HomePage({
           </div>
           <div>
             <h3 className="font-heading text-base font-bold text-[#3D1F16] mb-1.5">
-              Store Pickup &amp; Local Delivery
+              Store Pickup &amp; Home Delivery
             </h3>
             <p className="text-xs sm:text-sm text-[#6B5E55] leading-relaxed">
               {settings.deliveryInfo}

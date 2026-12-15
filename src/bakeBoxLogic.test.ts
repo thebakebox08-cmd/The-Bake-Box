@@ -173,10 +173,10 @@ test('validateCheckout rejects incomplete details', () => {
   assert.match(validateCheckout(DETAILS, { hasItems: false }) ?? '', /empty/i);
   assert.match(
     validateCheckout(
-      { ...DETAILS, fulfillment: 'Local Delivery', address: '' },
+      { ...DETAILS, fulfillment: 'Home Delivery', address: '' },
       { hasItems: true }
     ) ?? '',
-    /address/i
+    /home delivery address/i
   );
   assert.match(
     validateCheckout({ ...DETAILS, requiredDate: '2000-01-01' }, { hasItems: true }) ?? '',
@@ -222,6 +222,23 @@ test('buildCartOrderMessage includes every order field the kitchen needs', () =>
   assert.ok(message.includes('Eggless: Yes'));
   assert.ok(message.includes('Please call on arrival.'));
   assert.ok(message.length <= 1950);
+});
+
+test('home delivery order uses Home Delivery wording in payload and WhatsApp message', () => {
+  const details = {
+    ...DETAILS,
+    fulfillment: 'Home Delivery',
+    address: 'House 12, Dibrugarh',
+  };
+  const cart = [buildProductCartItem(PRODUCT, { sizeIdx: 0 })];
+  const payload = buildOrderPayload({ cart, details, ref: 'BB-HOME1' });
+  const message = buildCartOrderMessage(payload, { bakeryName: 'THE BAKE BOX' });
+
+  assert.equal(validateCheckout(details, { hasItems: true }), null);
+  assert.equal(payload.fulfillment, 'Home Delivery');
+  assert.match(message, /\*Fulfillment:\* Home Delivery/);
+  assert.match(message, /\*Delivery Address:\* House 12, Dibrugarh/);
+  assert.ok(!message.includes('Local Delivery'));
 });
 
 

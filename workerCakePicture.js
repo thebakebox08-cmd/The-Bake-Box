@@ -625,7 +625,7 @@ export async function getActiveCakePictureForSession(env, sessionId, options = {
   };
 }
 
-async function getStoreWhatsAppNumber(env, fetchImpl) {
+export async function getStoreWhatsAppNumber(env, fetchImpl) {
   const res = await fetchImpl(
     `${env.SUPABASE_URL}/rest/v1/settings_store?select=whatsappNumber&limit=1`,
     { headers: supabaseHeaders(env) }

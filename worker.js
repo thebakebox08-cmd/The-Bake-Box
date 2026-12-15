@@ -9,6 +9,7 @@
 import {
   CAKE_PICTURE_PATH,
   CAKE_PICTURE_SEND_PATH,
+  getStoreWhatsAppNumber,
   handleCakePictureRequest,
   handleCakePictureSend,
   purgeExpiredCakePictures,
@@ -16,6 +17,7 @@ import {
 
 const KEEPALIVE_PATH = '/rest/v1/products?select=id&limit=1';
 const WHATSAPP_ORDER_PATH = '/api/whatsapp-order';
+const WHATSAPP_CHAT_PATH = '/api/whatsapp-chat';
 const MAX_MESSAGE_LENGTH = 2000;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 12;
@@ -109,6 +111,10 @@ export default {
     // Handle WhatsApp order endpoint (POST only: customer details stay out of URLs)
     if (url.pathname === WHATSAPP_ORDER_PATH) {
       return handleWhatsAppOrder(request, url, env);
+    }
+
+    if (url.pathname === WHATSAPP_CHAT_PATH) {
+      return handleWhatsAppChat(request, env);
     }
 
     // Temporary Custom Cake reference picture upload/remove.
@@ -318,6 +324,39 @@ async function pingSupabase(env) {
   }
 }
 
+async function handleWhatsAppChat(request, env) {
+  if (request.method !== 'GET') {
+    return new Response('Method not allowed', {
+      status: 405,
+      headers: { Allow: 'GET', ...SECURITY_HEADERS },
+    });
+  }
+
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    console.error('WhatsApp contact redirect skipped: Supabase service config is not set');
+    return new Response('Configuration error', { status: 500, headers: SECURITY_HEADERS });
+  }
+
+  try {
+    const waNumber = await getStoreWhatsAppNumber(env, fetch);
+    if (!waNumber) {
+      console.error('whatsappNumber not configured');
+      return new Response('WhatsApp not configured', { status: 503, headers: SECURITY_HEADERS });
+    }
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: `https://wa.me/${waNumber}`,
+        'Cache-Control': 'no-store, must-revalidate',
+        ...SECURITY_HEADERS,
+      },
+    });
+  } catch (err) {
+    console.error('WhatsApp contact redirect error:', err);
+    return new Response('Internal server error', { status: 500, headers: SECURITY_HEADERS });
+  }
+}
+
 async function handleWhatsAppOrder(request, url, env) {
   if (request.method !== 'POST') {
     return new Response('Method not allowed', {
@@ -373,27 +412,21 @@ async function handleWhatsAppOrder(request, url, env) {
   }
 
   try {
-    // Fetch whatsappNumber from Supabase using service role key (server-side only)
-    const settingsUrl = `${env.SUPABASE_URL}/rest/v1/settings_store?select=whatsappNumber&limit=1`;
-    const settingsRes = await fetch(settingsUrl, {
-      headers: {
-        apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-        Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
-      },
-    });
-
-    if (!settingsRes.ok) {
-      console.error(`Failed to fetch whatsappNumber: ${settingsRes.status}`);
+    // Read whatsappNumber server-side on every request so admin changes apply
+    // immediately without exposing or hardcoding the recipient in the browser.
+    let waNumber;
+    try {
+      waNumber = await getStoreWhatsAppNumber(env, fetch);
+    } catch (err) {
+      console.error('Failed to fetch whatsappNumber:', err);
       return new Response('Configuration error', { status: 500, headers: SECURITY_HEADERS });
     }
 
-    const settings = await settingsRes.json();
-    if (!settings?.length || !settings[0].whatsappNumber) {
+    if (!waNumber) {
       console.error('whatsappNumber not configured');
       return new Response('WhatsApp not configured', { status: 503, headers: SECURITY_HEADERS });
     }
 
-    const waNumber = settings[0].whatsappNumber.replace(/\D/g, '');
     const encodedText = encodeURIComponent(messageText);
     // Detect mobile UA for direct wa.me redirect; desktop gets a handoff page
     const ua = request.headers.get('user-agent') || '';

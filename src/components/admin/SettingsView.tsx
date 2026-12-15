@@ -161,7 +161,7 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
               value={adminWhatsapp}
               onChange={(event) => setAdminWhatsapp(event.target.value)}
               maxLength={BLUEPRINT_LIMITS.whatsappNumberMax}
-              placeholder="918822102434"
+              placeholder="Digits with country code"
               className={fieldClass}
             />
             <p className="text-[11px] text-[#8C6D58] mt-1">

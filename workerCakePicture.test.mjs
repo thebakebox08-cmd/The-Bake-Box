@@ -1424,3 +1424,140 @@ test('object paths are session-scoped and contain no user-supplied path characte
     new RegExp(String.raw`^${PICTURE_PREFIX}/${SESSION}-${T0}-[0-9a-f]{8}\.jpg$`)
   );
 });
+
+test('no-image order handoff reads current settings_store.whatsappNumber on every request', async () => {
+  const { default: worker } = await import('./worker.js');
+  const env = {
+    SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
+  };
+  const NEXT_RECIPIENT = '919811122233';
+  let currentNumber = STORE_WHATSAPP;
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    const method = (init.method || 'GET').toUpperCase();
+    calls.push(`${method} ${url.pathname}`);
+    if (url.pathname === '/rest/v1/settings_store' && method === 'GET') {
+      return jsonResponse([{ whatsappNumber: currentNumber }]);
+    }
+    if (url.pathname === '/rest/v1/orders' && method === 'POST') {
+      return new Response(null, { status: 204 });
+    }
+    return jsonResponse({ message: 'unexpected request' }, 500);
+  };
+
+  try {
+    const first = await worker.fetch(
+      new Request('https://bake.test/api/whatsapp-order', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'Mozilla/5.0 (desktop)',
+        },
+        body: JSON.stringify({
+          text: 'No-image order A',
+          order: {
+            ref: 'BB-NOIMG1',
+            customerName: 'Asha',
+            customerPhone: '919876543210',
+            fulfillment: 'Store Pickup',
+            items: [{ name: 'Cake', quantity: 1, unitPrice: 500 }],
+          },
+        }),
+      }),
+      env
+    );
+    assert.equal(first.status, 200);
+    const html = await first.text();
+    assert.ok(html.includes(`https://wa.me/${STORE_WHATSAPP}?text=`));
+    assert.ok(html.includes(`https://web.whatsapp.com/send?phone=${STORE_WHATSAPP}&text=`));
+    assert.equal(html.includes(NEXT_RECIPIENT), false);
+
+    currentNumber = NEXT_RECIPIENT;
+    const second = await worker.fetch(
+      new Request('https://bake.test/api/whatsapp-order', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'Mozilla/5.0 (iPhone; Mobile)',
+        },
+        body: JSON.stringify({ text: 'No-image order B' }),
+      }),
+      env
+    );
+    assert.equal(second.status, 302);
+    const location = second.headers.get('location') || '';
+    assert.ok(location.startsWith(`https://wa.me/${NEXT_RECIPIENT}?text=`));
+    assert.equal(location.includes(STORE_WHATSAPP), false);
+
+    currentNumber = '';
+    const missing = await worker.fetch(
+      new Request('https://bake.test/api/whatsapp-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'No-image order C' }),
+      }),
+      env
+    );
+    assert.equal(missing.status, 503);
+    assert.equal(calls.filter((call) => call === 'POST /rest/v1/orders').length, 1);
+    assert.equal(
+      calls.filter((call) => call === 'GET /rest/v1/settings_store').length,
+      3
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('contact link redirect resolves current settings_store.whatsappNumber server-side', async () => {
+  const { default: worker } = await import('./worker.js');
+  const env = {
+    SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
+  };
+  const NEXT_RECIPIENT = '919833344455';
+  let currentNumber = STORE_WHATSAPP;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    if (url.pathname === '/rest/v1/settings_store') {
+      return jsonResponse([{ whatsappNumber: currentNumber }]);
+    }
+    return jsonResponse({ message: 'unexpected request' }, 500);
+  };
+
+  try {
+    const first = await worker.fetch(
+      new Request('https://bake.test/api/whatsapp-chat', { method: 'GET' }),
+      env
+    );
+    assert.equal(first.status, 302);
+    assert.equal(first.headers.get('location'), `https://wa.me/${STORE_WHATSAPP}`);
+
+    currentNumber = NEXT_RECIPIENT;
+    const second = await worker.fetch(
+      new Request('https://bake.test/api/whatsapp-chat', { method: 'GET' }),
+      env
+    );
+    assert.equal(second.status, 302);
+    assert.equal(second.headers.get('location'), `https://wa.me/${NEXT_RECIPIENT}`);
+
+    currentNumber = '';
+    const missing = await worker.fetch(
+      new Request('https://bake.test/api/whatsapp-chat', { method: 'GET' }),
+      env
+    );
+    assert.equal(missing.status, 503);
+
+    const wrongMethod = await worker.fetch(
+      new Request('https://bake.test/api/whatsapp-chat', { method: 'POST' }),
+      env
+    );
+    assert.equal(wrongMethod.status, 405);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

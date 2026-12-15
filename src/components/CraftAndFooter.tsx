@@ -99,7 +99,7 @@ export function CraftAndFooter({ storeSettings, onOpenAdmin }: CraftAndFooterPro
           Open daily {storeSettings.storeHours}
           <br />
           <a
-            href={`https://wa.me/${(storeSettings.whatsappNumber || '918822102434').replace(/\D/g, '')}`}
+            href="/api/whatsapp-chat"
             className="text-cherry font-semibold hover:underline"
             target="_blank"
             rel="noopener noreferrer"

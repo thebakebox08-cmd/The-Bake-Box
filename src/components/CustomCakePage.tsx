@@ -507,20 +507,6 @@ export function CustomCakePage({
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleSendPicture}
-                  disabled={!pictureFile || isUploadingPicture}
-                  className="inline-flex items-center justify-center gap-2 py-3 px-5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] disabled:bg-[#C9B9A6] disabled:cursor-not-allowed text-[#F9F6F1] text-xs font-bold uppercase tracking-[0.1em] transition-colors"
-                >
-                  {isUploadingPicture ? (
-                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                  )}
-                  <span>{isUploadingPicture ? 'Uploading…' : 'Send the pic'}</span>
-                </button>
-
                 {pictureError && (
                   <div
                     role="alert"

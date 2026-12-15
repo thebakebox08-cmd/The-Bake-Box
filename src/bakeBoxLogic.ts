@@ -336,21 +336,6 @@ export function buildCartOrderMessage(
   return lines.join('\n').slice(0, 1950);
 }
 
-/** Builds the short WhatsApp message that carries the 24-hour reference image link. */
-export function buildCakePictureMessage(
-  url: string,
-  options: { bakeryName?: string } = {}
-): string {
-  return [
-    `*CAKE REFERENCE PICTURE — ${options.bakeryName || 'THE BAKE BOX'}*`,
-    '',
-    'Reference Cake Picture (available for 24 hours):',
-    url,
-  ]
-    .join('\n')
-    .slice(0, 1950);
-}
-
 // ---------------------------------------------------------------------------
 // WhatsApp handoff (POST only: customer details never enter a URL)
 // ---------------------------------------------------------------------------

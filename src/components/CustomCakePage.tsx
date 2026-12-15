@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Check,
+  ImagePlus,
+  Loader2,
   MessageCircle,
   Store,
   Truck,
+  X,
 } from 'lucide-react';
 import type {
   CartItem,
@@ -20,6 +23,12 @@ import {
   todayIso,
   validateCheckout,
 } from '../bakeBoxLogic';
+import {
+  removeCakeReferencePicture,
+  sendCakePictureOrder,
+  uploadCakeReferencePicture,
+  validateCakePictureFile,
+} from '../lib/cakePicture';
 import { BakeryEmblem, VegIndicator, formatINR } from './Brand';
 
 interface CustomCakePageProps {
@@ -69,6 +78,52 @@ export function CustomCakePage({
   const [fulfillment, setFulfillment] = useState('Store Pickup');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [formError, setFormError] = useState('');
+
+  const [uploadSessionId] = useState(() => crypto.randomUUID());
+  const [pictureFile, setPictureFile] = useState<File | null>(null);
+  const [picturePreview, setPicturePreview] = useState('');
+  const [uploadedPicture, setUploadedPicture] = useState<{ file: File; expiresAt: string } | null>(
+    null
+  );
+  const [pictureError, setPictureError] = useState('');
+  const [pictureStatus, setPictureStatus] = useState('');
+  const [isSending, setIsSending] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (picturePreview) URL.revokeObjectURL(picturePreview);
+    };
+  }, [picturePreview]);
+
+  const handlePictureChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+    event.target.value = '';
+    setPictureError('');
+    setPictureStatus('');
+    setUploadedPicture(null);
+    setPictureFile(null);
+    setPicturePreview('');
+
+    if (!file) return;
+    const validation = validateCakePictureFile(file);
+    if (!validation.ok) {
+      setPictureError(validation.error || 'Please choose a valid image.');
+      return;
+    }
+    setPictureFile(file);
+    setPicturePreview(URL.createObjectURL(file));
+  };
+
+  const handleRemovePicture = () => {
+    if (pictureFile || uploadedPicture) {
+      void removeCakeReferencePicture(uploadSessionId).catch(() => {});
+    }
+    setPictureFile(null);
+    setPicturePreview('');
+    setUploadedPicture(null);
+    setPictureError('');
+    setPictureStatus('');
+  };
 
   useEffect(() => {
     if (!activeFlavours.some((option) => option.id === selectedFlavourId) && activeFlavours[0]) {
@@ -128,9 +183,11 @@ export function CustomCakePage({
     onAddToCart(buildCustomItem());
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (isSending) return;
     setFormError('');
+    setPictureStatus('');
 
     const details = {
       customerName: customerName.trim(),
@@ -156,7 +213,48 @@ export function CustomCakePage({
       type: 'Custom Cake',
     });
 
-    onSendOrder(order);
+    if (!pictureFile) {
+      onSendOrder(order);
+      return;
+    }
+
+    setIsSending(true);
+    try {
+      let uploaded =
+        uploadedPicture && uploadedPicture.file === pictureFile ? uploadedPicture : null;
+      if (!uploaded) {
+        const result = await uploadCakeReferencePicture(pictureFile, uploadSessionId);
+        uploaded = { file: pictureFile, expiresAt: result.expiresAt };
+        setUploadedPicture(uploaded);
+      }
+
+      const caption = buildCartOrderMessage(order, {
+        bakeryName: settings.bakeryName,
+        currencySymbol: settings.currencySymbol,
+      });
+      const result = await sendCakePictureOrder({
+        sessionId: uploadSessionId,
+        caption,
+        order,
+      });
+
+      setPictureStatus(
+        result.cleanupPending
+          ? 'WhatsApp accepted the order and reference picture. Final picture cleanup is pending.'
+          : 'WhatsApp accepted the order and reference picture. The temporary picture was deleted.'
+      );
+      setPictureFile(null);
+      setPicturePreview('');
+      setUploadedPicture(null);
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : 'Could not send picture via WhatsApp. Please try again.'
+      );
+    } finally {
+      setIsSending(false);
+    }
   };
 
   return (
@@ -400,10 +498,88 @@ export function CustomCakePage({
             </div>
           </div>
 
-          {/* Step 5: Customer Details */}
+          {/* Step 5: Reference Cake Picture */}
+          <div className="bg-[#F9F6F1] border border-[#E2D7C8] p-6">
+            <h3 className="font-heading text-base font-bold text-[#3D1F16] mb-1">
+              5. Reference Cake Picture (Optional)
+            </h3>
+            <p className="text-xs text-[#6B5E55] mb-4 leading-relaxed">
+              Upload one picture of the cake design you want. It is sent privately to our WhatsApp
+              with your order, removed after 24 hours, and not saved with your order.
+            </p>
+
+            <div className="flex flex-col sm:flex-row gap-4">
+              <div className="w-full sm:w-36 h-36 rounded-xl border border-[#DFD3C3] bg-white overflow-hidden flex items-center justify-center shrink-0">
+                {picturePreview ? (
+                  <img
+                    src={picturePreview}
+                    alt="Selected cake reference preview"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <ImagePlus className="w-8 h-8 text-[#B9A58F]" aria-hidden="true" />
+                )}
+              </div>
+
+              <div className="flex-1 min-w-0 space-y-3">
+                <div>
+                  <label
+                    htmlFor="custom-cake-picture"
+                    className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5"
+                  >
+                    Choose Picture
+                  </label>
+                  <input
+                    id="custom-cake-picture"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/*"
+                    onChange={handlePictureChange}
+                    disabled={isSending}
+                    className="block w-full text-xs text-[#6B5E55] file:mr-3 file:py-2.5 file:px-4 file:rounded-full file:border-0 file:bg-[#6E4A3A] file:text-[#F9F6F1] file:text-xs file:font-bold file:uppercase file:tracking-wider hover:file:bg-[#4A251B] file:cursor-pointer cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
+                  />
+                  <p className="text-[11px] text-[#8C6D58] mt-1.5">
+                    One picture at a time, up to 5 MB. Choosing a new picture replaces this one.
+                  </p>
+                </div>
+
+                {pictureFile && (
+                  <button
+                    type="button"
+                    onClick={handleRemovePicture}
+                    disabled={isSending}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6E4A3A] hover:text-[#3D1F16] disabled:opacity-60"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Remove picture</span>
+                  </button>
+                )}
+
+                {pictureError && (
+                  <div
+                    role="alert"
+                    className="flex items-center gap-2 text-xs font-medium text-red-800 bg-red-50 border border-red-200 rounded-xl px-4 py-3"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{pictureError}</span>
+                  </div>
+                )}
+
+                {pictureStatus && (
+                  <div
+                    role="status"
+                    className="text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 leading-relaxed"
+                  >
+                    {pictureStatus}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Step 6: Customer Details */}
           <div className="bg-[#F9F6F1] border border-[#E2D7C8] p-6 space-y-4">
             <h3 className="font-heading text-base font-bold text-[#3D1F16]">
-              5. Your Contact &amp; Fulfillment Details
+              6. Your Contact &amp; Fulfillment Details
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -571,10 +747,15 @@ export function CustomCakePage({
               <button
                 type="button"
                 onClick={handleSubmit}
-                className="w-full py-3.5 px-5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] text-[#F9F6F1] text-xs font-bold uppercase tracking-[0.1em] flex items-center justify-center gap-2 transition-colors shadow-sm"
+                disabled={isSending}
+                className="w-full py-3.5 px-5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] disabled:opacity-70 disabled:cursor-not-allowed text-[#F9F6F1] text-xs font-bold uppercase tracking-[0.1em] flex items-center justify-center gap-2 transition-colors shadow-sm"
               >
-                <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                <span>Send Order via WhatsApp</span>
+                {isSending ? (
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                )}
+                <span>{isSending ? 'Sending…' : 'Send Order via WhatsApp'}</span>
               </button>
 
               <button

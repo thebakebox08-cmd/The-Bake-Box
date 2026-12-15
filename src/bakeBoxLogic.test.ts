@@ -11,7 +11,6 @@ import {
   validateCheckout,
   buildOrderPayload,
   buildCartOrderMessage,
-  buildCakePictureMessage,
   type ProductItem,
 } from './bakeBoxLogic';
 import type { Product } from './types/bakery';
@@ -243,6 +242,55 @@ test('home delivery order uses Home Delivery wording in payload and WhatsApp mes
   assert.ok(!message.includes('Local Delivery'));
 });
 
+test('custom cake message includes customer and cake details', () => {
+  const payload = buildOrderPayload({
+    cart: [
+      {
+        key: 'custom-cake|test',
+        productId: 'custom-cake',
+        name: 'Custom Cake — Belgian Dark Chocolate Truffle',
+        image: '/cake.webp',
+        unitPrice: 1650,
+        quantity: 1,
+        customDetails: {
+          flavour: 'Belgian Dark Chocolate Truffle',
+          weight: '1 kg',
+          size: '1 kg',
+          toppings: ['Chocolate curls'],
+          customTopping: 'Gold leaf',
+          eggless: true,
+          occasion: 'Birthday',
+          cakeMessage: 'Happy Birthday',
+        },
+      },
+    ],
+    details: {
+      ...DETAILS,
+      fulfillment: 'Home Delivery',
+      address: 'House 12, Dibrugarh',
+      notes: 'Please call on arrival.',
+    },
+    type: 'Custom Cake',
+    ref: 'BB-CAKE1',
+  });
+  const message = buildCartOrderMessage(payload, { bakeryName: 'THE BAKE BOX' });
+
+  assert.ok(message.includes('Ananya Sharma'));
+  assert.ok(message.includes('+91 98640 11223'));
+  assert.ok(message.includes('Home Delivery'));
+  assert.ok(message.includes('House 12, Dibrugarh'));
+  assert.ok(message.includes('Custom Cake — Belgian Dark Chocolate Truffle'));
+  assert.ok(message.includes('Flavour: Belgian Dark Chocolate Truffle'));
+  assert.ok(message.includes('Size/Weight: 1 kg'));
+  assert.ok(message.includes('Eggless: Yes (100% Eggless)'));
+  assert.ok(message.includes('Toppings/Add-ons: Chocolate curls'));
+  assert.ok(message.includes('Custom Topping: Gold leaf'));
+  assert.ok(message.includes('Occasion: Birthday'));
+  assert.ok(message.includes('Message on Cake: "Happy Birthday"'));
+  assert.ok(message.includes('Please call on arrival.'));
+  assert.ok(!message.includes('BB-CAKE1'));
+});
+
 test('custom topping is kept on the order and included in the WhatsApp message', () => {
   const base = buildProductCartItem(PRODUCT, { sizeIdx: 0 });
   const cart = [
@@ -257,15 +305,6 @@ test('custom topping is kept on the order and included in the WhatsApp message',
   assert.equal(payload.items[0].customDetails?.customTopping, 'Chocolate curls');
   assert.ok(message.includes('Custom Topping: Chocolate curls'));
   assert.ok(!message.includes('BB-TOP1'));
-});
-
-test('cake picture WhatsApp message includes the temporary 24-hour link', () => {
-  const link = 'https://example.supabase.co/storage/v1/object/sign/cake-reference-images/references/session.jpg?token=abc';
-  const message = buildCakePictureMessage(link, { bakeryName: 'THE BAKE BOX' });
-
-  assert.match(message, /Reference Cake Picture/i);
-  assert.ok(message.includes(link));
-  assert.match(message, /24 hours/i);
 });
 
 

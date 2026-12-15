@@ -86,11 +86,25 @@ async function main() {
       console.warn('⚠️  Timeout waiting for React to render, proceeding anyway...');
     });
     
-    // Also wait for all images to load
+    // Wait only for eager images. Offscreen lazy images may never start loading
+    // during prerender, and waiting on them can hang indefinitely. Keep a
+    // bounded cap so a stalled external image cannot block the build.
     await page.evaluate(async () => {
-      await Promise.all([...document.images].map(img => 
-        img.complete ? Promise.resolve() : new Promise(r => { img.onload = img.onerror = r; })
-      ));
+      const pending = [...document.images].filter(
+        (img) => !img.complete && img.loading !== 'lazy'
+      );
+      await Promise.race([
+        Promise.all(
+          pending.map(
+            (img) =>
+              new Promise((resolve) => {
+                img.addEventListener('load', resolve, { once: true });
+                img.addEventListener('error', resolve, { once: true });
+              })
+          )
+        ),
+        new Promise((resolve) => setTimeout(resolve, 5000)),
+      ]);
     });
     
     // Give a bit more time for any async rendering

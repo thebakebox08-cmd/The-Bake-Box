@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Check,
-  ImagePlus,
   MessageCircle,
   Store,
   Truck,
@@ -21,7 +20,6 @@ import {
   todayIso,
   validateCheckout,
 } from '../bakeBoxLogic';
-import { uploadCakeReferencePicture } from '../lib/cakePicture';
 import { BakeryEmblem, VegIndicator, formatINR } from './Brand';
 
 interface CustomCakePageProps {
@@ -72,136 +70,6 @@ export function CustomCakePage({
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [formError, setFormError] = useState('');
 
-  const [uploadSessionId] = useState(() => crypto.randomUUID());
-  const [pictureFile, setPictureFile] = useState<File | null>(null);
-  const [picturePreview, setPicturePreview] = useState('');
-  const [isUploadingPicture, setIsUploadingPicture] = useState(false);
-  const [pictureError, setPictureError] = useState('');
-
-  useEffect(() => {
-    return () => {
-      if (picturePreview) URL.revokeObjectURL(picturePreview);
-    };
-  }, [picturePreview]);
-
-  const handlePictureChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0] ?? null;
-    event.target.value = '';
-    setPictureError('');
-    setPictureFile(null);
-    setPicturePreview('');
-
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setPictureError('Please choose an image file.');
-      return;
-    }
-    setPictureFile(file);
-    setPicturePreview(URL.createObjectURL(file));
-  };
-
-  async function sendOrderWithPicture(pictureUrl: string): Promise<void> {
-    setFormError('');
-
-    const details = {
-      customerName: customerName.trim(),
-      customerPhone: customerPhone.trim(),
-      fulfillment,
-      address:
-        fulfillment === 'Home Delivery'
-          ? deliveryAddress.trim()
-          : `Store Pickup — ${settings.address}`,
-      requiredDate,
-      notes: cakeMessage.trim() ? `Message on cake: "${cakeMessage.trim()}"` : '',
-    };
-
-    const error = validateCheckout(details, { minDate, hasItems: true });
-    if (error) {
-      setFormError(error);
-      return;
-    }
-
-    const order = buildOrderPayload({
-      cart: [buildCustomItem()],
-      details,
-      type: 'Custom Cake',
-    });
-
-    const caption = buildCartOrderMessage(order, {
-      bakeryName: settings.bakeryName,
-      currencySymbol: settings.currencySymbol,
-    });
-
-    setIsUploadingPicture(true);
-    try {
-      const res = await fetch('/api/send-whatsapp-image', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phoneNumber: details.customerPhone,
-          imageUrl: pictureUrl,
-          caption,
-        }),
-      });
-
-      if (!res.ok) {
-        const errText = await res.text();
-        throw new Error(errText || 'Failed to send picture via WhatsApp.');
-      }
-
-      onSendOrder(order);
-    } catch (error) {
-      setFormError(
-        error instanceof Error ? error.message : 'Could not send picture via WhatsApp. Please try again.'
-      );
-    } finally {
-      setIsUploadingPicture(false);
-    }
-  }
-
-  async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    setFormError('');
-
-    const pictureFileLocal = pictureFile;
-    if (pictureFileLocal) {
-      try {
-        const uploaded = await uploadCakeReferencePicture(pictureFileLocal, uploadSessionId);
-        await sendOrderWithPicture(uploaded.url);
-      } catch (error) {
-        setFormError(
-          error instanceof Error ? error.message : 'Could not upload picture. Please try again.'
-        );
-      }
-      return;
-    }
-
-    const details = {
-      customerName: customerName.trim(),
-      customerPhone: customerPhone.trim(),
-      fulfillment,
-      address:
-        fulfillment === 'Home Delivery'
-          ? deliveryAddress.trim()
-          : `Store Pickup — ${settings.address}`,
-      requiredDate,
-      notes: cakeMessage.trim() ? `Message on cake: "${cakeMessage.trim()}"` : '',
-    };
-
-    const error = validateCheckout(details, { minDate, hasItems: true });
-    if (error) {
-      setFormError(error);
-      return;
-    }
-
-    const order = buildOrderPayload({
-      cart: [buildCustomItem()],
-      details,
-      type: 'Custom Cake',
-    });
-
-    onSendOrder(order);
-  }
   useEffect(() => {
     if (!activeFlavours.some((option) => option.id === selectedFlavourId) && activeFlavours[0]) {
       setSelectedFlavourId(activeFlavours[0].id);
@@ -258,6 +126,37 @@ export function CustomCakePage({
       return;
     }
     onAddToCart(buildCustomItem());
+  };
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    setFormError('');
+
+    const details = {
+      customerName: customerName.trim(),
+      customerPhone: customerPhone.trim(),
+      fulfillment,
+      address:
+        fulfillment === 'Home Delivery'
+          ? deliveryAddress.trim()
+          : `Store Pickup — ${settings.address}`,
+      requiredDate,
+      notes: cakeMessage.trim() ? `Message on cake: "${cakeMessage.trim()}"` : '',
+    };
+
+    const error = validateCheckout(details, { minDate, hasItems: true });
+    if (error) {
+      setFormError(error);
+      return;
+    }
+
+    const order = buildOrderPayload({
+      cart: [buildCustomItem()],
+      details,
+      type: 'Custom Cake',
+    });
+
+    onSendOrder(order);
   };
 
   return (
@@ -501,67 +400,10 @@ export function CustomCakePage({
             </div>
           </div>
 
-          {/* Step 5: Reference Cake Picture */}
-          <div className="bg-[#F9F6F1] border border-[#E2D7C8] p-6">
-            <h3 className="font-heading text-base font-bold text-[#3D1F16] mb-1">
-              5. Reference Cake Picture (Optional)
-            </h3>
-            <p className="text-xs text-[#6B5E55] mb-4 leading-relaxed">
-              Upload one picture of the cake design you want. It is sent to WhatsApp as a
-              private link, removed after 24 hours, and not saved with your order.
-            </p>
-
-            <div className="flex flex-col sm:flex-row gap-4">
-              <div className="w-full sm:w-36 h-36 rounded-xl border border-[#DFD3C3] bg-white overflow-hidden flex items-center justify-center shrink-0">
-                {picturePreview ? (
-                  <img
-                    src={picturePreview}
-                    alt="Selected cake reference preview"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <ImagePlus className="w-8 h-8 text-[#B9A58F]" aria-hidden="true" />
-                )}
-              </div>
-
-              <div className="flex-1 min-w-0 space-y-3">
-                <div>
-                  <label
-                    htmlFor="custom-cake-picture"
-                    className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5"
-                  >
-                    Choose Picture
-                  </label>
-                  <input
-                    id="custom-cake-picture"
-                    type="file"
-                    accept="image/*"
-                    onChange={handlePictureChange}
-                    disabled={isUploadingPicture}
-                    className="block w-full text-xs text-[#6B5E55] file:mr-3 file:py-2.5 file:px-4 file:rounded-full file:border-0 file:bg-[#6E4A3A] file:text-[#F9F6F1] file:text-xs file:font-bold file:uppercase file:tracking-wider hover:file:bg-[#4A251B] file:cursor-pointer cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
-                  />
-                  <p className="text-[11px] text-[#8C6D58] mt-1.5">
-                    One picture at a time. Choosing a new picture replaces this one.
-                  </p>
-                </div>
-
-                {pictureError && (
-                  <div
-                    role="alert"
-                    className="flex items-center gap-2 text-xs font-medium text-red-800 bg-red-50 border border-red-200 rounded-xl px-4 py-3"
-                  >
-                    <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>{pictureError}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Step 6: Customer Details */}
+          {/* Step 5: Customer Details */}
           <div className="bg-[#F9F6F1] border border-[#E2D7C8] p-6 space-y-4">
             <h3 className="font-heading text-base font-bold text-[#3D1F16]">
-              6. Your Contact &amp; Fulfillment Details
+              5. Your Contact &amp; Fulfillment Details
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

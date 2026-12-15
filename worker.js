@@ -6,12 +6,6 @@
  * low activity, so a daily cron runs one real table query to count as activity.
  */
 
-import {
-  CAKE_PICTURE_PATH,
-  handleCakePictureUpload,
-  purgeExpiredCakePictures,
-} from './workerCakePicture.js';
-
 const KEEPALIVE_PATH = '/rest/v1/products?select=id&limit=1';
 const WHATSAPP_ORDER_PATH = '/api/whatsapp-order';
 const MAX_MESSAGE_LENGTH = 2000;
@@ -109,18 +103,6 @@ export default {
       return handleWhatsAppOrder(request, url, env);
     }
 
-    // Upload one temporary Custom Cake reference picture (24-hour signed link)
-    if (url.pathname === CAKE_PICTURE_PATH) {
-      return handleCakePictureUpload(request, env, {
-        rateLimit: () => isRateLimited(request),
-      });
-    }
-
-    // Send reference picture + order caption to WhatsApp via Cloud API
-    if (url.pathname === '/api/send-whatsapp-image') {
-      return handleSendWhatsAppImage(request, env);
-    }
-
     const response = await env.ASSETS.fetch(request);
 
     // Workers Assets serves the SPA shell for unknown paths. The app has no
@@ -142,12 +124,9 @@ export default {
   },
 
   async scheduled(controller, env, ctx) {
-    // Hourly purge keeps customer PII inside the 72-hour retention window and
-    // removes temporary Custom Cake reference pictures after 24 hours.
+    // Hourly purge keeps customer PII inside the 72-hour retention window.
     if (controller && controller.cron === ORDER_PURGE_CRON) {
-      ctx.waitUntil(
-        Promise.all([purgeExpiredOrders(env), purgeExpiredCakePictures(env)])
-      );
+      ctx.waitUntil(purgeExpiredOrders(env));
       return;
     }
     ctx.waitUntil(pingSupabase(env));
@@ -438,106 +417,6 @@ async function handleWhatsAppOrder(request, url, env) {
     });
   } catch (err) {
     console.error('WhatsApp order error:', err);
-    return new Response('Internal server error', { status: 500, headers: SECURITY_HEADERS });
-  }
-}
-
-/** Send reference picture + order caption to WhatsApp via Cloud API. */
-async function handleSendWhatsAppImage(request, env) {
-  if (request.method !== 'POST') {
-    return new Response('Method not allowed', {
-      status: 405,
-      headers: { Allow: 'POST', ...SECURITY_HEADERS },
-    });
-  }
-
-  if (isRateLimited(request)) {
-    return new Response('Too many requests', {
-      status: 429,
-      headers: { 'Retry-After': '60', ...SECURITY_HEADERS },
-    });
-  }
-
-  const WHATSAPP_PHONE_NUMBER_ID = env.WHATSAPP_PHONE_NUMBER_ID;
-  const WHATSAPP_ACCESS_TOKEN = env.WHATSAPP_ACCESS_TOKEN;
-
-  if (!WHATSAPP_PHONE_NUMBER_ID || !WHATSAPP_ACCESS_TOKEN) {
-    console.error('WhatsApp Cloud API credentials not configured');
-    return new Response('WhatsApp image sending not configured', {
-      status: 503,
-      headers: SECURITY_HEADERS,
-    });
-  }
-
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return new Response('Invalid request body', { status: 400, headers: SECURITY_HEADERS });
-  }
-
-  const { phoneNumber, caption, imageUrl } = body;
-  if (!phoneNumber || !imageUrl) {
-    return new Response('Missing required fields: phoneNumber, imageUrl', {
-      status: 400,
-      headers: SECURITY_HEADERS,
-    });
-  }
-
-  // Normalize phone number to E.164 with plus sign
-  const normalizedPhone = phoneNumber.replace(/^\+/, '');
-  if (!/^\d{7,15}$/.test(normalizedPhone)) {
-    return new Response('Invalid phone number', { status: 400, headers: SECURITY_HEADERS });
-  }
-
-  const captionText = caption ? String(caption).slice(0, 1024) : '';
-
-  const payload = {
-    messaging_product: 'whatsapp',
-    recipient_type: 'individual',
-    to: normalizedPhone,
-    type: 'image',
-    image: {
-      link: imageUrl,
-      ...(captionText ? { caption: captionText } : {}),
-    },
-  };
-
-  try {
-    const waRes = await fetch(
-      `https://graph.facebook.com/v21.0/${WHATSAPP_PHONE_NUMBER_ID}/messages`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${WHATSAPP_ACCESS_TOKEN}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-      }
-    );
-
-    const waBody = await waRes.text();
-    console.log(
-      JSON.stringify({
-        event: 'whatsapp.image.send',
-        status: waRes.status,
-        body: waBody,
-      })
-    );
-
-    if (!waRes.ok) {
-      return new Response('WhatsApp image send failed', {
-        status: 502,
-        headers: SECURITY_HEADERS,
-      });
-    }
-
-    return new Response(JSON.stringify({ ok: true }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json', ...SECURITY_HEADERS },
-    });
-  } catch (err) {
-    console.error('WhatsApp image send error:', err);
     return new Response('Internal server error', { status: 500, headers: SECURITY_HEADERS });
   }
 }

@@ -12,7 +12,8 @@ export interface UploadedCakePicture {
 }
 
 export interface PictureOrderSendResult {
-  cleanupPending: boolean;
+  whatsappUrl: string;
+  orderRef: string | null;
 }
 
 export function validateCakePictureFile(file: File): { ok: boolean; error?: string } {
@@ -109,9 +110,35 @@ export async function uploadCakeReferencePicture(
   };
 }
 
+const HANDOFF_ERROR = 'Could not prepare WhatsApp. Please try again.';
+
+function safeWhatsAppHandoffUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || !value || value.trim() !== value) return null;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (
+    url.protocol !== 'https:' ||
+    url.hostname !== 'wa.me' ||
+    url.port ||
+    url.username ||
+    url.password ||
+    url.hash ||
+    !/^\/\d{7,15}$/.test(url.pathname) ||
+    !url.searchParams.get('text')
+  ) {
+    return null;
+  }
+  return value;
+}
+
 /**
- * Asks the Worker to deliver the active private picture plus order caption
- * through WhatsApp. On failure the uploaded picture stays available for retry.
+ * Saves the picture order server-side and returns a wa.me handoff URL whose
+ * recipient comes from the current settings_store.whatsappNumber. The image
+ * stays private in Storage until expiry; no public URL is returned.
  */
 export async function sendCakePictureOrder(params: {
   sessionId: string;
@@ -129,16 +156,14 @@ export async function sendCakePictureOrder(params: {
   });
 
   if (!response.ok) {
-    throw new Error(
-      await readError(response, 'Could not send image to WhatsApp. Please try again.')
-    );
+    throw new Error(await readError(response, HANDOFF_ERROR));
   }
 
   let payload: unknown = null;
   try {
     payload = await response.json();
   } catch {
-    throw new Error('Could not send image to WhatsApp. Please try again.');
+    throw new Error(HANDOFF_ERROR);
   }
 
   if (
@@ -146,10 +171,19 @@ export async function sendCakePictureOrder(params: {
     typeof payload !== 'object' ||
     (payload as { ok?: unknown }).ok !== true
   ) {
-    throw new Error('Could not send image to WhatsApp. Please try again.');
+    throw new Error(HANDOFF_ERROR);
   }
 
-  return { cleanupPending: (payload as { cleanupPending?: unknown }).cleanupPending === true };
+  const data = payload as { whatsappUrl?: unknown; orderRef?: unknown };
+  const whatsappUrl = safeWhatsAppHandoffUrl(data.whatsappUrl);
+  if (!whatsappUrl) {
+    throw new Error(HANDOFF_ERROR);
+  }
+
+  return {
+    whatsappUrl,
+    orderRef: typeof data.orderRef === 'string' && data.orderRef ? data.orderRef : null,
+  };
 }
 
 /** Removes the current temporary picture immediately. */

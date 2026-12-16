@@ -124,7 +124,7 @@ export default {
       });
     }
 
-    // Deliver the reference picture with the custom order through WhatsApp.
+    // Save the order, link the upload session, and return the wa.me handoff URL.
     if (url.pathname === CAKE_PICTURE_SEND_PATH) {
       return handleCakePictureSend(request, env, {
         rateLimit: () => isRateLimited(request),

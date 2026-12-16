@@ -12,8 +12,9 @@ export const CAKE_PICTURE_PATH = '/api/cake-picture';
 export const CAKE_PICTURE_SEND_PATH = '/api/cake-picture/send';
 export const CAKE_PICTURE_BUCKET = 'cake-reference-images';
 export const MAX_CAKE_PICTURE_BYTES = 5_000_000;
-const META_GRAPH_VERSION = 'v21.0';
-const MAX_WHATSAPP_CAPTION_LENGTH = 1024;
+export const CAKE_PICTURE_ATTACH_NOTE =
+  'Reference photo: I will attach my cake reference photo in this chat.';
+export const MAX_WHATSAPP_TEXT_LENGTH = 1500;
 const MAX_CAKE_PICTURE_MESSAGE = 'Image must be 5 MB or smaller.';
 export const CAKE_PICTURE_TTL_MS = 24 * 60 * 60 * 1000;
 // New uploads use a dedicated prefix. Legacy objects under `references/` are
@@ -556,8 +557,8 @@ async function handleRemove(request, env, options) {
 }
 
 /**
- * Server-side retrieval for WhatsApp delivery. Never returns a public or
- * signed URL; callers receive the private Storage bytes directly.
+ * Server-side retrieval of an active private picture. Never returns a public
+ * or signed URL; callers receive the private Storage bytes directly.
  */
 export async function getActiveCakePictureForSession(env, sessionId, options = {}) {
   if (!serviceConfigured(env)) {
@@ -639,62 +640,40 @@ export async function getStoreWhatsAppNumber(env, fetchImpl) {
   return /^\d{7,15}$/.test(digits) ? digits : null;
 }
 
-async function uploadMetaMedia(env, object, contentType, fetchImpl) {
-  const bytes = await object.arrayBuffer();
-  const form = new FormData();
-  form.append('messaging_product', 'whatsapp');
-  form.append('type', contentType);
-  form.append(
-    'file',
-    new Blob([bytes], { type: contentType }),
-    `reference.${extensionForMime(contentType) || 'jpg'}`
-  );
+function buildWhatsAppHandoffText(caption) {
+  const clean = String(caption || '')
+    .replace(/\r\n?/g, '\n')
+    .trim();
+  const suffix = `\n\n${CAKE_PICTURE_ATTACH_NOTE}`;
+  let budget = Math.max(0, MAX_WHATSAPP_TEXT_LENGTH - encodeURIComponent(suffix).length);
+  let text = '';
 
-  const res = await fetchImpl(
-    `https://graph.facebook.com/${META_GRAPH_VERSION}/${env.WHATSAPP_PHONE_NUMBER_ID}/media`,
-    {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${env.WHATSAPP_ACCESS_TOKEN}` },
-      body: form,
-    }
-  );
-  const payload = await res.json().catch(() => null);
-  if (!res.ok || typeof payload?.id !== 'string' || !payload.id) {
-    throw new Error(`meta media upload failed: ${res.status}`);
+  for (const character of Array.from(clean)) {
+    const encodedLength = encodeURIComponent(character).length;
+    if (encodedLength > budget) break;
+    text += character;
+    budget -= encodedLength;
   }
-  return payload.id;
-}
 
-async function sendMetaImageMessage(env, to, mediaId, caption, fetchImpl) {
-  const res = await fetchImpl(
-    `https://graph.facebook.com/${META_GRAPH_VERSION}/${env.WHATSAPP_PHONE_NUMBER_ID}/messages`,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${env.WHATSAPP_ACCESS_TOKEN}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        messaging_product: 'whatsapp',
-        recipient_type: 'individual',
-        to,
-        type: 'image',
-        image: {
-          id: mediaId,
-          caption: caption.slice(0, MAX_WHATSAPP_CAPTION_LENGTH),
-        },
-      }),
-    }
-  );
-  return res.ok;
+  return `${text.trimEnd()}${suffix}`;
 }
 
 /**
- * Delivers the active reference image with the order caption through the
- * WhatsApp Cloud API using a server-side media upload. The image never gets a
- * public URL. On acceptance the Storage object and session are deleted
- * immediately; on any earlier failure they stay available so the request can
- * be retried until the original expiry.
+ * Builds a wa.me handoff URL for the order caption plus a note telling the
+ * customer to attach the reference photo in WhatsApp. The encoded text is
+ * capped so mobile browsers do not truncate the URL.
+ */
+export function buildWhatsAppHandoffUrl(waNumber, caption) {
+  return `https://wa.me/${waNumber}?text=${encodeURIComponent(
+    buildWhatsAppHandoffText(caption)
+  )}`;
+}
+
+/**
+ * Saves the order and returns a wa.me handoff URL for the active private
+ * reference image. The recipient is read from settings_store on every call.
+ * The picture stays in private Storage until the 24-hour expiry or cron
+ * cleanup; it is never exposed through a public or signed URL.
  */
 export async function handleCakePictureSend(request, env, options = {}) {
   if (request.method !== 'POST') {
@@ -704,12 +683,8 @@ export async function handleCakePictureSend(request, env, options = {}) {
     return errorResponse('Too many requests', 429, { 'Retry-After': '60' });
   }
   if (!serviceConfigured(env)) {
-    console.error('Cake picture send skipped: Supabase service config is not set');
+    console.error('Cake picture handoff skipped: Supabase service config is not set');
     return errorResponse('Configuration error', 500);
-  }
-  if (!env.WHATSAPP_PHONE_NUMBER_ID || !env.WHATSAPP_ACCESS_TOKEN) {
-    console.error('Cake picture send skipped: WhatsApp Cloud API credentials are not set');
-    return errorResponse('WhatsApp image sending not configured', 503);
   }
 
   const contentLength = Number(request.headers.get('content-length') || 0);
@@ -738,9 +713,22 @@ export async function handleCakePictureSend(request, env, options = {}) {
   }
 
   const fetchImpl = options.fetchImpl || fetch;
-  const active = await getActiveCakePictureForSession(env, sessionId, options);
-  if (!active.ok) {
-    return errorResponse(active.error || 'Image not found.', active.status);
+  const nowMs = options.now ? options.now() : Date.now();
+  let session;
+  try {
+    session = await getActiveSession(env, sessionId, fetchImpl);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: 'cake_picture.handoff.lookup_failed',
+        error: String(error?.message || error),
+      })
+    );
+    return errorResponse('Could not load image session.', 502);
+  }
+  const expiresAtMs = Date.parse(session?.expires_at || '');
+  if (!session?.object_path || !Number.isFinite(expiresAtMs) || expiresAtMs <= nowMs) {
+    return errorResponse('Image not found.', 404);
   }
 
   let recipient;
@@ -760,6 +748,9 @@ export async function handleCakePictureSend(request, env, options = {}) {
     return errorResponse('WhatsApp not configured', 503);
   }
 
+  const rawRef = typeof body.order?.ref === 'string' ? body.order.ref.trim() : '';
+  const orderRef = /^[A-Za-z0-9-]{4,32}$/.test(rawRef) ? rawRef : null;
+
   if (typeof options.saveOrder === 'function' && body.order != null) {
     try {
       await options.saveOrder(body.order);
@@ -769,50 +760,54 @@ export async function handleCakePictureSend(request, env, options = {}) {
     }
   }
 
-  let mediaId;
-  try {
-    mediaId = await uploadMetaMedia(env, active.object, active.contentType, fetchImpl);
-  } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: 'cake_picture.send.media_failed',
-        error: String(error?.message || error),
-      })
-    );
-    return errorResponse('Could not send image to WhatsApp. Please try again.', 502);
+  let orderLinked = false;
+  if (orderRef) {
+    try {
+      const linkRes = await fetchImpl(
+        `${env.SUPABASE_URL}/rest/v1/cake_picture_sessions?session_id=eq.${encodeURIComponent(
+          sessionId
+        )}`,
+        {
+          method: 'PATCH',
+          headers: supabaseHeaders(env, {
+            'Content-Type': 'application/json',
+            Prefer: 'return=minimal',
+          }),
+          body: JSON.stringify({
+            order_ref: orderRef,
+            order_linked_at: new Date(nowMs).toISOString(),
+          }),
+        }
+      );
+      orderLinked = linkRes.ok;
+      if (!orderLinked) {
+        console.error(
+          JSON.stringify({
+            event: 'cake_picture.handoff.link_failed',
+            order_ref: orderRef,
+            status: linkRes.status,
+          })
+        );
+      }
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event: 'cake_picture.handoff.link_failed',
+          order_ref: orderRef,
+          error: String(error?.message || error),
+        })
+      );
+    }
   }
 
-  let sent;
-  try {
-    sent = await sendMetaImageMessage(env, recipient, mediaId, caption, fetchImpl);
-  } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: 'cake_picture.send.message_failed',
-        error: String(error?.message || error),
-      })
-    );
-    sent = false;
-  }
-  if (!sent) {
-    return errorResponse('Could not send image to WhatsApp. Please try again.', 502);
-  }
+  const whatsappUrl = buildWhatsAppHandoffUrl(recipient, caption);
 
-  const objectPath = active.object.key;
-  const deletion = await deleteObjectOrQueue(env, objectPath, 'whatsapp_sent', fetchImpl);
-  await deleteSessionRow(env, sessionId, fetchImpl).catch(() => false);
-
-  // Meta's 2xx only means the API accepted the message. Actual delivery is
-  // reported asynchronously by Meta webhook statuses, tracked separately.
-  logEvent('cake_picture.send.accepted', {
+  logEvent('cake_picture.handoff.ready', {
     session_id: sessionId,
-    cleanup_pending: deletion.cleanupPending,
+    order_linked: orderLinked,
   });
 
-  return jsonResponse(
-    { ok: true, accepted: true, status: 'accepted', cleanupPending: deletion.cleanupPending },
-    200
-  );
+  return jsonResponse({ ok: true, whatsappUrl, orderRef }, 200);
 }
 
 export async function handleCakePictureRequest(request, env, options = {}) {

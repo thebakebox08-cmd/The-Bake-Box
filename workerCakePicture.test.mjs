@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  CAKE_PICTURE_ATTACH_NOTE,
   CAKE_PICTURE_TTL_MS,
   MAX_CAKE_PICTURE_BYTES,
+  MAX_WHATSAPP_TEXT_LENGTH,
   buildObjectPath,
   getActiveCakePictureForSession,
   handleCakePictureRequest,
@@ -17,8 +19,6 @@ const STORAGE_BUCKET = 'cake-reference-images';
 const PICTURE_PREFIX = 'cake-pictures';
 const SUPABASE_URL = 'https://fake.supabase.co';
 const SERVICE_KEY = 'test-service-role-key';
-const PHONE_NUMBER_ID = '1234567890';
-const WA_TOKEN = 'test-meta-token';
 const STORE_WHATSAPP = '919401391803';
 const T0 = Date.UTC(2026, 11, 15, 10, 0, 0);
 
@@ -81,6 +81,7 @@ function createFakeSupabase() {
     failStorageList: false,
     failStorageGet: false,
     failSessionDelete: false,
+    failSessionPatch: false,
     rpcDelayMs: 0,
     whatsappNumber: STORE_WHATSAPP,
   };
@@ -246,6 +247,17 @@ function createFakeSupabase() {
           .slice(0, limit);
         return jsonResponse(rows);
       }
+      if (method === 'PATCH') {
+        if (config.failSessionPatch) {
+          return jsonResponse({ message: 'session patch failed' }, 500);
+        }
+        const filter = url.searchParams.get('session_id') || '';
+        const id = filter.startsWith('eq.') ? filter.slice(3) : '';
+        const row = sessions.get(id);
+        if (!row) return jsonResponse([], 200);
+        sessions.set(id, { ...row, ...JSON.parse(bodyText || '{}') });
+        return new Response(null, { status: 204 });
+      }
       if (method === 'DELETE') {
         if (config.failSessionDelete) {
           return jsonResponse({ message: 'session delete failed' }, 500);
@@ -326,90 +338,17 @@ function createFakeSupabase() {
   };
 }
 
-/** In-memory Meta WhatsApp Cloud API stand-in. */
-function createFakeMeta() {
-  const calls = [];
-  const config = {
-    mediaStatus: 200,
-    messageStatus: 200,
-    failNetwork: false,
-  };
-
-  async function fetchImpl(input, init = {}) {
-    const url = new URL(typeof input === 'string' ? input : input.url);
-    const method = (init.method || 'GET').toUpperCase();
-    const kind = url.pathname.endsWith('/media')
-      ? 'media'
-      : url.pathname.endsWith('/messages')
-        ? 'message'
-        : 'other';
-    const call = {
-      kind,
-      method,
-      path: url.pathname,
-      headers: init.headers || {},
-      body: init.body,
-      form: null,
-      json: null,
-    };
-    if (init.body instanceof FormData) {
-      call.form = {};
-      for (const [key, value] of init.body.entries()) {
-        call.form[key] =
-          value instanceof Blob
-            ? {
-                size: value.size,
-                type: value.type,
-                bytes: new Uint8Array(await value.arrayBuffer()),
-              }
-            : value;
-      }
-    } else if (typeof init.body === 'string') {
-      try {
-        call.json = JSON.parse(init.body);
-      } catch {
-        call.json = null;
-      }
-    }
-    calls.push(call);
-
-    if (config.failNetwork) throw new Error('meta network failed');
-    if (kind === 'media') {
-      if (config.mediaStatus !== 200) {
-        return jsonResponse({ error: { message: 'media upload failed' } }, config.mediaStatus);
-      }
-      return jsonResponse({ id: 'meta-media-123' });
-    }
-    if (kind === 'message') {
-      if (config.messageStatus !== 200) {
-        return jsonResponse({ error: { message: 'message failed' } }, config.messageStatus);
-      }
-      return jsonResponse({ messages: [{ id: 'wamid.test' }] });
-    }
-    return jsonResponse({ error: 'unexpected meta path' }, 404);
-  }
-
-  return { calls, config, fetchImpl };
-}
-
 function createContext() {
   const fake = createFakeSupabase();
-  const meta = createFakeMeta();
-  const env = {
-    ...fake.env,
-    WHATSAPP_PHONE_NUMBER_ID: PHONE_NUMBER_ID,
-    WHATSAPP_ACCESS_TOKEN: WA_TOKEN,
+  return {
+    fake,
+    env: fake.env,
+    fetchImpl: fake.fetchImpl,
+    options: () => ({
+      fetchImpl: fake.fetchImpl,
+      now: () => fake.config.nowMs,
+    }),
   };
-  const fetchImpl = async (input, init = {}) => {
-    const url = new URL(typeof input === 'string' ? input : input.url);
-    if (url.hostname === 'graph.facebook.com') return meta.fetchImpl(input, init);
-    return fake.fetchImpl(input, init);
-  };
-  const options = () => ({
-    fetchImpl,
-    now: () => fake.config.nowMs,
-  });
-  return { fake, meta, env, fetchImpl, options };
 }
 
 function uploadRequest(bytes, options = {}) {
@@ -1084,10 +1023,11 @@ test('worker routes /api/cake-picture and hourly cron runs orders, Storage clean
   );
 });
 
-test('send uploads active private Storage image to Meta and deletes it immediately after acceptance', async () => {
+test('send saves the order and returns a wa.me handoff URL without Meta credentials', async () => {
   const ctx = createContext();
   const bytes = jpeg(256);
   assert.equal((await upload(ctx, bytes)).status, 201);
+  const objectPath = ctx.fake.sessions.get(SESSION).object_path;
   const saved = [];
   const caption = [
     '*NEW ORDER — THE BAKE BOX*',
@@ -1097,12 +1037,6 @@ test('send uploads active private Storage image to Meta and deletes it immediate
     '*Delivery Address:* House 12, Dibrugarh',
     '*Required Date:* 2026-12-20',
     '1. Custom Cake — ₹1,650',
-    '   • Flavour: Belgian Dark Chocolate Truffle',
-    '   • Size/Weight: 1 kg',
-    '   • Eggless: Yes (100% Eggless)',
-    '   • Toppings/Add-ons: Chocolate curls',
-    '   • Occasion: Birthday',
-    '   • Message on Cake: "Happy Birthday"',
     '*Total Estimated Amount: ₹1,650*',
   ].join('\n');
 
@@ -1114,8 +1048,7 @@ test('send uploads active private Storage image to Meta and deletes it immediate
     }),
     ctx.env,
     {
-      fetchImpl: ctx.fetchImpl,
-      now: () => ctx.fake.config.nowMs,
+      ...ctx.options(),
       saveOrder: async (raw) => {
         saved.push(raw);
       },
@@ -1125,39 +1058,65 @@ test('send uploads active private Storage image to Meta and deletes it immediate
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.ok, true);
-  assert.equal(body.accepted, true);
-  assert.equal(body.status, 'accepted');
-  assert.equal('delivered' in body, false);
-  assert.equal(body.cleanupPending, false);
+  assert.equal(body.orderRef, 'BB-SEND1');
+  assert.ok(body.whatsappUrl.startsWith(`https://wa.me/${STORE_WHATSAPP}?text=`));
+
+  const decoded = decodeURIComponent(new URL(body.whatsappUrl).searchParams.get('text') || '');
+  assert.ok(decoded.startsWith(caption));
+  assert.ok(decoded.endsWith(CAKE_PICTURE_ATTACH_NOTE));
+
   assert.equal(saved.length, 1);
   assert.equal(saved[0].ref, 'BB-SEND1');
 
-  const mediaCall = ctx.meta.calls.find((call) => call.kind === 'media');
-  assert.equal(mediaCall.method, 'POST');
-  assert.equal(mediaCall.path, `/v21.0/${PHONE_NUMBER_ID}/media`);
-  assert.equal(mediaCall.headers.Authorization, `Bearer ${WA_TOKEN}`);
-  assert.equal(mediaCall.form.messaging_product, 'whatsapp');
-  assert.equal(mediaCall.form.type, 'image/jpeg');
-  assert.deepEqual([...mediaCall.form.file.bytes], [...bytes]);
-
-  const messageCall = ctx.meta.calls.find((call) => call.kind === 'message');
-  assert.equal(messageCall.method, 'POST');
-  assert.equal(messageCall.path, `/v21.0/${PHONE_NUMBER_ID}/messages`);
-  assert.equal(messageCall.headers.Authorization, `Bearer ${WA_TOKEN}`);
-  assert.equal(messageCall.json.messaging_product, 'whatsapp');
-  assert.equal(messageCall.json.to, STORE_WHATSAPP);
-  assert.equal(messageCall.json.type, 'image');
-  assert.equal(messageCall.json.image.id, 'meta-media-123');
-  assert.equal(messageCall.json.image.caption, caption);
-  assert.equal('link' in messageCall.json.image, false);
-
-  assert.equal(ctx.fake.objects.size, 0);
-  assert.equal(ctx.fake.sessions.size, 0);
-  assert.equal(storageDeleteCalls(ctx.fake).length, 1);
-  assert.equal(storageGetCalls(ctx.fake).length, 1);
+  // The picture stays private and available until the customer attaches it.
+  assert.equal(ctx.fake.objects.has(objectPath), true);
+  assert.equal(ctx.fake.sessions.has(SESSION), true);
+  assert.equal(storageGetCalls(ctx.fake).length, 0);
+  assert.equal(storageDeleteCalls(ctx.fake).length, 0);
+  assert.equal(
+    ctx.fake.calls.some((call) => call.path.startsWith('/v21.0/') || call.path.includes('graph')),
+    false
+  );
 });
 
-test('recipient changes made in settings_store take effect without code changes or hardcoding', async () => {
+test('send links the upload session to the saved order ref and tolerates link failure', async () => {
+  const ctx = createContext();
+  assert.equal((await upload(ctx, jpeg(96))).status, 201);
+  const saved = [];
+  const response = await handleCakePictureSend(
+    sendRequest({ sessionId: SESSION, caption: 'Linked order', order: { ref: 'BB-LINK1' } }),
+    ctx.env,
+    { ...ctx.options(), saveOrder: async (raw) => saved.push(raw) }
+  );
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).orderRef, 'BB-LINK1');
+  assert.equal(saved.length, 1);
+  const session = ctx.fake.sessions.get(SESSION);
+  assert.equal(session.order_ref, 'BB-LINK1');
+  assert.equal(session.order_linked_at, new Date(T0).toISOString());
+  assert.equal(
+    ctx.fake.calls.some(
+      (call) =>
+        call.method === 'PATCH' &&
+        call.path === '/rest/v1/cake_picture_sessions' &&
+        call.search.includes(`session_id=eq.${SESSION}`)
+    ),
+    true
+  );
+
+  ctx.fake.config.failSessionPatch = true;
+  const unlinked = await handleCakePictureSend(
+    sendRequest({ sessionId: SESSION, caption: 'Retry link', order: { ref: 'BB-LINK2' } }),
+    ctx.env,
+    ctx.options()
+  );
+  assert.equal(unlinked.status, 200);
+  assert.ok((await unlinked.json()).whatsappUrl.startsWith(`https://wa.me/${STORE_WHATSAPP}?text=`));
+  assert.equal(ctx.fake.sessions.get(SESSION).order_ref, 'BB-LINK1');
+  assert.equal(ctx.fake.objects.size, 1);
+});
+
+test('handoff recipient changes made in settings_store take effect without code changes or hardcoding', async () => {
   const ctx = createContext();
   assert.equal((await upload(ctx, jpeg(96))).status, 201);
   const first = await handleCakePictureSend(
@@ -1166,6 +1125,7 @@ test('recipient changes made in settings_store take effect without code changes 
     ctx.options()
   );
   assert.equal(first.status, 200);
+  assert.ok((await first.json()).whatsappUrl.startsWith(`https://wa.me/${STORE_WHATSAPP}?text=`));
 
   const NEW_RECIPIENT = '919876543210';
   ctx.fake.config.whatsappNumber = NEW_RECIPIENT;
@@ -1177,117 +1137,46 @@ test('recipient changes made in settings_store take effect without code changes 
     ctx.options()
   );
   assert.equal(second.status, 200);
-
-  const messages = ctx.meta.calls.filter((call) => call.kind === 'message');
-  assert.equal(messages.length, 2);
-  assert.equal(messages[0].json.to, STORE_WHATSAPP);
-  assert.equal(messages[1].json.to, NEW_RECIPIENT);
-  assert.equal(ctx.fake.objects.size, 0);
-  assert.equal(ctx.fake.sessions.size, 0);
+  assert.ok((await second.json()).whatsappUrl.startsWith(`https://wa.me/${NEW_RECIPIENT}?text=`));
+  assert.equal(ctx.fake.objects.size, 1);
+  assert.equal(ctx.fake.sessions.size, 1);
 });
 
-test('failed WhatsApp media upload keeps Storage image and session so the same request can retry', async () => {
+test('handoff caps long and multibyte captions while preserving the attach note', async () => {
   const ctx = createContext();
-  assert.equal((await upload(ctx, jpeg(128))).status, 201);
-  const objectPath = ctx.fake.sessions.get(SESSION).object_path;
-  const request = () =>
-    sendRequest({ sessionId: SESSION, caption: 'Retry order', order: { ref: 'BB-RETRY' } });
-
-  ctx.meta.config.mediaStatus = 500;
-  const failed = await handleCakePictureSend(request(), ctx.env, {
-    fetchImpl: ctx.fetchImpl,
-    now: () => ctx.fake.config.nowMs,
-  });
-  assert.equal(failed.status, 502);
-  assert.equal(ctx.fake.objects.has(objectPath), true);
-  assert.equal(ctx.fake.sessions.has(SESSION), true);
-  assert.equal(ctx.meta.calls.filter((call) => call.kind === 'message').length, 0);
-  assert.equal(storageDeleteCalls(ctx.fake).length, 0);
-
-  ctx.meta.config.mediaStatus = 200;
-  const retried = await handleCakePictureSend(request(), ctx.env, {
-    fetchImpl: ctx.fetchImpl,
-    now: () => ctx.fake.config.nowMs,
-  });
-  assert.equal(retried.status, 200);
-  assert.equal(ctx.fake.objects.size, 0);
-  assert.equal(ctx.fake.sessions.size, 0);
-  assert.equal(ctx.meta.calls.filter((call) => call.kind === 'media').length, 2);
-  assert.equal(ctx.meta.calls.filter((call) => call.kind === 'message').length, 1);
-  assert.equal(storageDeleteCalls(ctx.fake).length, 1);
-});
-
-test('failed WhatsApp message send keeps Storage image and session for retry', async () => {
-  const ctx = createContext();
-  assert.equal((await upload(ctx, png(128))).status, 201);
-  const objectPath = ctx.fake.sessions.get(SESSION).object_path;
-  const request = () =>
-    sendRequest({ sessionId: SESSION, caption: 'Retry message' });
-
-  ctx.meta.config.messageStatus = 400;
-  const failed = await handleCakePictureSend(request(), ctx.env, {
-    fetchImpl: ctx.fetchImpl,
-    now: () => ctx.fake.config.nowMs,
-  });
-  assert.equal(failed.status, 502);
-  assert.equal(ctx.fake.objects.has(objectPath), true);
-  assert.equal(ctx.fake.sessions.has(SESSION), true);
-  assert.equal(storageDeleteCalls(ctx.fake).length, 0);
-
-  ctx.meta.config.messageStatus = 200;
-  const retried = await handleCakePictureSend(request(), ctx.env, {
-    fetchImpl: ctx.fetchImpl,
-    now: () => ctx.fake.config.nowMs,
-  });
-  assert.equal(retried.status, 200);
-  assert.equal(ctx.fake.objects.size, 0);
-  assert.equal(ctx.fake.sessions.size, 0);
-  assert.equal(storageDeleteCalls(ctx.fake).length, 1);
-});
-
-test('accepted WhatsApp send queues cleanup when immediate Storage delete fails', async () => {
-  const ctx = createContext();
-  assert.equal((await upload(ctx, jpeg(128))).status, 201);
-  const objectPath = ctx.fake.sessions.get(SESSION).object_path;
-  ctx.fake.config.failStorageDelete = () => true;
-
+  assert.equal((await upload(ctx, jpeg(96))).status, 201);
+  const longCaption = '🎂'.repeat(1200);
   const response = await handleCakePictureSend(
-    sendRequest({ sessionId: SESSION, caption: 'Cleanup queue' }),
+    sendRequest({ sessionId: SESSION, caption: longCaption }),
     ctx.env,
-    { fetchImpl: ctx.fetchImpl, now: () => ctx.fake.config.nowMs }
+    ctx.options()
   );
   assert.equal(response.status, 200);
-  const body = await response.json();
-  assert.equal(body.accepted, true);
-  assert.equal(body.status, 'accepted');
-  assert.equal(body.cleanupPending, true);
-  assert.equal(ctx.fake.sessions.size, 0);
-  assert.equal(ctx.fake.queue.has(objectPath), true);
-  assert.equal(ctx.fake.queue.get(objectPath).reason, 'whatsapp_sent');
-  assert.equal(ctx.fake.objects.has(objectPath), true);
+  const { whatsappUrl } = await response.json();
+  const encodedText = whatsappUrl.split('?text=')[1] || '';
+  assert.ok(encodedText.length <= MAX_WHATSAPP_TEXT_LENGTH);
+  assert.ok(whatsappUrl.length <= `https://wa.me/${STORE_WHATSAPP}?text=`.length + MAX_WHATSAPP_TEXT_LENGTH);
 
-  ctx.fake.config.failStorageDelete = () => false;
-  const summary = await purgeExpiredCakePictures(ctx.env, ctx.options());
-  assert.equal(summary.cleanup.deleted, 1);
-  assert.equal(ctx.fake.objects.size, 0);
-  assert.equal(ctx.fake.queue.size, 0);
+  const decoded = decodeURIComponent(encodedText);
+  assert.ok(decoded.endsWith(CAKE_PICTURE_ATTACH_NOTE));
+  assert.ok(decoded.length < longCaption.length);
+  assert.equal(/[\uD800-\uDFFF]/.test(decoded.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '')), false);
+
+  assert.equal((await upload(ctx, jpeg(64))).status, 201);
+  const short = await handleCakePictureSend(
+    sendRequest({ sessionId: SESSION, caption: 'Short order' }),
+    ctx.env,
+    ctx.options()
+  );
+  const shortDecoded = decodeURIComponent((await short.json()).whatsappUrl.split('?text=')[1]);
+  assert.equal(shortDecoded, `Short order\n\n${CAKE_PICTURE_ATTACH_NOTE}`);
 });
 
-test('send validates config, session, caption, active image, and recipient without losing the image', async () => {
+test('send validates session, caption, active image, recipient, and method without losing the image', async () => {
   const ctx = createContext();
   assert.equal((await upload(ctx, jpeg(128))).status, 201);
   const objectPath = ctx.fake.sessions.get(SESSION).object_path;
-  const noMeta = { ...ctx.env, WHATSAPP_PHONE_NUMBER_ID: '', WHATSAPP_ACCESS_TOKEN: '' };
-  const options = { fetchImpl: ctx.fetchImpl, now: () => ctx.fake.config.nowMs };
-
-  const unconfigured = await handleCakePictureSend(
-    sendRequest({ sessionId: SESSION, caption: 'Order' }),
-    noMeta,
-    options
-  );
-  assert.equal(unconfigured.status, 503);
-  assert.equal(ctx.fake.objects.has(objectPath), true);
-  assert.equal(ctx.meta.calls.length, 0);
+  const options = ctx.options();
 
   const badSession = await handleCakePictureSend(
     sendRequest({ sessionId: 'not-a-uuid', caption: 'Order' }),
@@ -1318,33 +1207,28 @@ test('send validates config, session, caption, active image, and recipient witho
   );
   assert.equal(noRecipient.status, 503);
   assert.equal(ctx.fake.objects.has(objectPath), true);
-  assert.equal(ctx.meta.calls.length, 0);
+  assert.equal(ctx.fake.sessions.has(SESSION), true);
 
-  const wrongMethod = await handleCakePictureSend(
-    sendRequest({}, { method: 'GET' }),
-    ctx.env,
-    options
-  );
+  const wrongMethod = await handleCakePictureSend(sendRequest({}, { method: 'GET' }), ctx.env, options);
   assert.equal(wrongMethod.status, 405);
 });
 
-test('send rejects expired image and truncates long caption to WhatsApp limit', async () => {
+test('send rejects an expired image and leaves the unexpired image for cron expiry', async () => {
   const ctx = createContext();
   assert.equal((await upload(ctx, jpeg(64))).status, 201);
-  const options = { fetchImpl: ctx.fetchImpl, now: () => ctx.fake.config.nowMs };
+  const objectPath = ctx.fake.sessions.get(SESSION).object_path;
+  const options = ctx.options();
 
   ctx.fake.setNow(T0 + 60_000);
-  const longCaption = 'x'.repeat(1500);
-  const response = await handleCakePictureSend(
-    sendRequest({ sessionId: SESSION, caption: longCaption }),
+  const sent = await handleCakePictureSend(
+    sendRequest({ sessionId: SESSION, caption: 'Still valid' }),
     ctx.env,
     options
   );
-  assert.equal(response.status, 200);
-  const messageCall = ctx.meta.calls.find((call) => call.kind === 'message');
-  assert.equal(messageCall.json.image.caption.length, 1024);
+  assert.equal(sent.status, 200);
+  assert.equal(ctx.fake.objects.has(objectPath), true);
+  assert.equal(ctx.fake.sessions.has(SESSION), true);
 
-  assert.equal((await upload(ctx, jpeg(64))).status, 201);
   ctx.fake.setNow(T0 + CAKE_PICTURE_TTL_MS + 60_000);
   const expired = await handleCakePictureSend(
     sendRequest({ sessionId: SESSION, caption: 'Expired order' }),
@@ -1352,64 +1236,6 @@ test('send rejects expired image and truncates long caption to WhatsApp limit', 
     options
   );
   assert.equal(expired.status, 404);
-  assert.equal(ctx.meta.calls.filter((call) => call.kind === 'media').length, 1);
-});
-
-test('failed send preserves image for retry before expiry without resetting expiry', async () => {
-  const ctx = createContext();
-  assert.equal((await upload(ctx, jpeg(96))).status, 201);
-  const objectPath = ctx.fake.sessions.get(SESSION).object_path;
-  const originalExpiry = ctx.fake.sessions.get(SESSION).expires_at;
-  const options = { fetchImpl: ctx.fetchImpl, now: () => ctx.fake.config.nowMs };
-
-  ctx.meta.config.mediaStatus = 500;
-  ctx.fake.setNow(T0 + CAKE_PICTURE_TTL_MS - 1);
-  const failed = await handleCakePictureSend(
-    sendRequest({ sessionId: SESSION, caption: 'Order before expiry' }),
-    ctx.env,
-    options
-  );
-  assert.equal(failed.status, 502);
-  assert.equal(ctx.fake.objects.has(objectPath), true);
-  assert.equal(ctx.fake.sessions.has(SESSION), true);
-  assert.equal(ctx.fake.sessions.get(SESSION).expires_at, originalExpiry);
-
-  ctx.meta.config.mediaStatus = 200;
-  const retried = await handleCakePictureSend(
-    sendRequest({ sessionId: SESSION, caption: 'Order before expiry' }),
-    ctx.env,
-    options
-  );
-  assert.equal(retried.status, 200);
-  assert.equal(ctx.fake.objects.size, 0);
-  assert.equal(ctx.fake.sessions.size, 0);
-});
-
-test('expired image is not sent after a prior failed attempt and is removed by cron', async () => {
-  const ctx = createContext();
-  assert.equal((await upload(ctx, jpeg(96))).status, 201);
-  const objectPath = ctx.fake.objects.keys().next().value;
-  const options = { fetchImpl: ctx.fetchImpl, now: () => ctx.fake.config.nowMs };
-
-  ctx.meta.config.mediaStatus = 500;
-  ctx.fake.setNow(T0 + CAKE_PICTURE_TTL_MS - 1);
-  const failed = await handleCakePictureSend(
-    sendRequest({ sessionId: SESSION, caption: 'Failed order' }),
-    ctx.env,
-    options
-  );
-  assert.equal(failed.status, 502);
-
-  ctx.meta.config.mediaStatus = 200;
-  ctx.fake.setNow(T0 + CAKE_PICTURE_TTL_MS);
-  const expired = await handleCakePictureSend(
-    sendRequest({ sessionId: SESSION, caption: 'Expired order' }),
-    ctx.env,
-    options
-  );
-  assert.equal(expired.status, 404);
-  assert.equal(ctx.meta.calls.filter((call) => call.kind === 'message').length, 0);
-  assert.equal(ctx.fake.objects.has(objectPath), true);
 
   const summary = await purgeExpiredCakePictures(ctx.env, ctx.options());
   assert.equal(summary.expired.expired, 1);

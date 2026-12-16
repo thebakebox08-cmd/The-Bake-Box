@@ -101,13 +101,17 @@ test('upload surfaces server error message and rejects oversized files before ne
   }
 });
 
-test('sending the picture order posts session, caption, and order and returns cleanup state', async () => {
+const HANDOFF_URL = `https://wa.me/919401391803?text=${encodeURIComponent(
+  'Order text\n\nReference photo: I will attach my cake reference photo in this chat.'
+)}`;
+
+test('sending the picture order posts session, caption, and order and returns the wa.me handoff URL', async () => {
   const calls: Array<{ url: string; init: RequestInit }> = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
     calls.push({ url: String(input), init });
     return new Response(
-      JSON.stringify({ ok: true, accepted: true, status: 'accepted', cleanupPending: true }),
+      JSON.stringify({ ok: true, whatsappUrl: HANDOFF_URL, orderRef: 'BB-FRONT' }),
       { status: 200, headers: { 'Content-Type': 'application/json' } }
     );
   }) as typeof fetch;
@@ -138,7 +142,34 @@ test('sending the picture order posts session, caption, and order and returns cl
       caption: 'Order text',
       order,
     });
-    assert.deepEqual(result, { cleanupPending: true });
+    assert.deepEqual(result, { whatsappUrl: HANDOFF_URL, orderRef: 'BB-FRONT' });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('picture order send rejects missing or non-wa.me handoff URLs', async () => {
+  const originalFetch = globalThis.fetch;
+  const responses = [
+    { ok: true, orderRef: 'BB-NOURL' },
+    { ok: true, whatsappUrl: 'https://evil.example/phish', orderRef: 'BB-BAD' },
+    { ok: true, whatsappUrl: 'javascript:alert(1)', orderRef: 'BB-BAD' },
+    { ok: true, whatsappUrl: 'http://wa.me/919401391803?text=hi', orderRef: 'BB-BAD' },
+  ];
+  let index = 0;
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify(responses[index++]), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+  try {
+    for (let i = 0; i < responses.length; i += 1) {
+      await assert.rejects(
+        sendCakePictureOrder({ sessionId: SESSION, caption: 'Order text' }),
+        /Could not prepare WhatsApp\. Please try again\./
+      );
+    }
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -148,14 +179,14 @@ test('failed picture order send throws the Worker error so the form can retry', 
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async () =>
     new Response(
-      JSON.stringify({ ok: false, error: 'Could not send image to WhatsApp. Please try again.' }),
-      { status: 502, headers: { 'Content-Type': 'application/json' } }
+      JSON.stringify({ ok: false, error: 'Image not found.' }),
+      { status: 404, headers: { 'Content-Type': 'application/json' } }
     )) as typeof fetch;
 
   try {
     await assert.rejects(
       sendCakePictureOrder({ sessionId: SESSION, caption: 'Order text' }),
-      /Could not send image to WhatsApp/
+      /Image not found\./
     );
   } finally {
     globalThis.fetch = originalFetch;

@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Check,
+  ExternalLink,
   ImagePlus,
   Loader2,
   MessageCircle,
+  RotateCcw,
   Store,
   Truck,
   X,
@@ -79,7 +81,7 @@ export function CustomCakePage({
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [formError, setFormError] = useState('');
 
-  const [uploadSessionId] = useState(() => crypto.randomUUID());
+  const [uploadSessionId, setUploadSessionId] = useState(() => crypto.randomUUID());
   const [pictureFile, setPictureFile] = useState<File | null>(null);
   const [picturePreview, setPicturePreview] = useState('');
   const [uploadedPicture, setUploadedPicture] = useState<{ file: File; expiresAt: string } | null>(
@@ -88,6 +90,10 @@ export function CustomCakePage({
   const [pictureError, setPictureError] = useState('');
   const [pictureStatus, setPictureStatus] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [handoff, setHandoff] = useState<{
+    whatsappUrl: string;
+    orderRef: string | null;
+  } | null>(null);
 
   useEffect(() => {
     return () => {
@@ -96,6 +102,7 @@ export function CustomCakePage({
   }, [picturePreview]);
 
   const handlePictureChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (handoff) return;
     const file = event.target.files?.[0] ?? null;
     event.target.value = '';
     setPictureError('');
@@ -115,6 +122,7 @@ export function CustomCakePage({
   };
 
   const handleRemovePicture = () => {
+    if (handoff) return;
     if (pictureFile || uploadedPicture) {
       void removeCakeReferencePicture(uploadSessionId).catch(() => {});
     }
@@ -185,7 +193,7 @@ export function CustomCakePage({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (isSending) return;
+    if (isSending || handoff) return;
     setFormError('');
     setPictureStatus('');
 
@@ -238,23 +246,40 @@ export function CustomCakePage({
         order,
       });
 
-      setPictureStatus(
-        result.cleanupPending
-          ? 'WhatsApp accepted the order and reference picture. Final picture cleanup is pending.'
-          : 'WhatsApp accepted the order and reference picture. The temporary picture was deleted.'
-      );
-      setPictureFile(null);
-      setPicturePreview('');
-      setUploadedPicture(null);
+      setPictureStatus('');
+      setHandoff(result);
     } catch (err) {
       setFormError(
         err instanceof Error
           ? err.message
-          : 'Could not send picture via WhatsApp. Please try again.'
+          : 'Could not prepare WhatsApp. Please try again.'
       );
     } finally {
       setIsSending(false);
     }
+  };
+
+  const handleStartNewOrder = () => {
+    setHandoff(null);
+    setFormError('');
+    setPictureError('');
+    setPictureStatus('');
+    setPictureFile(null);
+    setPicturePreview('');
+    setUploadedPicture(null);
+    setUploadSessionId(crypto.randomUUID());
+    setSelectedFlavourId(activeFlavours[0]?.id || '');
+    setSelectedWeightId(activeWeights[0]?.id || '');
+    setSelectedToppingIds([]);
+    setIsEggless(customizations.egglessEnabled);
+    setCustomTopping('');
+    setOccasion(customizations.occasions[0] ?? 'Birthday');
+    setRequiredDate(minimumOrderDate(1));
+    setCakeMessage('');
+    setCustomerName('');
+    setCustomerPhone('');
+    setFulfillment('Store Pickup');
+    setDeliveryAddress('');
   };
 
   return (
@@ -504,8 +529,9 @@ export function CustomCakePage({
               5. Reference Cake Picture (Optional)
             </h3>
             <p className="text-xs text-[#6B5E55] mb-4 leading-relaxed">
-              Upload one picture of the cake design you want. It is sent privately to our WhatsApp
-              with your order, removed after 24 hours, and not saved with your order.
+              Upload one picture of the cake design you want. It stays private, is not saved with
+              your order, and is removed automatically within 24 hours. You will attach it in
+              WhatsApp before sending your order.
             </p>
 
             <div className="flex flex-col sm:flex-row gap-4">
@@ -534,7 +560,7 @@ export function CustomCakePage({
                     type="file"
                     accept="image/jpeg,image/png,image/webp,image/*"
                     onChange={handlePictureChange}
-                    disabled={isSending}
+                    disabled={isSending || Boolean(handoff)}
                     className="block w-full text-xs text-[#6B5E55] file:mr-3 file:py-2.5 file:px-4 file:rounded-full file:border-0 file:bg-[#6E4A3A] file:text-[#F9F6F1] file:text-xs file:font-bold file:uppercase file:tracking-wider hover:file:bg-[#4A251B] file:cursor-pointer cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
                   />
                   <p className="text-[11px] text-[#8C6D58] mt-1.5">
@@ -542,7 +568,7 @@ export function CustomCakePage({
                   </p>
                 </div>
 
-                {pictureFile && (
+                {pictureFile && !handoff && (
                   <button
                     type="button"
                     onClick={handleRemovePicture}
@@ -743,33 +769,71 @@ export function CustomCakePage({
               </span>
             </div>
 
-            <div className="space-y-2.5">
-              <button
-                type="button"
-                onClick={handleSubmit}
-                disabled={isSending}
-                className="w-full py-3.5 px-5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] disabled:opacity-70 disabled:cursor-not-allowed text-[#F9F6F1] text-xs font-bold uppercase tracking-[0.1em] flex items-center justify-center gap-2 transition-colors shadow-sm"
+            {handoff ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-2xl border-2 border-[#6E4A3A] bg-white p-4 sm:p-5 shadow-sm space-y-3"
               >
-                {isSending ? (
-                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                <p className="text-sm font-bold text-[#3D1F16]">
+                  Order saved. One last step in WhatsApp.
+                </p>
+                <p className="text-sm text-[#5C4A3E] leading-relaxed">
+                  Open WhatsApp, tap the attach button, and choose your reference cake photo
+                  before sending the order message.
+                </p>
+                {handoff.orderRef && (
+                  <p className="text-[11px] text-[#8C6D58]">
+                    Order reference: <strong>{handoff.orderRef}</strong>
+                  </p>
                 )}
-                <span>{isSending ? 'Sending…' : 'Send Order via WhatsApp'}</span>
-              </button>
+                <a
+                  href={handoff.whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full min-h-12 py-3.5 px-5 rounded-full bg-[#1FA855] hover:bg-[#178A45] text-white text-xs font-bold uppercase tracking-[0.1em] flex items-center justify-center gap-2 transition-colors shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2"
+                >
+                  <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                  <span>Open WhatsApp &amp; attach photo</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={handleStartNewOrder}
+                  className="w-full min-h-11 py-3 px-5 rounded-full border border-[#6E4A3A] text-[#4A251B] hover:bg-[#EFE8DE] text-xs font-bold uppercase tracking-[0.1em] flex items-center justify-center gap-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2"
+                >
+                  <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                  <span>Start a new order</span>
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={handleSubmit}
+                  disabled={isSending}
+                  className="w-full py-3.5 px-5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] disabled:opacity-70 disabled:cursor-not-allowed text-[#F9F6F1] text-xs font-bold uppercase tracking-[0.1em] flex items-center justify-center gap-2 transition-colors shadow-sm"
+                >
+                  {isSending ? (
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                  )}
+                  <span>{isSending ? 'Preparing…' : 'Send Order via WhatsApp'}</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={handleAddToCart}
-                className="w-full py-3 px-5 rounded-full border border-[#6E4A3A] text-[#4A251B] hover:bg-[#EFE8DE] text-xs font-bold uppercase tracking-[0.1em] transition-colors"
-              >
-                Add Custom Cake to Box
-              </button>
+                <button
+                  type="button"
+                  onClick={handleAddToCart}
+                  className="w-full py-3 px-5 rounded-full border border-[#6E4A3A] text-[#4A251B] hover:bg-[#EFE8DE] text-xs font-bold uppercase tracking-[0.1em] transition-colors"
+                >
+                  Add Custom Cake to Box
+                </button>
 
-              <p className="text-[11px] text-[#8C6D58] text-center leading-relaxed">
-                Earliest date: {minDate || todayIso()} · Orders are confirmed on WhatsApp.
-              </p>
-            </div>
+                <p className="text-[11px] text-[#8C6D58] text-center leading-relaxed">
+                  Earliest date: {minDate || todayIso()} · Orders are confirmed on WhatsApp.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -42,12 +42,25 @@ export function PhotoCropModal({
 
   const stageRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const cropBoxRef = useRef<HTMLDivElement>(null);
+  const cropRef = useRef<CropRect>(crop);
+  const rafRef = useRef<number>(0);
   const dragRef = useRef<{
     handle: DragHandle;
     startX: number;
     startY: number;
     orig: CropRect;
   } | null>(null);
+
+  useEffect(() => {
+    cropRef.current = crop;
+  }, [crop]);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -122,7 +135,7 @@ export function PhotoCropModal({
       handle,
       startX: e.clientX,
       startY: e.clientY,
-      orig: { ...crop },
+      orig: { ...cropRef.current },
     };
   };
 
@@ -133,43 +146,63 @@ export function PhotoCropModal({
     const dy = e.clientY - drag.startY;
     const { orig, handle } = drag;
 
+    let next: CropRect;
     if (handle === 'move') {
       const nx = Math.min(dispSize.w - orig.w, Math.max(0, orig.x + dx));
       const ny = Math.min(dispSize.h - orig.h, Math.max(0, orig.y + dy));
-      setCrop({ ...orig, x: nx, y: ny });
-      return;
-    }
+      next = { ...orig, x: nx, y: ny };
+    } else {
+      let left = orig.x;
+      let top = orig.y;
+      let right = orig.x + orig.w;
+      let bottom = orig.y + orig.h;
 
-    let left = orig.x;
-    let top = orig.y;
-    let right = orig.x + orig.w;
-    let bottom = orig.y + orig.h;
+      if (handle.includes('w')) left = Math.min(right - MIN_CROP_PX, Math.max(0, orig.x + dx));
+      if (handle.includes('e')) right = Math.max(left + MIN_CROP_PX, Math.min(dispSize.w, orig.x + orig.w + dx));
+      if (handle.includes('n')) top = Math.min(bottom - MIN_CROP_PX, Math.max(0, orig.y + dy));
+      if (handle.includes('s')) bottom = Math.max(top + MIN_CROP_PX, Math.min(dispSize.h, orig.y + orig.h + dy));
 
-    if (handle.includes('w')) left = Math.min(right - MIN_CROP_PX, Math.max(0, orig.x + dx));
-    if (handle.includes('e')) right = Math.max(left + MIN_CROP_PX, Math.min(dispSize.w, orig.x + orig.w + dx));
-    if (handle.includes('n')) top = Math.min(bottom - MIN_CROP_PX, Math.max(0, orig.y + dy));
-    if (handle.includes('s')) bottom = Math.max(top + MIN_CROP_PX, Math.min(dispSize.h, orig.y + orig.h + dy));
+      let w = right - left;
+      let h = bottom - top;
 
-    let w = right - left;
-    let h = bottom - top;
-
-    if (targetRatio) {
-      if (handle === 'n' || handle === 's') {
-        w = Math.min(dispSize.w - left, Math.max(MIN_CROP_PX, Math.round(h * targetRatio)));
-        h = Math.round(w / targetRatio);
-      } else {
-        h = Math.min(dispSize.h - top, Math.max(MIN_CROP_PX, Math.round(w / targetRatio)));
-        w = Math.round(h * targetRatio);
+      if (targetRatio) {
+        if (handle === 'n' || handle === 's') {
+          w = Math.min(dispSize.w - left, Math.max(MIN_CROP_PX, Math.round(h * targetRatio)));
+          h = Math.round(w / targetRatio);
+        } else {
+          h = Math.min(dispSize.h - top, Math.max(MIN_CROP_PX, Math.round(w / targetRatio)));
+          w = Math.round(h * targetRatio);
+        }
+        if (handle.includes('w')) left = Math.max(0, right - w);
+        if (handle.includes('n')) top = Math.max(0, bottom - h);
       }
-      if (handle.includes('w')) left = Math.max(0, right - w);
-      if (handle.includes('n')) top = Math.max(0, bottom - h);
+
+      next = { x: left, y: top, w, h };
     }
 
-    setCrop({ x: left, y: top, w, h });
+    cropRef.current = next;
+    if (!rafRef.current) {
+      rafRef.current = window.requestAnimationFrame(() => {
+        rafRef.current = 0;
+        const el = cropBoxRef.current;
+        if (!el) return;
+        const c = cropRef.current;
+        el.style.left = `${c.x}px`;
+        el.style.top = `${c.y}px`;
+        el.style.width = `${c.w}px`;
+        el.style.height = `${c.h}px`;
+      });
+    }
   };
 
   const endDrag = () => {
+    if (!dragRef.current) return;
     dragRef.current = null;
+    if (rafRef.current) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+    setCrop(cropRef.current);
   };
 
   const handleApply = async () => {
@@ -199,12 +232,13 @@ export function PhotoCropModal({
       rotCtx.restore();
 
       // 2. Map crop box from display coords to rotated natural pixels
+      const activeCrop = cropRef.current;
       const scaleX = rotatedNatural.w / dispSize.w;
       const scaleY = rotatedNatural.h / dispSize.h;
-      const sx = Math.max(0, Math.round(crop.x * scaleX));
-      const sy = Math.max(0, Math.round(crop.y * scaleY));
-      const sw = Math.max(1, Math.min(rotatedNatural.w - sx, Math.round(crop.w * scaleX)));
-      const sh = Math.max(1, Math.min(rotatedNatural.h - sy, Math.round(crop.h * scaleY)));
+      const sx = Math.max(0, Math.round(activeCrop.x * scaleX));
+      const sy = Math.max(0, Math.round(activeCrop.y * scaleY));
+      const sw = Math.max(1, Math.min(rotatedNatural.w - sx, Math.round(activeCrop.w * scaleX)));
+      const sh = Math.max(1, Math.min(rotatedNatural.h - sy, Math.round(activeCrop.h * scaleY)));
 
       const outScale = Math.min(1, EXPORT_MAX_DIM / Math.max(sw, sh));
       const outW = Math.max(1, Math.round(sw * outScale));
@@ -295,6 +329,7 @@ export function PhotoCropModal({
 
             {/* Resizable crop box with dimmed outer mask */}
             <div
+              ref={cropBoxRef}
               data-testid="crop-box"
               onPointerDown={(e) => startDrag('move', e)}
               onPointerMove={onDragMove}

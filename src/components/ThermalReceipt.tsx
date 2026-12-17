@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { formatCurrency } from '../bakeBoxLogic';
+import { PhotoLightboxModal } from './PhotoLightboxModal';
 
 export interface ThermalReceiptItem {
   name: string;
@@ -60,9 +61,11 @@ export function ThermalReceipt({
   className = '',
 }: ThermalReceiptProps): ReactNode {
   const [photoFailed, setPhotoFailed] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
 
   useEffect(() => {
     setPhotoFailed(false);
+    setLightboxOpen(false);
   }, [referencePhotoUrl]);
 
   const showPhoto = Boolean(referencePhotoUrl) && !photoFailed;
@@ -142,19 +145,29 @@ export function ThermalReceipt({
 
         {showPhoto ? (
           <div className="mt-3 border-b border-dashed border-[#888888] pb-3">
-            <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#333333]">
-              Ref. Cake Photo
-            </p>
-            <div className="border border-[#CFC7BA] bg-[#EFE8DE] p-1">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-[#333333]">
+                Ref. Cake Photo
+              </p>
+              <span className="text-[8px] font-bold uppercase tracking-[0.14em] text-[#6E4A3A]">
+                Tap to zoom
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(true)}
+              aria-label="Open full-screen cake reference photo"
+              className="block w-full cursor-zoom-in border border-[#CFC7BA] bg-[#EFE8DE] p-1 text-left transition-opacity hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
+            >
               <img
                 src={referencePhotoUrl}
                 alt="Custom cake reference"
                 loading="eager"
                 decoding="sync"
                 onError={() => setPhotoFailed(true)}
-                className="mx-auto max-h-40 w-full object-cover"
+                className="mx-auto max-h-44 w-full object-cover"
               />
-            </div>
+            </button>
           </div>
         ) : (
           hasReferencePhoto && !referencePhotoUrl && (
@@ -187,6 +200,14 @@ export function ThermalReceipt({
       </div>
 
       <div className="receipt-zigzag w-full" aria-hidden="true" />
+
+      {lightboxOpen && showPhoto && referencePhotoUrl && (
+        <PhotoLightboxModal
+          src={referencePhotoUrl}
+          alt="Custom cake reference"
+          onClose={() => setLightboxOpen(false)}
+        />
+      )}
     </div>
   );
 }

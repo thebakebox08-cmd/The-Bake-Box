@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { PhotoCropModal } from './PhotoCropModal';
 import {
   AlertCircle,
   Check,
@@ -112,9 +113,11 @@ export function CustomCakePage({
     orderRef: string | null;
   } | null>(null);
 
-  // ── NEW: local photo state (no Meta upload) ──
+  // ── NEW: local photo state + interactive cropper ──
   const [localPhotoPreview, setLocalPhotoPreview] = useState<string | null>(null);
   const [localHasPhoto, setLocalHasPhoto] = useState(false);
+  const [cropSource, setCropSource] = useState<{ url: string; name: string } | null>(null);
+  const [cropOpen, setCropOpen] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -124,22 +127,30 @@ export function CustomCakePage({
     };
   }, [localPhotoPreview]);
 
+  useEffect(() => {
+    return () => {
+      if (cropSource?.url.startsWith('blob:')) {
+        URL.revokeObjectURL(cropSource.url);
+      }
+    };
+  }, [cropSource]);
+
   const handlePictureChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null;
     event.target.value = '';
     setPictureError('');
     setPictureStatus('');
     setUploadedPicture(null);
-    
     setPicturePreview('');
 
     if (!file) {
       setPictureFile(null);
       setLocalPhotoPreview(null);
       setLocalHasPhoto(false);
+      setCropSource(null);
+      setCropOpen(false);
       return;
     }
-    // Local validation only — uploaded to Supabase Storage on submit
     if (!file.type.startsWith('image/')) {
       setPictureFile(null);
       setPictureError('Please choose an image file.');
@@ -150,16 +161,25 @@ export function CustomCakePage({
       setPictureError('Image must be 5 MB or smaller.');
       return;
     }
-    const url = URL.createObjectURL(file);
-    setPictureFile(file);
-    setLocalPhotoPreview(url);
+    const rawUrl = URL.createObjectURL(file);
+    setCropSource({ url: rawUrl, name: file.name });
+    setCropOpen(true);
+  };
+
+  const handleCropApply = (croppedFile: File) => {
+    const croppedUrl = URL.createObjectURL(croppedFile);
+    setPictureFile(croppedFile);
+    setLocalPhotoPreview(croppedUrl);
     setLocalHasPhoto(true);
+    setCropOpen(false);
   };
 
   const handleRemovePicture = () => {
     setPictureFile(null);
     setLocalPhotoPreview(null);
     setLocalHasPhoto(false);
+    setCropSource(null);
+    setCropOpen(false);
   };
 
   const selectedFlavour = activeFlavours.find((option) => option.id === selectedFlavourId);
@@ -702,15 +722,27 @@ export function CustomCakePage({
                       <p className="text-xs leading-relaxed text-[#6B5E55]">
                         Preview ready — attach this photo once WhatsApp opens (kept locally on your device, not uploaded)
                       </p>
-                      <button
-                        type="button"
-                        onClick={handleRemovePicture}
-                        disabled={isSending}
-                        className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#6E4A3A] px-3.5 py-1.5 text-xs font-bold text-[#4A251B] transition-colors hover:bg-[#EFE8DE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        <X className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Remove picture</span>
-                      </button>
+                      <div className="flex flex-wrap gap-2">
+                        {cropSource && (
+                          <button
+                            type="button"
+                            onClick={() => setCropOpen(true)}
+                            disabled={isSending}
+                            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#DFD3C3] bg-white px-3.5 py-1.5 text-xs font-bold text-[#4A251B] transition-colors hover:border-[#6E4A3A] disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            <span>Re-crop</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleRemovePicture}
+                          disabled={isSending}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#6E4A3A] px-3.5 py-1.5 text-xs font-bold text-[#4A251B] transition-colors hover:bg-[#EFE8DE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Remove picture</span>
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -885,6 +917,15 @@ export function CustomCakePage({
           )}
         </aside>
       </div>
+
+      {cropOpen && cropSource && (
+        <PhotoCropModal
+          imageUrl={cropSource.url}
+          fileName={cropSource.name}
+          onCancel={() => setCropOpen(false)}
+          onApply={handleCropApply}
+        />
+      )}
     </div>
   );
 }

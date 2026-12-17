@@ -4,7 +4,7 @@
  * audio is unavailable, blocked by autoplay policy, or reduced motion is on.
  */
 
-export const PRINTER_FEED_DURATION_MS = 1450;
+export const PRINTER_FEED_DURATION_MS = 4000;
 
 export interface PrinterAudioEnvironment {
   createContext?: () => AudioContext;
@@ -101,9 +101,41 @@ function scheduleOscillator(
   nodes.push(gain);
 }
 
+function schedulePaperTear(
+  context: AudioContext,
+  sources: StoppableNode[],
+  nodes: StoppableNode[],
+  tearAt: number
+): void {
+  const tearDuration = 0.16;
+  const sampleCount = Math.max(1, Math.floor(context.sampleRate * tearDuration));
+  const buffer = context.createBuffer(1, sampleCount, context.sampleRate);
+  const channel = buffer.getChannelData(0);
+  for (let i = 0; i < channel.length; i += 1) {
+    channel[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / channel.length, 1.4);
+  }
+  const noise = context.createBufferSource();
+  noise.buffer = buffer;
+  const filter = context.createBiquadFilter();
+  filter.type = 'highpass';
+  filter.frequency.setValueAtTime(1600, tearAt);
+  filter.Q.setValueAtTime(0.9, tearAt);
+  const tearGain = context.createGain();
+  tearGain.gain.setValueAtTime(0.0001, tearAt);
+  tearGain.gain.linearRampToValueAtTime(0.06, tearAt + 0.012);
+  tearGain.gain.exponentialRampToValueAtTime(0.0001, tearAt + tearDuration);
+  noise.connect(filter);
+  filter.connect(tearGain);
+  tearGain.connect(context.destination);
+  noise.start(tearAt);
+  noise.stop(tearAt + tearDuration + 0.01);
+  sources.push(noise);
+  nodes.push(filter, tearGain);
+}
+
 /**
- * Schedule six stepped-motor micro-buzzes with crisp clicks, plus a subtle
- * paper tear as the receipt finishes feeding. Returns a cleanup function.
+ * Schedule rhythmic thermal stepper-motor ticks/whirs synced to the 4.0s
+ * stepped upward feed, plus a crisp paper-rip sound at tear-off.
  */
 export function playPrinterFeedSound(env?: PrinterAudioEnvironment): () => void {
   stopPrinterSound();
@@ -118,42 +150,19 @@ export function playPrinterFeedSound(env?: PrinterAudioEnvironment): () => void 
     const feedStart = context.currentTime + 0.015;
     const feedSeconds = PRINTER_FEED_DURATION_MS / 1000;
 
-    // Six stepped pulses aligned with the stepped thermalFeed keyframes.
-    const stepFractions = [0.03, 0.19, 0.35, 0.51, 0.67, 0.83];
-    stepFractions.forEach((fraction, index) => {
+    // 22 rhythmic stepper-motor ticks + whirs aligned to the stepped feed.
+    const stepCount = 22;
+    for (let i = 0; i < stepCount; i += 1) {
+      const fraction = 0.015 + (i / stepCount) * 0.91;
       const at = feedStart + fraction * feedSeconds;
-      // Stepped motor buzz.
-      scheduleOscillator(context, sources, nodes, 'sawtooth', 92 + (index % 2) * 3, at, 0.105, 0.07);
-      // Crisp mechanical click.
-      scheduleOscillator(context, sources, nodes, 'square', 1850, at, 0.028, 0.032);
-    });
-
-    // Subtle paper tear near the end of the feed.
-    const tearDuration = 0.14;
-    const tearAt = feedStart + feedSeconds * 0.92;
-    const sampleCount = Math.max(1, Math.floor(context.sampleRate * tearDuration));
-    const buffer = context.createBuffer(1, sampleCount, context.sampleRate);
-    const channel = buffer.getChannelData(0);
-    for (let i = 0; i < channel.length; i += 1) {
-      channel[i] = (Math.random() * 2 - 1) * (1 - i / channel.length);
+      // Stepped motor whir.
+      scheduleOscillator(context, sources, nodes, 'sawtooth', 90 + (i % 3) * 4, at, 0.075, 0.045);
+      // Crisp thermal head / stepper tick.
+      scheduleOscillator(context, sources, nodes, 'square', 1780 + (i % 2) * 140, at, 0.022, 0.024);
     }
-    const noise = context.createBufferSource();
-    noise.buffer = buffer;
-    const filter = context.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1800, tearAt);
-    filter.Q.setValueAtTime(0.8, tearAt);
-    const tearGain = context.createGain();
-    tearGain.gain.setValueAtTime(0.0001, tearAt);
-    tearGain.gain.linearRampToValueAtTime(0.045, tearAt + 0.015);
-    tearGain.gain.exponentialRampToValueAtTime(0.0001, tearAt + tearDuration);
-    noise.connect(filter);
-    filter.connect(tearGain);
-    tearGain.connect(context.destination);
-    noise.start(tearAt);
-    noise.stop(tearAt + tearDuration + 0.01);
-    sources.push(noise);
-    nodes.push(filter, tearGain);
+
+    // Crisp paper tear right as the receipt clears the slot.
+    schedulePaperTear(context, sources, nodes, feedStart + feedSeconds * 0.95);
 
     let cleaned = false;
     const cleanup = () => {

@@ -246,12 +246,14 @@ function BillPage({ billId }: { billId: string }) {
 
             {status === 'ready' && order && (
               <div className="space-y-4">
-                <ThermalPrinterFeed
-                  order={order}
-                  whatsappHref={`/api/orders/${billId}/whatsapp`}
-                  variant="page"
-                />
-                <p className="text-center text-[11px] leading-relaxed text-[#8C6D58]">
+                <div className="overflow-hidden border border-[#2E221D] bg-[#120D0B] bg-[radial-gradient(circle_at_50%_42%,rgba(42,29,23,0.55)_0%,rgba(18,13,11,0.98)_78%)] p-4 shadow-2xl sm:p-6">
+                  <ThermalPrinterFeed
+                    order={order}
+                    whatsappHref={`/api/orders/${billId}/whatsapp`}
+                    variant="page"
+                  />
+                </div>
+                <p className="text-center font-mono text-[11px] uppercase tracking-[0.12em] text-[#8C6D58]">
                   Order {order.ref} · Total {formatCurrency(order.total)}
                 </p>
               </div>

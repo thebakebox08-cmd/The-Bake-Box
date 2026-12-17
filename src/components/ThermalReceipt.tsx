@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { formatCurrency } from '../bakeBoxLogic';
 
 export interface ThermalReceiptItem {
@@ -59,6 +59,14 @@ export function ThermalReceipt({
   referencePhotoUrl,
   className = '',
 }: ThermalReceiptProps): ReactNode {
+  const [photoFailed, setPhotoFailed] = useState(false);
+
+  useEffect(() => {
+    setPhotoFailed(false);
+  }, [referencePhotoUrl]);
+
+  const showPhoto = Boolean(referencePhotoUrl) && !photoFailed;
+
   return (
     <div className={`w-full font-mono text-[#111111] ${className}`.trim()}>
       <div className="receipt-zigzag-top w-full" aria-hidden="true" />
@@ -132,7 +140,7 @@ export function ThermalReceipt({
           </div>
         )}
 
-        {referencePhotoUrl ? (
+        {showPhoto ? (
           <div className="mt-3 border-b border-dashed border-[#888888] pb-3">
             <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#333333]">
               Ref. Cake Photo
@@ -143,12 +151,13 @@ export function ThermalReceipt({
                 alt="Custom cake reference"
                 loading="eager"
                 decoding="sync"
+                onError={() => setPhotoFailed(true)}
                 className="mx-auto max-h-40 w-full object-cover"
               />
             </div>
           </div>
         ) : (
-          hasReferencePhoto && (
+          hasReferencePhoto && !referencePhotoUrl && (
             <p className="mt-3 border-b border-dashed border-[#888888] pb-3 text-[10px] font-bold uppercase tracking-[0.08em] leading-relaxed text-[#111111]">
               Ref. Photo: Attach in WhatsApp
             </p>

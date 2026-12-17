@@ -10,26 +10,28 @@ import {
   Download,
   Loader2,
   MessageCircle,
-  Printer,
+  Power,
   RotateCcw,
 } from 'lucide-react';
 import { domToPng } from 'modern-screenshot';
 import { ThermalReceipt } from './ThermalReceipt';
 import type { ReceiptOrder } from '../lib/orders';
 import {
+  PRINTER_FEED_DURATION_MS,
   playPrinterFeedSound,
   primePrinterAudio,
   stopPrinterSound,
 } from '../lib/printerSound';
 
-export const PRINT_DURATION_MS = 1450;
+const DETACH_DURATION_MS = 350;
+
+type PrintPhase = 'ready' | 'feeding' | 'detaching' | 'settled';
 
 export interface ThermalPrinterFeedProps {
   order: ReceiptOrder;
   whatsappHref: string;
   variant?: 'modal' | 'page';
   onPrintComplete?: () => void;
-  onStatusChange?: (status: { showControls: boolean }) => void;
 }
 
 async function waitForReceiptImages(container: HTMLElement): Promise<void> {
@@ -51,32 +53,35 @@ async function waitForReceiptImages(container: HTMLElement): Promise<void> {
 }
 
 /**
- * Shared thermal receipt printer slot + stepped `-100%` paper feed + Web Audio
- * sound + detach/settle physics + Replay Print + PNG download + WhatsApp handoff.
+ * Bottom-anchored matte dark-espresso thermal printer with 4-phase bottom-up
+ * choreography: Ready -> Stepped Upward Feed (4.0s) -> Tear-Off & Printer Exit ->
+ * Settle & Sharp Action Bar.
  */
 export function ThermalPrinterFeed({
   order,
   whatsappHref,
   variant = 'page',
   onPrintComplete,
-  onStatusChange,
 }: ThermalPrinterFeedProps): ReactNode {
-  const [printed, setPrinted] = useState(false);
-  const [printing, setPrinting] = useState(false);
-  const [printRun, setPrintRun] = useState(0);
-  const [downloading, setDownloading] = useState(false);
-  const [downloadError, setDownloadError] = useState('');
   const [reducedMotion, setReducedMotion] = useState(
     () =>
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
+  const [phase, setPhase] = useState<PrintPhase>(() =>
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? 'settled'
+      : 'ready'
+  );
+  const [printRun, setPrintRun] = useState(0);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
 
   const receiptRef = useRef<HTMLDivElement>(null);
   const feedRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const onPrintCompleteRef = useRef(onPrintComplete);
-  const onStatusChangeRef = useRef(onStatusChange);
 
   useLayoutEffect(() => {
     const feed = feedRef.current;
@@ -110,10 +115,6 @@ export function ThermalPrinterFeed({
   }, [onPrintComplete]);
 
   useEffect(() => {
-    onStatusChangeRef.current = onStatusChange;
-  }, [onStatusChange]);
-
-  useEffect(() => {
     const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
     const handleChange = () => setReducedMotion(mql.matches);
     handleChange();
@@ -121,45 +122,44 @@ export function ThermalPrinterFeed({
     return () => mql.removeEventListener('change', handleChange);
   }, []);
 
-  const showControls = printed || reducedMotion;
-
-  useEffect(() => {
-    onStatusChangeRef.current?.({ showControls });
-  }, [showControls]);
-
   useEffect(() => {
     if (reducedMotion) {
-      setPrinting(false);
-      setPrinted(true);
+      setPhase('settled');
       onPrintCompleteRef.current?.();
       return;
     }
 
-    setPrinting(false);
-    setPrinted(false);
+    setPhase('ready');
 
     let frameA = 0;
     let frameB = 0;
-    let timer = 0;
-    let feedStarted = false;
+    let detachTimer = 0;
+    let settleTimer = 0;
 
-    // Paint one frame at translateY(-100%), then trigger the stepped feed.
+    // Phase 1 -> Phase 2: paint initial peek at slot lip, then start stepped upward feed.
     frameA = window.requestAnimationFrame(() => {
       frameB = window.requestAnimationFrame(() => {
-        feedStarted = true;
-        setPrinting(true);
+        setPhase('feeding');
         playPrinterFeedSound();
-        timer = window.setTimeout(() => {
-          setPrinted(true);
-          onPrintCompleteRef.current?.();
-        }, PRINT_DURATION_MS);
+
+        // Phase 3: tear-off, LED swap, printer exits down, receipt tilts -2.5deg.
+        detachTimer = window.setTimeout(() => {
+          setPhase('detaching');
+
+          // Phase 4: receipt straightens to 0deg and reveals sharp action bar.
+          settleTimer = window.setTimeout(() => {
+            setPhase('settled');
+            onPrintCompleteRef.current?.();
+          }, DETACH_DURATION_MS);
+        }, PRINTER_FEED_DURATION_MS);
       });
     });
 
     return () => {
       window.cancelAnimationFrame(frameA);
       window.cancelAnimationFrame(frameB);
-      if (feedStarted) window.clearTimeout(timer);
+      window.clearTimeout(detachTimer);
+      window.clearTimeout(settleTimer);
       stopPrinterSound();
     };
   }, [printRun, reducedMotion]);
@@ -167,8 +167,7 @@ export function ThermalPrinterFeed({
   const handleReplay = () => {
     primePrinterAudio();
     setDownloadError('');
-    setPrinting(false);
-    setPrinted(false);
+    setPhase(reducedMotion ? 'settled' : 'ready');
     setPrintRun((run) => run + 1);
   };
 
@@ -182,7 +181,7 @@ export function ThermalPrinterFeed({
       await waitForReceiptImages(receiptRef.current);
       const dataUrl = await domToPng(receiptRef.current, {
         scale: 2,
-        backgroundColor: '#EFE8DE',
+        backgroundColor: '#120D0B',
       });
 
       const safeRef = (order.ref || 'order').replace(/[^a-z0-9_-]+/gi, '-');
@@ -200,65 +199,35 @@ export function ThermalPrinterFeed({
     }
   };
 
-  const isPrintingActive = printing && !printed && !reducedMotion;
+  const isPrinting = phase === 'ready' || phase === 'feeding';
+  const isComplete = phase === 'detaching' || phase === 'settled';
+  const isSettled = phase === 'settled';
+  const printerExited = isComplete;
 
-  const printerSlotAndFeed = (
+  return (
     <div
-      className={
-        variant === 'modal'
-          ? '-mt-5 mx-auto w-full max-w-[350px]'
-          : 'mx-auto w-full max-w-[400px]'
-      }
+      className={`relative flex w-full flex-col items-center justify-end ${
+        variant === 'modal' ? 'min-h-[calc(100vh-2rem)] py-6' : 'min-h-[540px] py-6'
+      }`}
     >
-      {/* Matte-black printer slot header with orange -> green status LED */}
-      <div
-        className={`relative z-20 border border-[#2A2A2A] bg-[#141414] px-3.5 pt-3 shadow-[0_12px_28px_rgba(0,0,0,0.45)] ${
-          variant === 'modal' ? 'pb-0' : 'pb-3'
-        }`}
-      >
-        <div className="flex items-center justify-between gap-3">
-          <span className="flex items-center gap-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-[#D4D4D4]">
-            <Printer className="h-3 w-3" aria-hidden="true" />
-            Thermal Receipt
-          </span>
-          <span className="flex items-center gap-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[#A3A3A3]">
-            <span>{showControls ? 'READY' : 'PRINTING'}</span>
-            <span
-              className={`h-2 w-2 transition-colors ${
-                showControls
-                  ? 'bg-[#22C55E] shadow-[0_0_10px_rgba(34,197,94,0.9)]'
-                  : 'bg-[#F97316] shadow-[0_0_10px_rgba(249,115,22,0.9)]'
-              }`}
-              aria-hidden="true"
-            />
-          </span>
-        </div>
-
-        <div className="relative mt-2 h-3.5 overflow-hidden border border-[#000000] bg-[#090909] shadow-[inset_0_2px_6px_rgba(0,0,0,0.95)]">
-          <div
-            className={`receipt-slit-glow absolute inset-x-2 top-1/2 h-[3px] -translate-y-1/2 ${
-              showControls ? 'bg-[#22C55E]' : 'bg-[#F97316]'
-            } ${isPrintingActive ? 'is-printing' : ''}`}
-            aria-hidden="true"
-          />
-        </div>
-      </div>
-
+      {/* Receipt viewport anchored right above the bottom printer slot */}
       <div
         key={printRun}
         ref={viewportRef}
-        className={`receipt-viewport relative z-10 overflow-hidden px-1 sm:px-3 ${
-          variant === 'page' ? '-mt-2' : ''
+        className={`receipt-viewport relative z-10 w-full max-w-[346px] px-2 ${
+          isPrinting ? 'overflow-hidden' : 'overflow-visible'
         }`}
       >
         <div
           ref={feedRef}
           className={`receipt-feed mx-auto w-full max-w-[326px] ${
-            printed && !reducedMotion
-              ? 'is-detached'
-              : printing && !reducedMotion
-                ? 'is-printing'
-                : ''
+            phase === 'feeding' && !reducedMotion
+              ? 'is-printing'
+              : phase === 'detaching' && !reducedMotion
+                ? 'is-detached'
+                : phase === 'settled' && !reducedMotion
+                  ? 'is-settled'
+                  : ''
           }`}
         >
           <div ref={receiptRef}>
@@ -275,83 +244,149 @@ export function ThermalPrinterFeed({
           </div>
         </div>
       </div>
-    </div>
-  );
 
-  const actionsContent = showControls ? (
-    <div className="space-y-3">
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-        <a
-          href={whatsappHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex min-h-12 items-center justify-center gap-1.5 bg-[#25D366] px-3 py-3 text-[11px] font-bold uppercase tracking-[0.08em] text-[#111111] transition-colors hover:bg-[#1FB858] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#141414] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] sm:gap-2 sm:px-4"
-        >
-          <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Send to WhatsApp</span>
-        </a>
-
-        <button
-          type="button"
-          onClick={handleDownload}
-          disabled={downloading}
-          className="inline-flex min-h-12 items-center justify-center gap-1.5 bg-[#141414] px-3 py-3 text-[11px] font-bold uppercase tracking-[0.08em] text-[#F9F6F1] transition-colors hover:bg-[#2A2A2A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#141414] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60 sm:gap-2 sm:px-4"
-        >
-          {downloading ? (
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
-          ) : (
-            <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-          )}
-          <span>{downloading ? 'Preparing…' : 'Download Bill'}</span>
-        </button>
-      </div>
-
-      {downloadError && (
-        <p
-          role="alert"
-          className="flex items-start gap-2 border border-[#E63946]/30 bg-[#E63946]/5 p-3 text-xs font-medium leading-relaxed text-[#A63A2B]"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{downloadError}</span>
-        </p>
-      )}
-
-      <button
-        type="button"
-        onClick={handleReplay}
-        className="mx-auto flex min-h-9 items-center justify-center gap-2 border border-[#D6CEC2] px-4 py-2 font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-[#141414] transition-colors hover:bg-[#EFE8DE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#141414] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1]"
+      {/* Bottom-anchored matte dark-espresso/charcoal thermal printer machine */}
+      <div
+        className={`relative z-20 w-full max-w-[420px] transition-all duration-500 ease-out ${
+          printerExited
+            ? 'pointer-events-none translate-y-[120%] opacity-0'
+            : 'translate-y-0 opacity-100'
+        }`}
+        aria-hidden={printerExited}
       >
-        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>Replay Print</span>
-      </button>
-    </div>
-  ) : (
-    <div
-      className="flex min-h-12 items-center justify-center gap-2 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#444444]"
-      role="status"
-      aria-live="polite"
-    >
-      <Loader2 className="h-4 w-4 animate-spin text-[#141414]" aria-hidden="true" />
-      <span>Printing receipt…</span>
-    </div>
-  );
+        <div className="border border-[#3A2B24] border-t-[#544036] bg-gradient-to-b from-[#1D1614] to-[#120E0D] px-4 pb-4 pt-3 shadow-[0_-16px_42px_rgba(0,0,0,0.8)]">
+          {/* Top row: etched brand mark + orange printing LED */}
+          <div className="flex items-center justify-between gap-3">
+            <span className="font-mono text-[9px] font-bold uppercase tracking-[0.24em] text-[#7A665B]">
+              THE BAKE BOX
+            </span>
+            <span
+              title="Printing status"
+              className={`h-2.5 w-2.5 rounded-full transition-all duration-200 ${
+                isPrinting
+                  ? 'bg-[#F97316] shadow-[0_0_10px_2px_rgba(249,115,22,0.85)]'
+                  : 'bg-[#2B1F18]'
+              }`}
+            />
+          </div>
 
-  if (variant === 'modal') {
-    return (
-      <>
-        <div className="relative bg-[#E7DDD0] px-4 pb-4 sm:px-6">{printerSlotAndFeed}</div>
-        <div className="border-t border-[#D6CEC2] bg-[#F9F6F1] p-4 sm:p-5">{actionsContent}</div>
-      </>
-    );
-  }
+          {/* Recessed dark paper slot */}
+          <div className="relative mt-2.5 h-3.5 border border-[#000000] bg-[#070504] shadow-[inset_0_3px_8px_rgba(0,0,0,0.95)]">
+            <div
+              className={`absolute inset-x-3 top-1/2 h-[2px] -translate-y-1/2 transition-opacity duration-300 ${
+                isPrinting ? 'bg-[#F97316]/65 opacity-100' : 'bg-[#22C55E]/40 opacity-0'
+              }`}
+            />
+          </div>
 
-  return (
-    <div className="space-y-5">
-      <div className="border border-[#D6CEC2] bg-[#E7DDD0] p-4 shadow-xl sm:p-6">
-        {printerSlotAndFeed}
+          {/* Bottom deck: green ready LED (left) + tactile POWER & FEED/PAPER controls (right) */}
+          <div className="mt-3.5 flex items-end justify-between gap-4">
+            <div className="flex items-center gap-2">
+              <span
+                title="Ready status"
+                className={`h-2.5 w-2.5 rounded-full transition-all duration-200 ${
+                  isComplete
+                    ? 'bg-[#22C55E] shadow-[0_0_10px_2px_rgba(34,197,94,0.85)]'
+                    : 'bg-[#19231B]'
+                }`}
+              />
+              <span className="font-mono text-[8px] font-bold uppercase tracking-[0.18em] text-[#6E5C52]">
+                {isPrinting ? 'BUSY' : 'READY'}
+              </span>
+            </div>
+
+            <div className="flex items-start gap-3">
+              <button
+                type="button"
+                onClick={handleReplay}
+                aria-label="Power / Replay Print"
+                className="flex h-7 w-7 items-center justify-center border border-[#3A2B24] bg-[#181210] text-[#9E8B80] transition-colors hover:border-[#6E5C52] hover:text-[#F9F6F1] active:translate-y-[1px]"
+              >
+                <Power className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+
+              <div className="flex flex-col items-center">
+                <button
+                  type="button"
+                  onClick={handleReplay}
+                  className="h-7 border border-[#3A2B24] bg-[#241B17] px-3 font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[#E6DCD0] transition-colors hover:border-[#6E5C52] hover:bg-[#2F231E] active:translate-y-[1px]"
+                >
+                  FEED
+                </button>
+                <span className="mt-1 font-mono text-[7px] font-bold uppercase tracking-[0.2em] text-[#6E5C52]">
+                  PAPER
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
-      <div className="border border-[#D6CEC2] bg-[#F9F6F1] p-4 shadow-sm sm:p-5">
-        {actionsContent}
+
+      {/* Phase 4: Settled sharp-edged action bar */}
+      <div
+        className={`relative z-30 mt-5 w-full max-w-[420px] transition-all duration-300 ${
+          isSettled
+            ? 'translate-y-0 opacity-100'
+            : 'pointer-events-none translate-y-3 opacity-0'
+        }`}
+      >
+        {isSettled ? (
+          <div className="space-y-3 border border-[#2E221D] bg-[#1A120E] p-4 shadow-[0_14px_34px_rgba(0,0,0,0.65)]">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <a
+                href={whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-12 items-center justify-center gap-2 bg-[#25D366] px-4 py-3 text-[11px] font-bold uppercase tracking-[0.08em] text-[#111111] transition-colors hover:bg-[#1FB858] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F9F6F1]"
+              >
+                <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Send to WhatsApp</span>
+              </a>
+
+              <button
+                type="button"
+                onClick={handleDownload}
+                disabled={downloading}
+                className="inline-flex min-h-12 items-center justify-center gap-2 border border-[#4B3930] bg-[#F9F6F1] px-4 py-3 text-[11px] font-bold uppercase tracking-[0.08em] text-[#120D0B] transition-colors hover:bg-[#E7DDD0] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {downloading ? (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>{downloading ? 'Preparing…' : 'Download Bill'}</span>
+              </button>
+            </div>
+
+            {downloadError && (
+              <p
+                role="alert"
+                className="flex items-start gap-2 border border-[#E63946]/40 bg-[#E63946]/10 p-3 text-xs font-medium leading-relaxed text-[#FCA5A5]"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{downloadError}</span>
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={handleReplay}
+              className="mx-auto flex min-h-9 w-full items-center justify-center gap-2 border border-[#3A2B24] bg-[#120D0B] px-4 py-2 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-[#D8C7B8] transition-colors hover:border-[#6E5C52] hover:text-[#F9F6F1] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F9F6F1]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Replay Print</span>
+            </button>
+          </div>
+        ) : (
+          <div
+            className="flex min-h-12 items-center justify-center gap-2 font-mono text-xs font-semibold uppercase tracking-[0.1em] text-[#A8968A]"
+            role="status"
+            aria-live="polite"
+          >
+            <Loader2 className="h-4 w-4 animate-spin text-[#F97316]" aria-hidden="true" />
+            <span>Printing receipt…</span>
+          </div>
+        )}
       </div>
     </div>
   );

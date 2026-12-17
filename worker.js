@@ -556,10 +556,13 @@ async function handleOrderPhoto(request, env, orderId) {
     return errorResponse('Photo not found', 404);
   }
   const object = await downloadCakePictureByPath(env, photoPath, fetch).catch(() => null);
-  if (!object || !object.bytes) {
+  const bodyBytes =
+    object?.bytes ??
+    (typeof object?.arrayBuffer === 'function' ? await object.arrayBuffer().catch(() => null) : null);
+  if (!object || !bodyBytes) {
     return errorResponse('Photo not found', 404);
   }
-  return new Response(object.bytes, {
+  return new Response(bodyBytes, {
     status: 200,
     headers: {
       'Content-Type': object.contentType || 'image/jpeg',

@@ -207,7 +207,7 @@ export function ThermalPrinterFeed({
   return (
     <div
       className={`relative flex w-full flex-col items-center justify-end ${
-        variant === 'modal' ? 'min-h-[calc(100vh-2rem)] py-6' : 'min-h-[540px] py-6'
+        variant === 'modal' ? 'py-2' : 'py-3'
       }`}
     >
       {/* Receipt viewport anchored right above the bottom printer slot */}
@@ -252,14 +252,15 @@ export function ThermalPrinterFeed({
       </div>
 
       {/* Bottom-anchored matte dark-espresso/charcoal thermal printer machine */}
-      <div
-        className={`relative z-20 w-full max-w-[420px] transition-all duration-500 ease-out ${
-          printerExited
-            ? 'pointer-events-none translate-y-[120%] opacity-0'
-            : 'translate-y-0 opacity-100'
-        }`}
-        aria-hidden={printerExited}
-      >
+      {!isSettled && (
+        <div
+          className={`relative z-20 w-full max-w-[420px] transition-all duration-500 ease-out ${
+            printerExited
+              ? 'pointer-events-none translate-y-[120%] opacity-0'
+              : 'translate-y-0 opacity-100'
+          }`}
+          aria-hidden={printerExited}
+        >
         <div className="border border-[#3A2B24] border-t-[#544036] bg-gradient-to-b from-[#1D1614] to-[#120E0D] px-4 pb-4 pt-3 shadow-[0_-16px_42px_rgba(0,0,0,0.8)]">
           {/* Top row: etched brand mark + orange printing LED */}
           <div className="flex items-center justify-between gap-3">
@@ -326,74 +327,58 @@ export function ThermalPrinterFeed({
             </div>
           </div>
         </div>
-      </div>
+        </div>
+      )}
 
       {/* Phase 4: Settled sharp-edged action bar */}
-      <div
-        className={`relative z-30 mt-5 w-full max-w-[420px] transition-all duration-300 ${
-          isSettled
-            ? 'translate-y-0 opacity-100'
-            : 'pointer-events-none translate-y-3 opacity-0'
-        }`}
-      >
-        {isSettled ? (
-          <div className="space-y-3 border border-[#2E221D] bg-[#1A120E] p-4 shadow-[0_14px_34px_rgba(0,0,0,0.65)]">
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <a
-                href={whatsappHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-12 items-center justify-center gap-2 bg-[#25D366] px-4 py-3 text-[11px] font-bold uppercase tracking-[0.08em] text-[#111111] transition-colors hover:bg-[#1FB858] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F9F6F1]"
-              >
-                <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Send to WhatsApp</span>
-              </a>
-
-              <button
-                type="button"
-                onClick={handleDownload}
-                disabled={downloading}
-                className="inline-flex min-h-12 items-center justify-center gap-2 border border-[#4B3930] bg-[#F9F6F1] px-4 py-3 text-[11px] font-bold uppercase tracking-[0.08em] text-[#120D0B] transition-colors hover:bg-[#E7DDD0] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {downloading ? (
-                  <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-                )}
-                <span>{downloading ? 'Preparing…' : 'Download Bill'}</span>
-              </button>
-            </div>
-
-            {downloadError && (
-              <p
-                role="alert"
-                className="flex items-start gap-2 border border-[#E63946]/40 bg-[#E63946]/10 p-3 text-xs font-medium leading-relaxed text-[#FCA5A5]"
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{downloadError}</span>
-              </p>
-            )}
+      {isSettled && (
+        <div className="relative z-30 mt-5 w-full max-w-[420px] space-y-3 border border-[#2E221D] bg-[#1A120E] p-4 shadow-[0_14px_34px_rgba(0,0,0,0.65)]">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <a
+              href={whatsappHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-12 items-center justify-center gap-2 bg-[#25D366] px-4 py-3 text-[11px] font-bold uppercase tracking-[0.08em] text-[#111111] transition-colors hover:bg-[#1FB858] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F9F6F1]"
+            >
+              <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Send to WhatsApp</span>
+            </a>
 
             <button
               type="button"
-              onClick={handleReplay}
-              className="mx-auto flex min-h-9 w-full items-center justify-center gap-2 border border-[#3A2B24] bg-[#120D0B] px-4 py-2 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-[#D8C7B8] transition-colors hover:border-[#6E5C52] hover:text-[#F9F6F1] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F9F6F1]"
+              onClick={handleDownload}
+              disabled={downloading}
+              className="inline-flex min-h-12 items-center justify-center gap-2 border border-[#4B3930] bg-[#F9F6F1] px-4 py-3 text-[11px] font-bold uppercase tracking-[0.08em] text-[#120D0B] transition-colors hover:bg-[#E7DDD0] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Replay Print</span>
+              {downloading ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>{downloading ? 'Preparing…' : 'Download Bill'}</span>
             </button>
           </div>
-        ) : (
-          <div
-            className="flex min-h-12 items-center justify-center gap-2 font-mono text-xs font-semibold uppercase tracking-[0.1em] text-[#A8968A]"
-            role="status"
-            aria-live="polite"
+
+          {downloadError && (
+            <p
+              role="alert"
+              className="flex items-start gap-2 border border-[#E63946]/40 bg-[#E63946]/10 p-3 text-xs font-medium leading-relaxed text-[#FCA5A5]"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{downloadError}</span>
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={handleReplay}
+            className="mx-auto flex min-h-9 w-full items-center justify-center gap-2 border border-[#3A2B24] bg-[#120D0B] px-4 py-2 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-[#D8C7B8] transition-colors hover:border-[#6E5C52] hover:text-[#F9F6F1] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F9F6F1]"
           >
-            <Loader2 className="h-4 w-4 animate-spin text-[#F97316]" aria-hidden="true" />
-            <span>Printing receipt…</span>
-          </div>
-        )}
-      </div>
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Replay Print</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

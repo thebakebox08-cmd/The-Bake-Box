@@ -58,7 +58,6 @@ h4,
 /* Receipt printer: CSS serrated paper edge and stepped thermal feed */
 .receipt-viewport {
   height: var(--receipt-height, auto);
-  overflow: hidden;
   box-sizing: content-box;
   padding-bottom: 4px;
 }

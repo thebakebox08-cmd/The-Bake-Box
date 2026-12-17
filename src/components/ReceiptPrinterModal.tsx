@@ -73,7 +73,7 @@ export function ReceiptPrinterModal({
       </button>
 
       <div
-        className="mx-auto flex min-h-full w-full max-w-lg flex-col justify-end px-4 pb-4 pt-12"
+        className="mx-auto flex min-h-full w-full max-w-lg flex-col justify-end px-4 pb-4 pt-8"
         onClick={(event) => event.stopPropagation()}
       >
         <ThermalPrinterFeed

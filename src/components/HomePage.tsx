@@ -43,9 +43,9 @@ export function HomePage({
           eager
           className="absolute inset-0 h-full w-full object-cover object-center"
         />
-        <div className="absolute inset-0 bg-[#120D0B]/45" />
+        <div className="absolute inset-0 bg-[#120D0B]/20" />
 
-        <div className="relative z-10 mx-auto w-[92%] max-w-lg border border-[#E2D7C8]/80 bg-[#F9F6F1]/92 px-5 py-7 text-center shadow-xl sm:px-10 sm:py-9">
+        <div className="relative z-10 mx-auto w-[92%] max-w-xl border border-[#E2D7C8]/80 bg-[#F9F6F1]/70 px-6 py-9 text-center shadow-xl sm:max-w-2xl sm:px-12 sm:py-12">
           <h1 className="font-heading text-3xl font-extrabold leading-[1.08] tracking-tight text-[#120D0B] sm:text-5xl">
             Freshly Baked Daily
           </h1>

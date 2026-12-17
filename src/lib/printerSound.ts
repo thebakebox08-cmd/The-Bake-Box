@@ -9,6 +9,7 @@ export const PRINTER_FEED_DURATION_MS = 9500;
 export interface PrinterAudioEnvironment {
   createContext?: () => AudioContext;
   matchMedia?: (query: string) => { matches: boolean };
+  remainingMs?: number;
 }
 
 type StoppableNode = {
@@ -16,23 +17,12 @@ type StoppableNode = {
   disconnect?: () => void;
 };
 
-const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
 let sharedContext: AudioContext | null = null;
 let activeCleanup: (() => void) | null = null;
-
-function isReducedMotion(env?: PrinterAudioEnvironment): boolean {
-  try {
-    const matchMedia =
-      env?.matchMedia ??
-      (typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-        ? window.matchMedia.bind(window)
-        : null);
-    return Boolean(matchMedia?.(REDUCED_MOTION_QUERY).matches);
-  } catch {
-    return false;
-  }
-}
+let audioBlocked = false;
 
 function createContext(env?: PrinterAudioEnvironment): AudioContext | null {
   if (env?.createContext) return env.createContext();
@@ -47,15 +37,52 @@ function createContext(env?: PrinterAudioEnvironment): AudioContext | null {
 }
 
 function resumeIfNeeded(context: AudioContext): void {
-  if (context.state === 'suspended' && typeof context.resume === 'function') {
-    void context.resume().catch(() => {});
+  const state = context.state as string;
+  if ((state === 'suspended' || state === 'interrupted') && typeof context.resume === 'function') {
+    void context.resume().then(
+      () => {
+        audioBlocked = (context.state as string) !== 'running';
+      },
+      () => {
+        audioBlocked = true;
+      }
+    );
+  } else {
+    audioBlocked = state !== 'running';
   }
+}
+
+function unlockIosSilentSwitch(): void {
+  if (typeof navigator !== 'undefined' && 'audioSession' in navigator) {
+    try {
+      (navigator as unknown as { audioSession?: { type?: string } }).audioSession!.type = 'playback';
+    } catch {
+      // Ignore if audioSession is read-only.
+    }
+  }
+  if (typeof Audio !== 'undefined') {
+    try {
+      const el = new Audio(SILENT_WAV_DATA_URI);
+      (el as unknown as { playsInline?: boolean }).playsInline = true;
+      el.volume = 0.01;
+      void el.play().catch(() => {});
+    } catch {
+      // Ignore HTML5 audio unlock errors.
+    }
+  }
+}
+
+/** Returns true if autoplay was rejected or AudioContext is not running. */
+export function isPrinterAudioBlocked(): boolean {
+  if (audioBlocked) return true;
+  if (!sharedContext || sharedContext.state === 'closed') return true;
+  return (sharedContext.state as string) !== 'running';
 }
 
 /** Create and unlock the shared AudioContext inside a user gesture. */
 export function primePrinterAudio(env?: PrinterAudioEnvironment): void {
   try {
-    if (isReducedMotion(env)) return;
+    unlockIosSilentSwitch();
     const context = createContext(env);
     if (!context) return;
     resumeIfNeeded(context);
@@ -140,7 +167,6 @@ function schedulePaperTear(
 export function playPrinterFeedSound(env?: PrinterAudioEnvironment): () => void {
   stopPrinterSound();
   try {
-    if (isReducedMotion(env)) return () => {};
     const context = createContext(env);
     if (!context) return () => {};
     resumeIfNeeded(context);
@@ -148,10 +174,14 @@ export function playPrinterFeedSound(env?: PrinterAudioEnvironment): () => void 
     const sources: StoppableNode[] = [];
     const nodes: StoppableNode[] = [];
     const feedStart = context.currentTime + 0.015;
-    const feedSeconds = PRINTER_FEED_DURATION_MS / 1000;
+    const totalMs =
+      typeof env?.remainingMs === 'number' && env.remainingMs > 0
+        ? Math.min(PRINTER_FEED_DURATION_MS, env.remainingMs)
+        : PRINTER_FEED_DURATION_MS;
+    const feedSeconds = totalMs / 1000;
 
-    // 48 rhythmic stepper-motor ticks + whirs aligned to the 9.5s stepped feed.
-    const stepCount = 48;
+    // Rhythmic stepper-motor ticks + whirs aligned to the stepped feed.
+    const stepCount = Math.max(1, Math.round((totalMs / PRINTER_FEED_DURATION_MS) * 48));
     for (let i = 0; i < stepCount; i += 1) {
       const fraction = 0.015 + (i / stepCount) * 0.92;
       const at = feedStart + fraction * feedSeconds;

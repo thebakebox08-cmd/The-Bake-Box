@@ -12,12 +12,14 @@ import {
   MessageCircle,
   Power,
   RotateCcw,
+  Volume2,
 } from 'lucide-react';
 import { domToPng } from 'modern-screenshot';
 import { ThermalReceipt } from './ThermalReceipt';
 import type { ReceiptOrder } from '../lib/orders';
 import {
   PRINTER_FEED_DURATION_MS,
+  isPrinterAudioBlocked,
   playPrinterFeedSound,
   primePrinterAudio,
   stopPrinterSound,
@@ -68,10 +70,12 @@ export function ThermalPrinterFeed({
   const [printRun, setPrintRun] = useState(0);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState('');
+  const [showSoundPrompt, setShowSoundPrompt] = useState(false);
 
   const receiptRef = useRef<HTMLDivElement>(null);
   const feedRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
+  const feedStartTimeRef = useRef<number>(0);
   const onPrintCompleteRef = useRef(onPrintComplete);
 
   useLayoutEffect(() => {
@@ -121,8 +125,14 @@ export function ThermalPrinterFeed({
     // Phase 1 -> Phase 2: paint initial peek at slot lip, then start stepped upward feed.
     frameA = window.requestAnimationFrame(() => {
       frameB = window.requestAnimationFrame(() => {
+        feedStartTimeRef.current = Date.now();
         setPhase('feeding');
-        playPrinterFeedSound();
+        if (printRun === 0) {
+          playPrinterFeedSound();
+        }
+        if (isPrinterAudioBlocked()) {
+          setShowSoundPrompt(true);
+        }
 
         // Phase 3: tear-off, LED swap, printer exits down, receipt tilts -2.5deg.
         detachTimer = window.setTimeout(() => {
@@ -131,6 +141,8 @@ export function ThermalPrinterFeed({
           // Phase 4: receipt straightens to 0deg and reveals sharp action bar.
           settleTimer = window.setTimeout(() => {
             setPhase('settled');
+            setShowSoundPrompt(false);
+            stopPrinterSound();
             onPrintCompleteRef.current?.();
           }, DETACH_DURATION_MS);
         }, PRINTER_FEED_DURATION_MS);
@@ -142,12 +154,25 @@ export function ThermalPrinterFeed({
       window.cancelAnimationFrame(frameB);
       window.clearTimeout(detachTimer);
       window.clearTimeout(settleTimer);
-      stopPrinterSound();
     };
   }, [printRun, hasStarted]);
 
+  useEffect(() => {
+    return () => stopPrinterSound();
+  }, []);
+
+  const handleUnlockSound = () => {
+    primePrinterAudio();
+    const elapsed = feedStartTimeRef.current ? Date.now() - feedStartTimeRef.current : 0;
+    const remainingMs = Math.max(250, PRINTER_FEED_DURATION_MS - elapsed);
+    playPrinterFeedSound({ remainingMs });
+    setShowSoundPrompt(false);
+  };
+
   const handleStartPrint = () => {
     primePrinterAudio();
+    playPrinterFeedSound();
+    setShowSoundPrompt(false);
     setDownloadError('');
     setHasStarted(true);
     setPhase('ready');
@@ -193,10 +218,24 @@ export function ThermalPrinterFeed({
 
   return (
     <div
+      onPointerDown={showSoundPrompt && isPrinting ? handleUnlockSound : undefined}
       className={`relative flex w-full flex-col items-center justify-end ${
         variant === 'modal' ? 'py-2' : 'py-3'
       }`}
     >
+      {showSoundPrompt && isPrinting && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleUnlockSound();
+          }}
+          className="mb-3 inline-flex items-center gap-1.5 border border-[#4B3930] bg-[#1A120E] px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#F9F6F1] shadow-md hover:bg-[#2A1D17]"
+        >
+          <Volume2 className="h-3.5 w-3.5 text-[#F97316]" aria-hidden="true" />
+          <span>TAP FOR SOUND</span>
+        </button>
+      )}
       {/* Receipt viewport anchored right above the bottom printer slot */}
       <div
         key={printRun}

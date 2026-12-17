@@ -168,14 +168,14 @@ test('primePrinterAudio fails silently when Web Audio is unavailable or blocked'
   assert.doesNotThrow(() => primePrinterAudio({ matchMedia: motionOff } as never));
 });
 
-test('playPrinterFeedSound skips audio when reduced motion is requested', () => {
+test('playPrinterFeedSound still schedules audio when reduced motion is requested', () => {
   const fake = createFakeAudio();
   const cleanup = playPrinterFeedSound({
     createContext: fake.createContext,
     matchMedia: motionReduced,
   } as never);
-  assert.equal(fake.contextCreateCalls, 0);
-  assert.equal(fake.started.length, 0);
+  assert.equal(fake.contextCreateCalls, 1);
+  assert.ok(fake.started.length > 0);
   assert.doesNotThrow(() => cleanup());
 });
 

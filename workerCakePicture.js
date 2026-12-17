@@ -625,6 +625,17 @@ export async function getActiveCakePictureForSession(env, sessionId, options = {
   };
 }
 
+/**
+ * Retrieve a stored cake reference photo by its Storage object path.
+ * Used by GET /api/orders/:id/photo to stream bytes on the same origin.
+ */
+export async function downloadCakePictureByPath(env, objectPath, fetchImpl = fetch) {
+  if (!serviceConfigured(env) || typeof objectPath !== 'string' || !objectPath.trim()) {
+    return null;
+  }
+  return downloadStorageObject(env, objectPath.trim(), '', fetchImpl);
+}
+
 export async function getStoreWhatsAppNumber(env, fetchImpl) {
   const res = await fetchImpl(
     `${env.SUPABASE_URL}/rest/v1/settings_store?select=whatsappNumber&limit=1`,

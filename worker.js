@@ -9,9 +9,11 @@
 import {
   CAKE_PICTURE_PATH,
   CAKE_PICTURE_SEND_PATH,
+  downloadCakePictureByPath,
   getStoreWhatsAppNumber,
   handleCakePictureRequest,
   handleCakePictureSend,
+  isValidUploadSession,
   normalizeWhatsAppNumber,
   purgeExpiredCakePictures,
 } from './workerCakePicture.js';
@@ -166,8 +168,8 @@ export default {
       if (!pathSuffix) {
         return errorResponse('Order ID required in URL', 400);
       }
-      // Extract orderId without /whatsapp or /download suffix
-      const orderId = pathSuffix.replace(/\/(whatsapp|download)$/, '');
+      // Extract orderId without /whatsapp, /download, or /photo suffix
+      const orderId = pathSuffix.replace(/\/(whatsapp|download|photo)$/, '');
       if (!orderId) {
         return errorResponse('Order ID required in URL', 400);
       }
@@ -180,6 +182,11 @@ export default {
       // Route /download BEFORE generic read
       if (request.method === 'GET' && pathSuffix === `${orderId}/download`) {
         return handleOrderDownload(request, env, orderId);
+      }
+
+      // Route /photo BEFORE generic read
+      if (request.method === 'GET' && pathSuffix === `${orderId}/photo`) {
+        return handleOrderPhoto(request, env, orderId);
       }
 
       // Generic GET /api/orders/:id (read order)
@@ -365,6 +372,7 @@ function safeOrderRows(rows) {
   if (list.length === 0) return null;
   const r = list[0];
   if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
+  const photoPath = typeof r.referencePhotoPath === 'string' ? r.referencePhotoPath.trim() : '';
   return {
     id: r.id,
     ref: r.ref,
@@ -374,8 +382,48 @@ function safeOrderRows(rows) {
     requiredDate: r.requiredDate ?? '',
     items: parseOrderItems(r.items),
     total: Number(r.total || 0),
-    hasReferencePhoto: r.hasReferencePhoto ?? false,
+    hasReferencePhoto: Boolean(r.hasReferencePhoto || photoPath),
+    ...(photoPath && r.id ? { referencePhotoUrl: `/api/orders/${r.id}/photo` } : {}),
   };
+}
+
+async function resolveUploadSessionPhotoPath(env, sessionId, orderRef) {
+  if (!isValidUploadSession(sessionId)) return '';
+  const normalized = sessionId.trim().toLowerCase();
+  try {
+    const res = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/cake_picture_sessions?session_id=eq.${normalized}&select=object_path`,
+      {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+        },
+      }
+    );
+    if (!res.ok) return '';
+    const rows = await res.json();
+    const row = Array.isArray(rows) ? rows[0] : rows;
+    const objectPath = typeof row?.object_path === 'string' ? row.object_path.trim() : '';
+    if (!objectPath) return '';
+
+    await fetch(`${env.SUPABASE_URL}/rest/v1/cake_picture_sessions?session_id=eq.${normalized}`, {
+      method: 'PATCH',
+      headers: {
+        apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+        Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify({
+        order_ref: orderRef,
+        order_linked_at: new Date().toISOString(),
+      }),
+    }).catch(() => {});
+
+    return objectPath;
+  } catch {
+    return '';
+  }
 }
 
 async function handleOrderCreate(request, env, maybeId) {
@@ -398,7 +446,18 @@ async function handleOrderCreate(request, env, maybeId) {
   let order = body.order || body;
   const sanitized = sanitizeOrder(order);
   if (!sanitized) return errorResponse('Invalid order data', 400);
+  const uploadSessionId = order.uploadSessionId ?? body.uploadSessionId;
+  const resolvedPhotoPath = await resolveUploadSessionPhotoPath(env, uploadSessionId, sanitized.ref);
+  const hasReferencePhoto = Boolean(
+    resolvedPhotoPath || order.hasReferencePhoto || body.hasReferencePhoto
+  );
   const expiresAt = new Date(Date.now() + ORDER_RETENTION_MS).toISOString();
+  const insertBody = {
+    ...sanitized,
+    expiresAt,
+    hasReferencePhoto,
+    ...(resolvedPhotoPath ? { referencePhotoPath: resolvedPhotoPath } : {}),
+  };
   const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders`, {
     method: 'POST',
     headers: {
@@ -407,7 +466,7 @@ async function handleOrderCreate(request, env, maybeId) {
       'Content-Type': 'application/json',
       Prefer: 'return=representation',
     },
-    body: JSON.stringify({ ...sanitized, expiresAt, hasReferencePhoto: order.hasReferencePhoto ?? body.hasReferencePhoto ?? false }),
+    body: JSON.stringify(insertBody),
   });
   if (!res.ok) {
     console.error(JSON.stringify({ event: 'orders.insert', ok: false, status: res.status }));
@@ -419,6 +478,10 @@ async function handleOrderCreate(request, env, maybeId) {
   const row =
     inserted && typeof inserted === 'object' && !Array.isArray(inserted) ? inserted : {};
   const responseItems = parseOrderItems(row.items);
+  const photoPath =
+    typeof row.referencePhotoPath === 'string' && row.referencePhotoPath.trim()
+      ? row.referencePhotoPath.trim()
+      : resolvedPhotoPath;
   const receipt = safeOrderRows({
     id: typeof row.id === 'string' && row.id ? row.id : undefined,
     ref: typeof row.ref === 'string' && row.ref ? row.ref : sanitized.ref,
@@ -438,7 +501,8 @@ async function handleOrderCreate(request, env, maybeId) {
     hasReferencePhoto:
       typeof row.hasReferencePhoto === 'boolean'
         ? row.hasReferencePhoto
-        : Boolean(order.hasReferencePhoto ?? body.hasReferencePhoto ?? false),
+        : hasReferencePhoto,
+    referencePhotoPath: photoPath,
   });
   return jsonResponse(receipt, 201);
 }
@@ -450,7 +514,7 @@ async function handleOrderRead(request, env, orderId) {
   if (!env.SUPABASE_SERVICE_ROLE_KEY) {
     return errorResponse('Service key missing', 500);
   }
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&select=ref,type,fulfillment,requiredDate,items,total,hasReferencePhoto,createdAt,id`, {
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&select=ref,type,fulfillment,requiredDate,items,total,hasReferencePhoto,referencePhotoPath,createdAt,id`, {
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY,
       Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
@@ -464,6 +528,45 @@ async function handleOrderRead(request, env, orderId) {
   const order = safeOrderRows(rows);
   if (!order) return errorResponse('Order not found', 404);
   return jsonResponse(order);
+}
+
+async function handleOrderPhoto(request, env, orderId) {
+  if (!orderId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orderId)) {
+    return errorResponse('Invalid order ID', 400);
+  }
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    return errorResponse('Service key missing', 500);
+  }
+  const res = await fetch(
+    `${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&select=referencePhotoPath`,
+    {
+      headers: {
+        apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+        Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      },
+    }
+  );
+  if (!res.ok) {
+    return errorResponse('Photo not found', 404);
+  }
+  const rows = await res.json();
+  const row = Array.isArray(rows) ? rows[0] : rows;
+  const photoPath = typeof row?.referencePhotoPath === 'string' ? row.referencePhotoPath.trim() : '';
+  if (!photoPath) {
+    return errorResponse('Photo not found', 404);
+  }
+  const object = await downloadCakePictureByPath(env, photoPath, fetch).catch(() => null);
+  if (!object || !object.bytes) {
+    return errorResponse('Photo not found', 404);
+  }
+  return new Response(object.bytes, {
+    status: 200,
+    headers: {
+      'Content-Type': object.contentType || 'image/jpeg',
+      'Cache-Control': 'private, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
 }
 
 async function handleOrderWhatsApp(request, env, orderId) {

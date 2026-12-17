@@ -21,6 +21,8 @@ export interface ReceiptOrder {
   total: number;
   /** True if a reference picture was previewed locally. */
   hasReferencePhoto: boolean;
+  /** Same-origin URL for the uploaded custom cake reference photo. */
+  referencePhotoUrl?: string;
 }
 
 export interface ReceiptOrderItem {
@@ -92,6 +94,11 @@ export function receiptOrderFromResponse(raw: unknown): ReceiptOrder {
       ? row.createdAt
       : new Date().toISOString();
 
+  const referencePhotoUrl =
+    typeof row.referencePhotoUrl === 'string' && row.referencePhotoUrl.startsWith('/')
+      ? row.referencePhotoUrl
+      : undefined;
+
   return {
     id: typeof row.id === 'string' && row.id ? row.id : undefined,
     ref,
@@ -101,7 +108,8 @@ export function receiptOrderFromResponse(raw: unknown): ReceiptOrder {
     requiredDate: typeof row.requiredDate === 'string' ? row.requiredDate : '',
     items,
     total,
-    hasReferencePhoto: row.hasReferencePhoto === true,
+    hasReferencePhoto: row.hasReferencePhoto === true || Boolean(referencePhotoUrl),
+    referencePhotoUrl,
   };
 }
 

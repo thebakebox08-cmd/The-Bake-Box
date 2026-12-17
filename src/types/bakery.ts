@@ -139,6 +139,7 @@ export interface OrderPayload extends CheckoutDetails {
   items: OrderItemPayload[];
   total: number;
   hasReferencePhoto?: boolean;
+  uploadSessionId?: string;
 }
 
 export interface ReceiptOrderItem {
@@ -157,6 +158,7 @@ export interface ReceiptOrder {
   items: ReceiptOrderItem[];
   total: number;
   hasReferencePhoto: boolean;
+  referencePhotoUrl?: string;
 }
 
 export interface ReceiptOrderItem {
@@ -175,6 +177,7 @@ export interface ReceiptOrder {
   items: ReceiptOrderItem[];
   total: number;
   hasReferencePhoto: boolean;
+  referencePhotoUrl?: string;
 }
 
 export type OrderStatus = 'Pending' | 'Confirmed' | 'Preparing' | 'Ready' | 'Completed';

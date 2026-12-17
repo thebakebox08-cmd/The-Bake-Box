@@ -15,6 +15,7 @@ export interface ThermalReceiptProps {
   fulfillment?: string;
   requiredDate?: string;
   hasReferencePhoto?: boolean;
+  referencePhotoUrl?: string;
   className?: string;
 }
 
@@ -52,6 +53,7 @@ export function ThermalReceipt({
   fulfillment,
   requiredDate,
   hasReferencePhoto,
+  referencePhotoUrl,
   className = '',
 }: ThermalReceiptProps): ReactNode {
   return (
@@ -125,10 +127,27 @@ export function ThermalReceipt({
           </div>
         )}
 
-        {hasReferencePhoto && (
-          <p className="mt-3 border-t border-dashed border-[#CDBBA8] pt-3 font-mono text-[10px] font-bold uppercase tracking-[0.08em] leading-relaxed text-[#6E4A3A]">
-            Ref. Photo: Attach in WhatsApp
-          </p>
+        {referencePhotoUrl ? (
+          <div className="mt-3 border-t border-dashed border-[#CDBBA8] pt-3">
+            <p className="mb-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-[#8C6D58]">
+              Ref. Cake Photo
+            </p>
+            <div className="overflow-hidden rounded-lg border border-[#E2D7C8] bg-[#EFE8DE] p-1">
+              <img
+                src={referencePhotoUrl}
+                alt="Custom cake reference"
+                loading="eager"
+                decoding="sync"
+                className="mx-auto max-h-40 w-full rounded object-cover"
+              />
+            </div>
+          </div>
+        ) : (
+          hasReferencePhoto && (
+            <p className="mt-3 border-t border-dashed border-[#CDBBA8] pt-3 font-mono text-[10px] font-bold uppercase tracking-[0.08em] leading-relaxed text-[#6E4A3A]">
+              Ref. Photo: Attach in WhatsApp
+            </p>
+          )
         )}
 
         <p className="mt-4 text-center font-mono text-[9px] uppercase tracking-[0.18em] leading-relaxed text-[#8C6D58]">

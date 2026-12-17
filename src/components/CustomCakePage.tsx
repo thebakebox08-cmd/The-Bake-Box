@@ -32,7 +32,7 @@ interface CustomCakePageProps {
   customizations: CustomStudioSettings;
   settings: StoreSettings;
   onAddToCart: (item: CartItem) => void;
-  onSendOrder: (order: ReturnType<typeof buildOrderPayload>) => void;
+  onSendOrder: (order: ReturnType<typeof buildOrderPayload>) => void | Promise<void>;
 }
 
 const CUSTOM_CAKE_IMAGE = '/src/assets/images/cake_cherry_vanilla_1796994987226.webp';
@@ -134,25 +134,30 @@ export function CustomCakePage({
     setPicturePreview('');
 
     if (!file) {
+      setPictureFile(null);
       setLocalPhotoPreview(null);
       setLocalHasPhoto(false);
       return;
     }
-    // Local validation only — no Meta upload
+    // Local validation only — uploaded to Supabase Storage on submit
     if (!file.type.startsWith('image/')) {
+      setPictureFile(null);
       setPictureError('Please choose an image file.');
       return;
     }
     if (file.size > 5_000_000) {
+      setPictureFile(null);
       setPictureError('Image must be 5 MB or smaller.');
       return;
     }
     const url = URL.createObjectURL(file);
+    setPictureFile(file);
     setLocalPhotoPreview(url);
     setLocalHasPhoto(true);
   };
 
   const handleRemovePicture = () => {
+    setPictureFile(null);
     setLocalPhotoPreview(null);
     setLocalHasPhoto(false);
   };
@@ -222,18 +227,40 @@ export function CustomCakePage({
       return;
     }
 
-    const order = buildOrderPayload({
-      cart: [buildCustomItem()],
-      details,
-      type: 'Custom Cake',
-      hasReferencePhoto: localHasPhoto,
-    });
-
     // Unlock audio inside the user gesture so the receipt feed can play sound.
     primePrinterAudio();
 
-    // Route submission through parent onSendOrder handler
-    onSendOrder(order);
+    setIsSending(true);
+    try {
+      let uploadedSessionId: string | undefined;
+      if (pictureFile) {
+        const uploadResp = await fetch('/api/cake-picture', {
+          method: 'POST',
+          headers: {
+            'X-Upload-Session': uploadSessionId,
+            'Content-Type': pictureFile.type || 'application/octet-stream',
+          },
+          body: pictureFile,
+        });
+        if (!uploadResp.ok) {
+          setPictureError('Could not upload reference photo. Please try again.');
+          return;
+        }
+        uploadedSessionId = uploadSessionId;
+      }
+
+      const order = buildOrderPayload({
+        cart: [buildCustomItem()],
+        details,
+        type: 'Custom Cake',
+        hasReferencePhoto: localHasPhoto,
+        uploadSessionId: uploadedSessionId,
+      });
+
+      await onSendOrder(order);
+    } finally {
+      setIsSending(false);
+    }
   };
 
   const handleStartNewOrder = () => {
@@ -243,6 +270,9 @@ export function CustomCakePage({
     setPictureStatus('');
     
     setPicturePreview('');
+    setPictureFile(null);
+    setLocalPhotoPreview(null);
+    setLocalHasPhoto(false);
     setUploadedPicture(null);
     setUploadSessionId(crypto.randomUUID());
     setSelectedFlavourId(activeFlavours[0]?.id || '');

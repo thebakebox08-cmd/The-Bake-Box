@@ -247,6 +247,7 @@ export function buildOrderPayload(params: {
   type?: string;
   ref?: string;
   hasReferencePhoto?: boolean;
+  uploadSessionId?: string;
 }): OrderPayload {
   const items = params.cart.slice(0, BLUEPRINT_LIMITS.maxOrderItems).map((item) => ({
     name: item.name.slice(0, 160),
@@ -277,6 +278,7 @@ export function buildOrderPayload(params: {
     items,
     total,
     hasReferencePhoto: params.hasReferencePhoto,
+    uploadSessionId: params.uploadSessionId,
   };
 }
 

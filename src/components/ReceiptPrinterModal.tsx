@@ -70,25 +70,20 @@ export function ReceiptPrinterModal({
           aria-labelledby="receipt-modal-title"
           tabIndex={-1}
           onClick={(event) => event.stopPropagation()}
-          className="relative w-full max-w-[430px] overflow-hidden rounded-2xl border border-[#E2D7C8] bg-[#F9F6F1] text-left shadow-2xl outline-none"
+          className="relative w-full max-w-[430px] overflow-hidden border border-[#2A2A2A] bg-[#F9F6F1] text-left shadow-2xl outline-none"
         >
-          {/* Printer housing header */}
-          <div className="relative overflow-hidden bg-[#2B150E] px-5 pb-9 pt-5 text-center sm:px-6">
-            <div
-              className="pointer-events-none absolute -bottom-8 left-1/2 h-24 w-56 -translate-x-1/2 rounded-full bg-[#F9C855]/10 blur-2xl"
-              aria-hidden="true"
-            />
-
+          {/* Matte-black printer housing header */}
+          <div className="relative overflow-hidden bg-[#141414] px-5 pb-9 pt-5 text-center sm:px-6">
             <button
               type="button"
               onClick={onClose}
               aria-label="Close receipt"
-              className="absolute right-3 top-3 z-30 inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#F9F6F1]/15 bg-[#F9F6F1]/10 text-[#F9F6F1] transition-colors hover:bg-[#F9F6F1]/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F9C855] focus-visible:ring-offset-2 focus-visible:ring-offset-[#2B150E]"
+              className="absolute right-3 top-3 z-30 inline-flex h-9 w-9 items-center justify-center border border-[#F9F6F1]/20 bg-[#F9F6F1]/10 text-[#F9F6F1] transition-colors hover:bg-[#F9F6F1]/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316] focus-visible:ring-offset-2 focus-visible:ring-offset-[#141414]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
 
-            <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#E9C98F]">
+            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-[#A3A3A3]">
               The Bake Box
             </p>
             <h2
@@ -98,7 +93,7 @@ export function ReceiptPrinterModal({
               {showControls ? 'Your Bill Is Ready' : 'Printing Your Bill'}
             </h2>
             <p
-              className="mx-auto mt-2 max-w-[285px] text-xs leading-relaxed text-[#D8C7B8]"
+              className="mx-auto mt-2 max-w-[285px] text-xs leading-relaxed text-[#D4D4D4]"
               role="status"
               aria-live="polite"
             >

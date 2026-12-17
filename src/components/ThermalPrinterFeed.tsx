@@ -52,7 +52,7 @@ async function waitForReceiptImages(container: HTMLElement): Promise<void> {
 
 /**
  * Shared thermal receipt printer slot + stepped `-100%` paper feed + Web Audio
- * sound + Replay Print + PNG download + WhatsApp handoff.
+ * sound + detach/settle physics + Replay Print + PNG download + WhatsApp handoff.
  */
 export function ThermalPrinterFeed({
   order,
@@ -200,29 +200,45 @@ export function ThermalPrinterFeed({
     }
   };
 
+  const isPrintingActive = printing && !printed && !reducedMotion;
+
   const printerSlotAndFeed = (
-    <div className={variant === 'modal' ? '-mt-5 mx-auto w-full max-w-[350px]' : 'mx-auto w-full max-w-[400px]'}>
+    <div
+      className={
+        variant === 'modal'
+          ? '-mt-5 mx-auto w-full max-w-[350px]'
+          : 'mx-auto w-full max-w-[400px]'
+      }
+    >
+      {/* Matte-black printer slot header with orange -> green status LED */}
       <div
-        className={`relative z-20 border border-[#4A2A1E] bg-[#2B150E] px-3.5 pt-3 shadow-[0_12px_28px_rgba(43,21,14,0.4)] ${
-          variant === 'modal' ? 'rounded-t-xl pb-0' : 'rounded-xl pb-3'
+        className={`relative z-20 border border-[#2A2A2A] bg-[#141414] px-3.5 pt-3 shadow-[0_12px_28px_rgba(0,0,0,0.45)] ${
+          variant === 'modal' ? 'pb-0' : 'pb-3'
         }`}
       >
         <div className="flex items-center justify-between gap-3">
-          <span className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.2em] text-[#E9C98F]/85">
+          <span className="flex items-center gap-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-[#D4D4D4]">
             <Printer className="h-3 w-3" aria-hidden="true" />
             Thermal Receipt
           </span>
-          <span
-            className="h-1.5 w-1.5 rounded-full bg-[#F9C855] shadow-[0_0_10px_rgba(249,200,85,0.9)]"
-            aria-hidden="true"
-          />
+          <span className="flex items-center gap-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[#A3A3A3]">
+            <span>{showControls ? 'READY' : 'PRINTING'}</span>
+            <span
+              className={`h-2 w-2 transition-colors ${
+                showControls
+                  ? 'bg-[#22C55E] shadow-[0_0_10px_rgba(34,197,94,0.9)]'
+                  : 'bg-[#F97316] shadow-[0_0_10px_rgba(249,115,22,0.9)]'
+              }`}
+              aria-hidden="true"
+            />
+          </span>
         </div>
 
-        <div className="relative mt-2 h-3.5 overflow-hidden rounded-full border border-[#160A06] bg-[#120805] shadow-[inset_0_2px_6px_rgba(0,0,0,0.9)]">
+        <div className="relative mt-2 h-3.5 overflow-hidden border border-[#000000] bg-[#090909] shadow-[inset_0_2px_6px_rgba(0,0,0,0.95)]">
           <div
-            className={`receipt-slit-glow absolute inset-x-2 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-[#F9C855] ${
-              printing ? 'is-printing' : ''
-            }`}
+            className={`receipt-slit-glow absolute inset-x-2 top-1/2 h-[3px] -translate-y-1/2 ${
+              showControls ? 'bg-[#22C55E]' : 'bg-[#F97316]'
+            } ${isPrintingActive ? 'is-printing' : ''}`}
             aria-hidden="true"
           />
         </div>
@@ -238,7 +254,11 @@ export function ThermalPrinterFeed({
         <div
           ref={feedRef}
           className={`receipt-feed mx-auto w-full max-w-[326px] ${
-            printing && !reducedMotion ? 'is-printing' : ''
+            printed && !reducedMotion
+              ? 'is-detached'
+              : printing && !reducedMotion
+                ? 'is-printing'
+                : ''
           }`}
         >
           <div ref={receiptRef}>
@@ -265,7 +285,7 @@ export function ThermalPrinterFeed({
           href={whatsappHref}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-full bg-[#25D366] px-3 py-3 text-[11px] font-bold uppercase tracking-[0.06em] text-[#3D1F16] shadow-sm transition-colors hover:bg-[#1FB858] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] sm:gap-2 sm:px-4"
+          className="inline-flex min-h-12 items-center justify-center gap-1.5 bg-[#25D366] px-3 py-3 text-[11px] font-bold uppercase tracking-[0.08em] text-[#111111] transition-colors hover:bg-[#1FB858] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#141414] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] sm:gap-2 sm:px-4"
         >
           <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Send to WhatsApp</span>
@@ -275,7 +295,7 @@ export function ThermalPrinterFeed({
           type="button"
           onClick={handleDownload}
           disabled={downloading}
-          className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-full bg-[#6E4A3A] px-3 py-3 text-[11px] font-bold uppercase tracking-[0.06em] text-[#F9F6F1] shadow-sm transition-colors hover:bg-[#4A251B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60 sm:gap-2 sm:px-4"
+          className="inline-flex min-h-12 items-center justify-center gap-1.5 bg-[#141414] px-3 py-3 text-[11px] font-bold uppercase tracking-[0.08em] text-[#F9F6F1] transition-colors hover:bg-[#2A2A2A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#141414] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60 sm:gap-2 sm:px-4"
         >
           {downloading ? (
             <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
@@ -289,7 +309,7 @@ export function ThermalPrinterFeed({
       {downloadError && (
         <p
           role="alert"
-          className="flex items-start gap-2 rounded-xl border border-[#E63946]/30 bg-[#E63946]/5 p-3 text-xs font-medium leading-relaxed text-[#A63A2B]"
+          className="flex items-start gap-2 border border-[#E63946]/30 bg-[#E63946]/5 p-3 text-xs font-medium leading-relaxed text-[#A63A2B]"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{downloadError}</span>
@@ -299,7 +319,7 @@ export function ThermalPrinterFeed({
       <button
         type="button"
         onClick={handleReplay}
-        className="mx-auto flex min-h-9 items-center justify-center gap-2 rounded-full px-4 py-2 text-[11px] font-bold uppercase tracking-[0.12em] text-[#6E4A3A] transition-colors hover:bg-[#EFE8DE] hover:text-[#4A251B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1]"
+        className="mx-auto flex min-h-9 items-center justify-center gap-2 border border-[#D6CEC2] px-4 py-2 font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-[#141414] transition-colors hover:bg-[#EFE8DE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#141414] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1]"
       >
         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
         <span>Replay Print</span>
@@ -307,11 +327,11 @@ export function ThermalPrinterFeed({
     </div>
   ) : (
     <div
-      className="flex min-h-12 items-center justify-center gap-2 text-xs font-semibold text-[#6B5E55]"
+      className="flex min-h-12 items-center justify-center gap-2 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#444444]"
       role="status"
       aria-live="polite"
     >
-      <Loader2 className="h-4 w-4 animate-spin text-[#6E4A3A]" aria-hidden="true" />
+      <Loader2 className="h-4 w-4 animate-spin text-[#141414]" aria-hidden="true" />
       <span>Printing receipt…</span>
     </div>
   );
@@ -320,17 +340,17 @@ export function ThermalPrinterFeed({
     return (
       <>
         <div className="relative bg-[#E7DDD0] px-4 pb-4 sm:px-6">{printerSlotAndFeed}</div>
-        <div className="border-t border-[#E2D7C8] bg-[#F9F6F1] p-4 sm:p-5">{actionsContent}</div>
+        <div className="border-t border-[#D6CEC2] bg-[#F9F6F1] p-4 sm:p-5">{actionsContent}</div>
       </>
     );
   }
 
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl border border-[#E2D7C8] bg-[#E7DDD0] p-4 shadow-xl sm:p-6">
+      <div className="border border-[#D6CEC2] bg-[#E7DDD0] p-4 shadow-xl sm:p-6">
         {printerSlotAndFeed}
       </div>
-      <div className="rounded-2xl border border-[#E2D7C8] bg-[#F9F6F1] p-4 shadow-sm sm:p-5">
+      <div className="border border-[#D6CEC2] bg-[#F9F6F1] p-4 shadow-sm sm:p-5">
         {actionsContent}
       </div>
     </div>

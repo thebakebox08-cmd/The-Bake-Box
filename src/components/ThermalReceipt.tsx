@@ -41,9 +41,12 @@ function formatRequiredDate(dateIso: string) {
   });
 }
 
+const BARCODE_WEIGHTS = [2, 1, 3, 1, 1, 2, 3, 1, 2, 1, 1, 3, 2, 1, 2, 1, 3, 1, 2, 1, 1, 2, 3, 1, 2];
+
 /**
- * Thermal receipt printed on cream `#F9F6F1` paper with `#3D1F16` ink and a
- * CSS `receipt-zigzag` serrated lower edge. Driven only by real order props.
+ * Thermal receipt printed on warm cream `#F9F6F1` paper with crisp black `#111111`
+ * monospace typography, dashed/double dividers, serrated top/bottom edges, and
+ * a bottom barcode. Driven only by real order props.
  */
 export function ThermalReceipt({
   ref,
@@ -57,69 +60,71 @@ export function ThermalReceipt({
   className = '',
 }: ThermalReceiptProps): ReactNode {
   return (
-    <div className={`w-full text-[#3D1F16] ${className}`.trim()}>
-      <div className="border-x border-t border-[#E2D7C8] bg-[#F9F6F1] px-5 pb-4 pt-8 shadow-[0_10px_24px_rgba(43,21,14,0.16)] sm:px-6">
+    <div className={`w-full font-mono text-[#111111] ${className}`.trim()}>
+      <div className="receipt-zigzag-top w-full" aria-hidden="true" />
+
+      <div className="border-x border-[#D6CEC2] bg-[#F9F6F1] px-5 pb-4 pt-5 shadow-[0_12px_28px_rgba(0,0,0,0.18)] sm:px-6">
         <div className="text-center">
-          <p className="font-heading text-base font-extrabold uppercase tracking-[0.2em] text-[#3D1F16]">
+          <p className="text-base font-extrabold uppercase tracking-[0.22em] text-[#111111]">
             THE BAKE BOX
           </p>
-          <p className="mt-1 text-[9px] font-bold uppercase tracking-[0.22em] text-[#8C6D58]">
+          <p className="mt-1 text-[9px] font-bold uppercase tracking-[0.2em] text-[#444444]">
             Artisan Bakes &amp; Celebration Cakes
           </p>
-          <div className="mt-3 space-y-0.5 font-mono text-[10px] leading-relaxed text-[#6B5E55]">
+          <div className="mt-3 space-y-0.5 text-[10px] leading-relaxed text-[#333333]">
             <p className="break-words">
-              Order <span className="font-bold text-[#3D1F16]">{ref}</span>
+              ORDER <span className="font-bold text-[#111111]">{ref}</span>
             </p>
             <p className="tabular-nums">{formatReceiptTimestamp(createdAt)}</p>
           </div>
         </div>
 
-        <div className="my-4 border-t border-dashed border-[#CDBBA8]" aria-hidden="true" />
+        <div className="my-3.5 border-t border-dashed border-[#888888]" aria-hidden="true" />
 
         <div className="space-y-3">
           {items.map((item, index) => (
-            <div key={`${item.name}-${index}`} className="space-y-1">
+            <div key={`${item.name}-${index}`} className="space-y-0.5">
               <div className="flex items-start justify-between gap-3">
-                <p className="min-w-0 break-words font-heading text-[13px] font-bold leading-snug text-[#3D1F16]">
-                  <span className="mr-1.5 font-mono text-[10px] font-semibold text-[#8C6D58]">
+                <p className="min-w-0 break-words text-[12px] font-bold leading-snug text-[#111111]">
+                  <span className="mr-1.5 text-[10px] font-semibold text-[#555555]">
                     {String(index + 1).padStart(2, '0')}
                   </span>
                   {item.name}
                 </p>
-                <p className="shrink-0 whitespace-nowrap font-mono text-xs font-bold tabular-nums text-[#3D1F16]">
+                <p className="shrink-0 whitespace-nowrap text-xs font-bold tabular-nums text-[#111111]">
                   {formatCurrency(item.quantity * item.unitPrice)}
                 </p>
               </div>
-              <p className="font-mono text-[10px] tabular-nums text-[#6B5E55]">
+              <p className="text-[10px] tabular-nums text-[#444444]">
                 {item.quantity} × {formatCurrency(item.unitPrice)}
               </p>
             </div>
           ))}
         </div>
 
-        <div className="mt-4 flex items-baseline justify-between gap-4 border-t-2 border-[#3D1F16] pt-3">
-          <span className="font-heading text-xs font-bold uppercase tracking-[0.16em] text-[#3D1F16]">
-            Total
+        <div className="mt-4 flex items-baseline justify-between gap-4 border-y-2 border-double border-[#111111] py-2.5">
+          <span className="text-xs font-bold uppercase tracking-[0.18em] text-[#111111]">
+            TOTAL
           </span>
-          <span className="whitespace-nowrap font-heading text-2xl font-extrabold leading-none tabular-nums text-[#3D1F16]">
+          <span className="whitespace-nowrap text-2xl font-extrabold leading-none tabular-nums text-[#111111]">
             {formatCurrency(total)}
           </span>
         </div>
 
         {(fulfillment || requiredDate) && (
-          <div className="mt-4 space-y-1 border-t border-dashed border-[#CDBBA8] pt-3 font-mono text-[10px] leading-relaxed text-[#6B5E55]">
+          <div className="mt-3.5 space-y-1 border-b border-dashed border-[#888888] pb-3 text-[10px] leading-relaxed text-[#333333]">
             {fulfillment && (
               <div className="flex items-start justify-between gap-3">
-                <span className="shrink-0">Fulfillment</span>
-                <span className="min-w-0 break-words text-right font-bold text-[#3D1F16]">
+                <span className="shrink-0 uppercase">Fulfillment</span>
+                <span className="min-w-0 break-words text-right font-bold text-[#111111]">
                   {fulfillment}
                 </span>
               </div>
             )}
             {requiredDate && (
               <div className="flex items-start justify-between gap-3">
-                <span className="shrink-0">Required</span>
-                <span className="text-right font-bold tabular-nums text-[#3D1F16]">
+                <span className="shrink-0 uppercase">Required</span>
+                <span className="text-right font-bold tabular-nums text-[#111111]">
                   {formatRequiredDate(requiredDate)}
                 </span>
               </div>
@@ -128,31 +133,48 @@ export function ThermalReceipt({
         )}
 
         {referencePhotoUrl ? (
-          <div className="mt-3 border-t border-dashed border-[#CDBBA8] pt-3">
-            <p className="mb-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-[#8C6D58]">
+          <div className="mt-3 border-b border-dashed border-[#888888] pb-3">
+            <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#333333]">
               Ref. Cake Photo
             </p>
-            <div className="overflow-hidden rounded-lg border border-[#E2D7C8] bg-[#EFE8DE] p-1">
+            <div className="border border-[#CFC7BA] bg-[#EFE8DE] p-1">
               <img
                 src={referencePhotoUrl}
                 alt="Custom cake reference"
                 loading="eager"
                 decoding="sync"
-                className="mx-auto max-h-40 w-full rounded object-cover"
+                className="mx-auto max-h-40 w-full object-cover"
               />
             </div>
           </div>
         ) : (
           hasReferencePhoto && (
-            <p className="mt-3 border-t border-dashed border-[#CDBBA8] pt-3 font-mono text-[10px] font-bold uppercase tracking-[0.08em] leading-relaxed text-[#6E4A3A]">
+            <p className="mt-3 border-b border-dashed border-[#888888] pb-3 text-[10px] font-bold uppercase tracking-[0.08em] leading-relaxed text-[#111111]">
               Ref. Photo: Attach in WhatsApp
             </p>
           )
         )}
 
-        <p className="mt-4 text-center font-mono text-[9px] uppercase tracking-[0.18em] leading-relaxed text-[#8C6D58]">
-          Thank you for celebrating with us
-        </p>
+        <div className="mt-4 text-center">
+          <div
+            className="mx-auto flex h-7 w-44 items-stretch justify-center gap-[1.5px]"
+            aria-hidden="true"
+          >
+            {BARCODE_WEIGHTS.map((weight, idx) => (
+              <span
+                key={idx}
+                className="bg-[#111111]"
+                style={{ width: `${weight * 1.5}px` }}
+              />
+            ))}
+          </div>
+          <p className="mt-1.5 text-[9px] font-bold uppercase tracking-[0.2em] text-[#333333]">
+            {ref}
+          </p>
+          <p className="mt-1 text-[9px] uppercase tracking-[0.18em] leading-relaxed text-[#555555]">
+            Thank you for celebrating with us
+          </p>
+        </div>
       </div>
 
       <div className="receipt-zigzag w-full" aria-hidden="true" />

@@ -4,20 +4,20 @@
  */
 export interface ReceiptOrder {
   /** Unique order ID assigned by Supabase. */
-  id: string;
+  id?: string;
   /** Human-friendly ref like BB-XXXX. */
   ref: string;
   /** ISO creation time. */
   createdAt: string;
   /** Order type. */
-  type: string;
+  type?: string;
   /** Fulfillment mode. */
   fulfillment: string;
   /** Required date if set. */
   requiredDate: string;
   /** Item summaries. */
   items: ReceiptOrderItem[];
-  /** Total in smallest currency unit. */
+  /** Total in rupees. */
   total: number;
   /** True if a reference picture was previewed locally. */
   hasReferencePhoto: boolean;
@@ -27,6 +27,82 @@ export interface ReceiptOrderItem {
   name: string;
   quantity: number;
   unitPrice: number;
+}
+
+/**
+ * Parse and bound receipt items from an API response or stored order row.
+ * Accepts an array or a JSON-encoded array and throws when no usable items exist.
+ */
+export function normalizeReceiptItems(rawItems: unknown): ReceiptOrderItem[] {
+  let parsed = rawItems;
+  if (typeof parsed === 'string') {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      throw new Error('Invalid receipt items');
+    }
+  }
+  if (!Array.isArray(parsed)) throw new Error('Invalid receipt items');
+
+  const items = parsed
+    .filter(
+      (item): item is Record<string, unknown> =>
+        Boolean(item) && typeof item === 'object' && !Array.isArray(item)
+    )
+    .map((item) => {
+      const name = typeof item.name === 'string' ? item.name.trim() : '';
+      const quantity = Math.trunc(Number(item.quantity));
+      const unitPrice = Number(item.unitPrice);
+      return {
+        name: name || 'Item',
+        quantity: Number.isFinite(quantity) && quantity >= 1 ? Math.min(99, quantity) : 1,
+        unitPrice: Number.isFinite(unitPrice) && unitPrice > 0 ? unitPrice : 0,
+      };
+    });
+
+  if (items.length === 0) throw new Error('Invalid receipt items');
+  return items;
+}
+
+/**
+ * Normalize a POST/GET /api/orders response into a complete ReceiptOrder.
+ * Accepts either the worker object or a raw Supabase row array, and guarantees
+ * a non-empty ref, non-empty items, and a positive total.
+ */
+export function receiptOrderFromResponse(raw: unknown): ReceiptOrder {
+  const candidate = Array.isArray(raw) ? raw[0] : raw;
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+    throw new Error('Invalid order response');
+  }
+  const row = candidate as Record<string, unknown>;
+
+  const ref = typeof row.ref === 'string' ? row.ref.trim() : '';
+  if (!ref) throw new Error('Invalid order response: missing ref');
+
+  const items = normalizeReceiptItems(row.items);
+  const computedTotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+  const reportedTotal = Number(row.total);
+  const total =
+    Number.isFinite(reportedTotal) && reportedTotal > 0 ? reportedTotal : computedTotal;
+  if (!(total > 0)) throw new Error('Invalid order response: missing total');
+
+  const fulfillment = typeof row.fulfillment === 'string' ? row.fulfillment.trim() : '';
+  const createdAt =
+    typeof row.createdAt === 'string' && row.createdAt
+      ? row.createdAt
+      : new Date().toISOString();
+
+  return {
+    id: typeof row.id === 'string' && row.id ? row.id : undefined,
+    ref,
+    createdAt,
+    type: typeof row.type === 'string' && row.type ? row.type : undefined,
+    fulfillment: fulfillment || 'Store Pickup',
+    requiredDate: typeof row.requiredDate === 'string' ? row.requiredDate : '',
+    items,
+    total,
+    hasReferencePhoto: row.hasReferencePhoto === true,
+  };
 }
 
 /** Helper: build a safe receipt-order from an OrderPayload. */

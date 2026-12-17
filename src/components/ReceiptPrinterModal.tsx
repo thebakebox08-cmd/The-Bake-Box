@@ -8,20 +8,15 @@ import {
 import { AlertCircle, Download, Loader2, MessageCircle, Printer, RotateCcw, X } from 'lucide-react';
 import { domToPng } from 'modern-screenshot';
 import { formatCurrency } from '../bakeBoxLogic';
-import { ThermalReceipt, type ThermalReceiptItem } from './ThermalReceipt';
+import { ThermalReceipt } from './ThermalReceipt';
+import type { ReceiptOrder } from '../lib/orders';
+import {
+  playPrinterFeedSound,
+  primePrinterAudio,
+  stopPrinterSound,
+} from '../lib/printerSound';
 
 const PRINT_DURATION_MS = 1450;
-
-interface ReceiptOrder {
-  id?: string;
-  ref: string;
-  items: ThermalReceiptItem[];
-  total: number;
-  createdAt: string;
-  fulfillment: string;
-  requiredDate: string;
-  hasReferencePhoto?: boolean;
-}
 
 interface ReceiptPrinterModalProps {
   order: ReceiptOrder;
@@ -42,6 +37,7 @@ export function ReceiptPrinterModal({
   whatsappNumber,
 }: ReceiptPrinterModalProps): ReactNode {
   const [printed, setPrinted] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [printRun, setPrintRun] = useState(0);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState('');
@@ -108,22 +104,45 @@ export function ReceiptPrinterModal({
 
   useEffect(() => {
     if (reducedMotion) {
+      setPrinting(false);
       setPrinted(true);
       onPrintCompleteRef.current?.();
       return;
     }
 
+    setPrinting(false);
     setPrinted(false);
-    const timer = window.setTimeout(() => {
-      setPrinted(true);
-      onPrintCompleteRef.current?.();
-    }, PRINT_DURATION_MS);
 
-    return () => window.clearTimeout(timer);
+    let frameA = 0;
+    let frameB = 0;
+    let timer = 0;
+    let feedStarted = false;
+
+    // Paint one frame at translateY(-100%), then trigger the stepped feed.
+    frameA = window.requestAnimationFrame(() => {
+      frameB = window.requestAnimationFrame(() => {
+        feedStarted = true;
+        setPrinting(true);
+        playPrinterFeedSound();
+        timer = window.setTimeout(() => {
+          setPrinted(true);
+          onPrintCompleteRef.current?.();
+        }, PRINT_DURATION_MS);
+      });
+    });
+
+    return () => {
+      window.cancelAnimationFrame(frameA);
+      window.cancelAnimationFrame(frameB);
+      if (feedStarted) window.clearTimeout(timer);
+      stopPrinterSound();
+    };
   }, [printRun, reducedMotion]);
 
   const handleReplay = () => {
+    primePrinterAudio();
     setDownloadError('');
+    setPrinting(false);
     setPrinted(false);
     setPrintRun((run) => run + 1);
   };
@@ -220,7 +239,7 @@ export function ReceiptPrinterModal({
           {/* Printer slot + paper feed */}
           <div className="relative bg-[#E7DDD0] px-4 pb-4 sm:px-6">
             <div className="-mt-5 mx-auto w-full max-w-[350px]">
-              <div className="relative z-20 rounded-xl border border-[#4A2A1E] bg-[#2B150E] px-3.5 pb-3 pt-3 shadow-[0_12px_28px_rgba(43,21,14,0.4)]">
+              <div className="relative z-20 rounded-t-xl border border-[#4A2A1E] bg-[#2B150E] px-3.5 pb-0 pt-3 shadow-[0_12px_28px_rgba(43,21,14,0.4)]">
                 <div className="flex items-center justify-between gap-3">
                   <span className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.2em] text-[#E9C98F]/85">
                     <Printer className="h-3 w-3" aria-hidden="true" />
@@ -235,7 +254,7 @@ export function ReceiptPrinterModal({
                 <div className="relative mt-2 h-3.5 overflow-hidden rounded-full border border-[#160A06] bg-[#120805] shadow-[inset_0_2px_6px_rgba(0,0,0,0.9)]">
                   <div
                     className={`receipt-slit-glow absolute inset-x-2 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-[#F9C855] ${
-                      !showControls && !reducedMotion ? 'is-printing' : ''
+                      printing ? 'is-printing' : ''
                     }`}
                     aria-hidden="true"
                   />
@@ -245,14 +264,12 @@ export function ReceiptPrinterModal({
               <div
                 key={printRun}
                 ref={viewportRef}
-                className={`receipt-viewport relative z-10 -mt-2 px-1 sm:px-3 ${
-                  reducedMotion ? '' : 'is-printing'
-                }`}
+                className="receipt-viewport relative z-10 overflow-hidden px-1 sm:px-3"
               >
                 <div
                   ref={feedRef}
                   className={`receipt-feed mx-auto w-full max-w-[326px] ${
-                    reducedMotion ? '' : 'is-printing'
+                    printing && !reducedMotion ? 'is-printing' : ''
                   }`}
                 >
                   <div ref={receiptRef}>

@@ -62,6 +62,7 @@ import {
   loadStoreSettings,
   loadStudioSettings,
 } from './lib/adminApi';
+import { receiptOrderFromResponse, type ReceiptOrder } from './lib/orders';
 
 const CART_STORAGE_KEY = 'tbb_cart_v2';
 
@@ -95,17 +96,6 @@ function currentRoute(): string {
   return window.location.hash.replace(/^#/, '').split('?')[0];
 }
 
-interface ReceiptOrderData {
-  id?: string;
-  ref: string;
-  items: { name: string; quantity: number; unitPrice: number }[];
-  total: number;
-  createdAt: string;
-  fulfillment: string;
-  requiredDate: string;
-  hasReferencePhoto?: boolean;
-}
-
 const BILL_PATH_PATTERN =
   /^\/bill\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
@@ -114,34 +104,12 @@ function currentBillRoute(): string | null {
   return match ? match[1] : null;
 }
 
-function normalizeReceiptItems(rawItems: unknown): ReceiptOrderData['items'] {
-  let parsed = rawItems;
-  if (typeof parsed === 'string') {
-    try {
-      parsed = JSON.parse(parsed);
-    } catch {
-      throw new Error('Invalid bill items');
-    }
-  }
-  if (!Array.isArray(parsed)) throw new Error('Invalid bill items');
-
-  const items = parsed
-    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
-    .map((item) => ({
-      name: String(item.name || 'Item'),
-      quantity: Math.max(1, Math.trunc(Number(item.quantity) || 1)),
-      unitPrice: Math.max(0, Number(item.unitPrice) || 0),
-    }));
-  if (items.length === 0) throw new Error('Invalid bill items');
-  return items;
-}
-
 type BillStatus = 'loading' | 'ready' | 'not-found' | 'error';
 
 /** Standalone customer bill page served at /bill/:orderId. */
 function BillPage({ billId }: { billId: string }) {
   const [status, setStatus] = useState<BillStatus>('loading');
-  const [order, setOrder] = useState<ReceiptOrderData | null>(null);
+  const [order, setOrder] = useState<ReceiptOrder | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState('');
@@ -176,20 +144,8 @@ function BillPage({ billId }: { billId: string }) {
         }
         if (!response.ok) throw new Error(`Bill request failed: ${response.status}`);
         const data = await response.json();
-        if (!data || typeof data.ref !== 'string' || !data.ref) {
-          throw new Error('Invalid bill data');
-        }
-        const items = normalizeReceiptItems(data.items);
-        setOrder({
-          id: typeof data.id === 'string' ? data.id : undefined,
-          ref: data.ref,
-          items,
-          total: Number(data.total) || 0,
-          createdAt: data.createdAt || new Date().toISOString(),
-          fulfillment: data.fulfillment || 'Store Pickup',
-          requiredDate: data.requiredDate || '',
-          hasReferencePhoto: data.hasReferencePhoto ?? false,
-        });
+        const receipt = receiptOrderFromResponse(data);
+        setOrder(receipt);
         setStatus('ready');
       })
       .catch((error: unknown) => {
@@ -424,7 +380,7 @@ function StorefrontApp() {
   const [route, setRoute] = useState<string>(currentRoute);
   const [receiptModal, setReceiptModal] = useState<{
     open: boolean;
-    order: ReceiptOrderData | null;
+    order: ReceiptOrder | null;
   } | null>(null);
   const [selectedItem, setSelectedItem] = useState<Product | null>(null);
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -616,23 +572,14 @@ function StorefrontApp() {
         return;
       }
       const data = await resp.json();
-      const orderReceipt = {
-        id: typeof data.id === 'string' ? data.id : undefined,
-        ref: data.ref,
-        items: data.items.map((it: any) => ({
-          name: it.name || 'Item',
-          quantity: it.quantity ?? 1,
-          unitPrice: Number(it.unitPrice) || 0,
-        })),
-        total: Number(data.total) || 0,
-        createdAt: data.createdAt || new Date().toISOString(),
-        fulfillment: data.fulfillment || 'Store Pickup',
-        requiredDate: data.requiredDate || '',
-        hasReferencePhoto: data.hasReferencePhoto ?? false,
-      };
-      openReceiptModal(orderReceipt);
+      try {
+        openReceiptModal(receiptOrderFromResponse(data));
+      } catch (error) {
+        console.error('Invalid order response:', error);
+        showToast('Could not prepare your bill. Please try again.');
+      }
     },
-    []
+    [showToast]
   );
 
   const goToAdmin = () => {
@@ -647,7 +594,7 @@ function StorefrontApp() {
 
   // Open the receipt printer modal with order data from the server
   const openReceiptModal = useCallback(
-    (order: ReceiptOrderData) => {
+    (order: ReceiptOrder) => {
       setReceiptModal({ open: true, order });
     },
     []

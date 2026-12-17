@@ -26,6 +26,7 @@ import {
   validateCheckout,
 } from '../bakeBoxLogic';
 import { BakeryEmblem, VegIndicator, formatINR } from './Brand';
+import { primePrinterAudio } from '../lib/printerSound';
 
 interface CustomCakePageProps {
   customizations: CustomStudioSettings;
@@ -227,6 +228,9 @@ export function CustomCakePage({
       type: 'Custom Cake',
       hasReferencePhoto: localHasPhoto,
     });
+
+    // Unlock audio inside the user gesture so the receipt feed can play sound.
+    primePrinterAudio();
 
     // Route submission through parent onSendOrder handler
     onSendOrder(order);

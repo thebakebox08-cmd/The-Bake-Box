@@ -1,0 +1,191 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const SUPABASE_URL = 'https://supabase.test';
+const SERVICE_KEY = 'service-role-key';
+
+const jsonResponse = (body, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+const ORDER_PAYLOAD = {
+  ref: 'BB-TEST01',
+  type: 'Custom Cake',
+  customerName: 'Asha Rao',
+  customerPhone: '919876543210',
+  fulfillment: 'Store Pickup',
+  address: 'Store Pickup — Shop 12',
+  requiredDate: '2026-12-25',
+  notes: '',
+  items: [{ name: 'Chocolate Truffle Cake', quantity: 1, unitPrice: 899 }],
+  total: 899,
+  hasReferencePhoto: true,
+};
+
+const INSERTED_ROW = {
+  id: '11111111-1111-4111-8111-111111111111',
+  ref: 'BB-TEST01',
+  createdAt: '2026-12-17T10:00:00.000Z',
+  type: 'Custom Cake',
+  fulfillment: 'Store Pickup',
+  requiredDate: '2026-12-25',
+  items: [{ name: 'Chocolate Truffle Cake', quantity: 1, unitPrice: 899 }],
+  total: 899,
+  hasReferencePhoto: true,
+};
+
+async function postOrder(worker, payload = ORDER_PAYLOAD) {
+  return worker.fetch(
+    new Request('https://bake.test/api/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+    { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY }
+  );
+}
+
+test('POST /api/orders maps Supabase array representation into a complete receipt order', async () => {
+  const { default: worker } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    const method = (init.method || 'GET').toUpperCase();
+    calls.push({ method, path: url.pathname, headers: init.headers, body: init.body });
+    if (url.pathname === '/rest/v1/orders' && method === 'POST') {
+      // Supabase returns an array of inserted rows for Prefer: return=representation.
+      return jsonResponse([INSERTED_ROW], 201);
+    }
+    return jsonResponse({ message: 'unexpected request' }, 500);
+  };
+
+  try {
+    const response = await postOrder(worker);
+    assert.equal(response.status, 201);
+    const data = await response.json();
+
+    assert.equal(data.id, INSERTED_ROW.id);
+    assert.equal(data.ref, 'BB-TEST01');
+    assert.match(data.ref, /^BB-/);
+    assert.equal(data.type, 'Custom Cake');
+    assert.equal(data.fulfillment, 'Store Pickup');
+    assert.equal(data.requiredDate, '2026-12-25');
+    assert.equal(data.createdAt, INSERTED_ROW.createdAt);
+    assert.equal(data.total, 899);
+    assert.ok(data.total > 0);
+    assert.ok(Array.isArray(data.items));
+    assert.equal(data.items.length, 1);
+    assert.deepEqual(data.items[0], { name: 'Chocolate Truffle Cake', quantity: 1, unitPrice: 899 });
+    assert.equal(data.hasReferencePhoto, true);
+
+    // Customer PII must never be echoed back.
+    assert.equal('customerName' in data, false);
+    assert.equal('customerPhone' in data, false);
+    assert.equal('address' in data, false);
+
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].method, 'POST');
+    assert.equal(calls[0].headers.Prefer, 'return=representation');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('POST /api/orders falls back to sanitized order when representation row is sparse', async () => {
+  const { default: worker } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    const method = (init.method || 'GET').toUpperCase();
+    if (url.pathname === '/rest/v1/orders' && method === 'POST') {
+      return jsonResponse([{}], 201);
+    }
+    return jsonResponse({ message: 'unexpected request' }, 500);
+  };
+
+  try {
+    const response = await postOrder(worker, {
+      ...ORDER_PAYLOAD,
+      ref: 'BB-FALLBK',
+      items: [{ name: 'Butterscotch Cake', quantity: 2, unitPrice: 425 }],
+      total: 850,
+      hasReferencePhoto: false,
+    });
+    assert.equal(response.status, 201);
+    const data = await response.json();
+
+    assert.equal(data.ref, 'BB-FALLBK');
+    assert.ok(Array.isArray(data.items));
+    assert.equal(data.items.length, 1);
+    assert.deepEqual(data.items[0], { name: 'Butterscotch Cake', quantity: 2, unitPrice: 425 });
+    assert.equal(data.total, 850);
+    assert.ok(data.total > 0);
+    assert.equal(data.fulfillment, 'Store Pickup');
+    assert.equal(data.requiredDate, '2026-12-25');
+    assert.equal(data.hasReferencePhoto, false);
+    assert.equal(typeof data.createdAt, 'string');
+    assert.ok(data.createdAt.length > 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('POST /api/orders still accepts a single-object representation response', async () => {
+  const { default: worker } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    const method = (init.method || 'GET').toUpperCase();
+    if (url.pathname === '/rest/v1/orders' && method === 'POST') {
+      return jsonResponse(INSERTED_ROW, 201);
+    }
+    return jsonResponse({ message: 'unexpected request' }, 500);
+  };
+
+  try {
+    const response = await postOrder(worker);
+    assert.equal(response.status, 201);
+    const data = await response.json();
+    assert.equal(data.ref, 'BB-TEST01');
+    assert.equal(data.items.length, 1);
+    assert.equal(data.total, 899);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('GET /api/orders/:id parses stringified items into a complete safe order', async () => {
+  const { default: worker } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    const method = (init.method || 'GET').toUpperCase();
+    if (url.pathname === '/rest/v1/orders' && method === 'GET') {
+      return jsonResponse([
+        {
+          ...INSERTED_ROW,
+          items: JSON.stringify(INSERTED_ROW.items),
+        },
+      ]);
+    }
+    return jsonResponse({ message: 'unexpected request' }, 500);
+  };
+
+  try {
+    const response = await worker.fetch(
+      new Request(`https://bake.test/api/orders/${INSERTED_ROW.id}`, { method: 'GET' }),
+      { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY }
+    );
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.ref, 'BB-TEST01');
+    assert.equal(data.items.length, 1);
+    assert.equal(data.total, 899);
+    assert.equal('customerName' in data, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

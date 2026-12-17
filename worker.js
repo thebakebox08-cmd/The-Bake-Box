@@ -334,18 +334,34 @@ async function insertOrder(env, order) {
   return res.ok;
 }
 
+/** Parse stored items, which may be a JSON string or an array. */
+function parseOrderItems(value) {
+  if (Array.isArray(value)) return value;
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 /** Return only the customer-safe fields for a receipt. */
 function safeOrderRows(rows) {
-  if (!Array.isArray(rows) || rows.length === 0) return null;
-  const r = rows[0];
+  const list = Array.isArray(rows) ? rows : rows && typeof rows === 'object' ? [rows] : [];
+  if (list.length === 0) return null;
+  const r = list[0];
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
   return {
     id: r.id,
     ref: r.ref,
     createdAt: r.createdAt,
     type: r.type,
     fulfillment: r.fulfillment,
-    requiredDate: r.requiredDate,
-    items: Array.isArray(r.items) ? r.items : JSON.parse(r.items || '[]'),
+    requiredDate: r.requiredDate ?? '',
+    items: parseOrderItems(r.items),
     total: Number(r.total || 0),
     hasReferencePhoto: r.hasReferencePhoto ?? false,
   };
@@ -387,17 +403,33 @@ async function handleOrderCreate(request, env, maybeId) {
     return new Response('Order save failed', { status: 500, headers: { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS } });
   }
   const data = await res.json();
-  return jsonResponse({
-    id: data.id,
-    ref: data.ref,
-    createdAt: data.createdAt,
-    type: data.type,
-    fulfillment: data.fulfillment,
-    requiredDate: data.requiredDate,
-    items: safeOrderRows ? safeOrderRows([data])?.items : [],
-    total: data.total,
-    hasReferencePhoto: data.hasReferencePhoto ?? false,
-  }, 201);
+  // Prefer: return=representation returns an array of inserted rows.
+  const inserted = Array.isArray(data) ? data[0] : data;
+  const row =
+    inserted && typeof inserted === 'object' && !Array.isArray(inserted) ? inserted : {};
+  const responseItems = parseOrderItems(row.items);
+  const receipt = safeOrderRows({
+    id: typeof row.id === 'string' && row.id ? row.id : undefined,
+    ref: typeof row.ref === 'string' && row.ref ? row.ref : sanitized.ref,
+    createdAt:
+      typeof row.createdAt === 'string' && row.createdAt
+        ? row.createdAt
+        : new Date().toISOString(),
+    type: typeof row.type === 'string' && row.type ? row.type : sanitized.type,
+    fulfillment:
+      row.fulfillment === 'Home Delivery' || row.fulfillment === 'Store Pickup'
+        ? row.fulfillment
+        : sanitized.fulfillment,
+    requiredDate:
+      typeof row.requiredDate === 'string' ? row.requiredDate : sanitized.requiredDate,
+    items: responseItems.length > 0 ? responseItems : sanitized.items,
+    total: Number(row.total) > 0 ? Number(row.total) : sanitized.total,
+    hasReferencePhoto:
+      typeof row.hasReferencePhoto === 'boolean'
+        ? row.hasReferencePhoto
+        : Boolean(order.hasReferencePhoto ?? body.hasReferencePhoto ?? false),
+  });
+  return jsonResponse(receipt, 201);
 }
 
 async function handleOrderRead(request, env, orderId) {

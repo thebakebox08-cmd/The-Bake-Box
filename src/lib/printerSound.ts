@@ -122,7 +122,7 @@ function schedulePaperTear(
   filter.Q.setValueAtTime(0.9, tearAt);
   const tearGain = context.createGain();
   tearGain.gain.setValueAtTime(0.0001, tearAt);
-  tearGain.gain.linearRampToValueAtTime(0.06, tearAt + 0.012);
+  tearGain.gain.linearRampToValueAtTime(0.48, tearAt + 0.012);
   tearGain.gain.exponentialRampToValueAtTime(0.0001, tearAt + tearDuration);
   noise.connect(filter);
   filter.connect(tearGain);
@@ -156,9 +156,9 @@ export function playPrinterFeedSound(env?: PrinterAudioEnvironment): () => void 
       const fraction = 0.015 + (i / stepCount) * 0.92;
       const at = feedStart + fraction * feedSeconds;
       // Stepped motor whir.
-      scheduleOscillator(context, sources, nodes, 'sawtooth', 90 + (i % 3) * 4, at, 0.075, 0.042);
+      scheduleOscillator(context, sources, nodes, 'sawtooth', 90 + (i % 3) * 4, at, 0.075, 0.28);
       // Crisp thermal head / stepper tick.
-      scheduleOscillator(context, sources, nodes, 'square', 1780 + (i % 2) * 140, at, 0.022, 0.022);
+      scheduleOscillator(context, sources, nodes, 'square', 1780 + (i % 2) * 140, at, 0.022, 0.15);
     }
 
     // Crisp paper tear right as the receipt clears the slot (~9.5s).

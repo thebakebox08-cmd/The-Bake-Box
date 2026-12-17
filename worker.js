@@ -135,6 +135,39 @@ export default {
       });
     }
 
+    // --- New: Create order (POST) / read bill (GET) ---
+    if (url.pathname.startsWith('/api/orders/')) {
+      const orderId = url.pathname.slice('/api/orders/'.length);
+      if (request.method === 'POST' && !orderId) {
+        return new Response('Order ID required in URL for POST', {
+          status: 400,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS },
+        });
+      }
+      if (request.method === 'POST') {
+        return handleOrderCreate(request, env, orderId);
+      }
+      if (request.method === 'GET') {
+        return handleOrderRead(request, env, orderId);
+      }
+      if (request.method === 'GET' && url.pathname === `/api/orders/${orderId}/whatsapp`) {
+        return handleOrderWhatsApp(request, env, orderId);
+      }
+      return errorResponse('Unknown order route', 404);
+    }
+
+    // Serve bill page for /bill/:id
+    if (url.pathname.startsWith('/bill/') && url.pathname.length > '/bill/'.length) {
+      const billId = url.pathname.slice('/bill/'.length);
+      return handleBillPage(request, env, billId);
+    }
+
+    // Download bill text for /api/orders/:id/download
+    if (url.pathname.startsWith('/api/orders/') && url.pathname.endsWith('/download')) {
+      const orderId = url.pathname.slice('/api/orders/'.length, -'/download'.length);
+      return handleOrderDownload(request, env, orderId);
+    }
+
     const response = await env.ASSETS.fetch(request);
 
     // Workers Assets serves the SPA shell for unknown paths. The app has no
@@ -272,6 +305,269 @@ async function insertOrder(env, order) {
     );
   }
   return res.ok;
+}
+
+/** Return only the customer-safe fields for a receipt. */
+function safeOrderRows(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return null;
+  const r = rows[0];
+  return {
+    id: r.id,
+    ref: r.ref,
+    createdAt: r.createdAt,
+    type: r.type,
+    fulfillment: r.fulfillment,
+    requiredDate: r.requiredDate,
+    items: Array.isArray(r.items) ? r.items : JSON.parse(r.items || '[]'),
+    total: Number(r.total || 0),
+    hasReferencePhoto: r.hasReferencePhoto ?? false,
+  };
+}
+
+async function handleOrderCreate(request, env, maybeId) {
+  if (!env.SUPABASE_SERVICE_ROLE_KEY) {
+    return errorResponse('Order capture skipped: SUPABASE_SERVICE_ROLE_KEY not set', 500);
+  }
+  let body;
+  try {
+    const ct = request.headers.get('content-type') || '';
+    if (ct.includes('application/json')) {
+      body = await request.json();
+    } else {
+      const fd = await request.formData();
+      body = Object.fromEntries(fd.entries());
+    }
+  } catch {
+    return errorResponse('Invalid request body', 400);
+  }
+  const order = sanitizeOrder(body.order);
+  if (!order) return errorResponse('Invalid order data', 400);
+  const expiresAt = new Date(Date.now() + ORDER_RETENTION_MS).toISOString();
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders`, {
+    method: 'POST',
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      'Content-Type': 'application/json',
+      Prefer: 'return=representation',
+    },
+    body: JSON.stringify({ ...order, expiresAt, hasReferencePhoto: body.hasReferencePhoto }),
+  });
+  if (!res.ok) {
+    console.error(JSON.stringify({ event: 'orders.insert', ok: false, status: res.status }));
+    return new Response('Order save failed', { status: 500, headers: { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS } });
+  }
+  const data = await res.json();
+  return jsonResponse({
+    id: data.id,
+    ref: data.ref,
+    createdAt: data.createdAt,
+    type: data.type,
+    fulfillment: data.fulfillment,
+    requiredDate: data.requiredDate,
+    items: safeOrderRows ? safeOrderRows([data])?.items : [],
+    total: data.total,
+    hasReferencePhoto: data.hasReferencePhoto ?? false,
+  }, 201);
+}
+
+async function handleOrderRead(request, env, orderId) {
+  if (!orderId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orderId)) {
+    return errorResponse('Invalid order ID', 400);
+  }
+  if (!env.SUPABASE_SERVICE_ROLE_KEY) {
+    return errorResponse('Service key missing', 500);
+  }
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?ref=eq.${orderId}&select=*`, {
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+    },
+  });
+  if (!res.ok) {
+    console.error(JSON.stringify({ event: 'orders.read', ok: false, status: res.status }));
+    return errorResponse('Order not found', 404);
+  }
+  const rows = await res.json();
+  const order = safeOrderRows(rows);
+  if (!order) return errorResponse('Order not found', 404);
+  return jsonResponse(order);
+}
+
+async function handleOrderWhatsApp(request, env, orderId) {
+  if (!orderId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orderId)) {
+    return errorResponse('Invalid order ID', 400);
+  }
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    return new Response('Configuration error', { status: 503, headers: SECURITY_HEADERS });
+  }
+  let waNumber;
+  try {
+    waNumber = await getStoreWhatsAppNumber(env, fetch);
+  } catch {
+    return new Response('Configuration error', { status: 500, headers: SECURITY_HEADERS });
+  }
+  if (!waNumber) {
+    return new Response('WhatsApp not configured', { status: 503, headers: SECURITY_HEADERS });
+  }
+  // Read the order to build a concise summary
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?ref=eq.${orderId}&select=*`, {
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+    },
+  });
+  if (!res.ok) {
+    return new Response('Order not found', { status: 404, headers: SECURITY_HEADERS });
+  }
+  const rows = await res.json();
+  if (!rows || rows.length === 0) {
+    return new Response('Order not found', { status: 404, headers: SECURITY_HEADERS });
+  }
+  const r = rows[0];
+  const items = Array.isArray(r.items) ? r.items : JSON.parse(r.items || '[]');
+  const itemLines = items.slice(0, 3).map((it, i) => {
+    const name = it.name ? it.name.slice(0, 20) : 'Item';
+    const total = Number(it.unitPrice || 0);
+    return `${i + 1}. ${name} × ? — ₹${total.toLocaleString('en-IN')}`;
+  });
+  let summary = '';
+  if (r.fulfillment === 'Home Delivery' && r.address) {
+    summary = `Order ${r.ref} • ${r.items.length} item(s) • Total ₹${Number(r.total || 0).toLocaleString('en-IN')} • Delivery • ${r.address.slice(0, 30)}•`;
+  } else {
+    summary = `Order ${r.ref} • ${r.items.length} item(s) • Total ₹${Number(r.total || 0).toLocaleString('en-IN')} • ${r.fulfillment}`;
+  }
+  const billUrl = `${window.location.origin}/bill/${orderId}`;
+  const encodedText = encodeURIComponent(summary + ' ' + billUrl);
+  // If a reference photo was previewed, append reminder
+  const photoReminder = (r.hasReferencePhoto) ? 'Ref. Photo: Attach in WhatsApp' : '';
+  const fullText = (photoReminder ? photoReminder + ' ' : '') + summary + ' ' + billUrl;
+  const encodedFull = encodeURIComponent(fullText.slice(0, 1950));
+  return Response.redirect(`https://wa.me/${waNumber}?text=${encodedFull}`, 302);
+}
+
+/** Serve the bill page for /bill/:id — only valid UUIDs get the SPA shell; others get 404. */
+async function handleBillPage(request, env, billId) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(billId)) {
+    return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8', ...SECURITY_HEADERS } });
+  }
+  // Fetch the order, stripping customer-private fields
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    return new Response('Configuration error', { status: 500, headers: SECURITY_HEADERS });
+  }
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?ref=eq.${billId}&select=ref,type,fulfillment,requiredDate,items,total,hasReferencePhoto,createdAt`, {
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+    },
+  });
+  if (!res.ok) {
+    return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8', ...SECURITY_HEADERS } });
+  }
+  const rows = await res.json();
+  if (!rows || rows.length === 0) {
+    return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8', ...SECURITY_HEADERS } });
+  }
+  const r = rows[0];
+  const items = Array.isArray(r.items) ? r.items : JSON.parse(r.items || '[]');
+  const itemLines = items.map((it) => {
+    const name = it.name ? it.name.slice(0, 40) : 'Item';
+    const price = Number(it.unitPrice || 0);
+    const subtotal = Number(it.quantity || 1) * price;
+    return { name, quantity: it.quantity || 1, unitPrice: price, subtotal };
+  });
+  const origin = env.SITE_URL || 'https://the-bake-box.thebakebox08.workers.dev';
+  const html = `
+<!doctype html>
+<html lang="en-IN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Bill — THE BAKE BOX</title>
+    <style>
+      body{margin:0;min-height:100vh;background:#FAF3EB;color:#442116;font-family:system-ui,sans-serif}
+      .receipt{max-width:600px;margin:2rem auto;padding:2rem;background:white;border:1px solid #e0e0e0;border-radius:12px}
+      h1{margin:0 0 1rem;font-size:1.5rem;color:#B83B3B;text-align:center}
+      .meta{font-size:.9rem;color:#666;text-align:center;margin-bottom:2rem}
+      .item{display:flex;justify-between;padding:0.5rem 0;border-bottom:1px solid #eee}
+      .item-name{flex:1}
+      .item-qty{text-align:right;margin-left:1rem}
+      .item-total{font-family:font-mono;color:#3D1F16}
+      .total-row{margin-top:1rem;padding-top:1rem;border-top:1px solid #e0e0e0}
+      .actions{margin-top:2rem;display:flex;gap:1rem;justify-content:center}
+      .btn{display:inline-block;padding:0.5rem 1rem;border-radius:6px;font-size:1rem;font-weight:600;text-decoration:none}
+      .btn-download{background:#6E4A3A;color:#F9F6F1}
+      .btn-whatsapp{background:#25D366;color:#FFF}
+      @media print{body{background:#FAF3EB;}}@media (prefers-reduced-motion:reduce){.item*{-webkit-animation:none!important;animation:none!important}}
+    </style>
+  </head>
+  <body>
+    <div class="receipt">
+      <h1>THE BAKE BOX</h1>
+      <div class="meta">Order <strong>${r.ref}</strong> · ${r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-IN') : ''}</div>
+      <div class="item"><span class="item-name">${r.type || 'Custom Cake'}</span><span class="item-total">₹${Number(r.total || 0).toLocaleString('en-IN')}</span></div>
+      ${itemLines.map((it, i) => `<div class="item"><span class="item-name">${it.name}</span><span class="item-qty">${it.quantity} ×</span><span class="item-total">₹${it.subtotal.toLocaleString('en-IN')}</span></div>`).join('')}
+      <div class="total-row"><span>Total</span><span class="item-total">₹${Number(r.total || 0).toLocaleString('en-IN')}</span></div>
+      <div class="actions">
+        <a href="/api/orders/${r.id}/download" class="btn btn-download" download>Download Bill</a>
+        <a href="https://wa.me/${waNumber || ''}?text=..." class="btn btn-whatsapp" target="_blank">Send to WhatsApp</a>
+      </div>
+    </div>
+  </body>
+</html>
+`;
+  return new Response(html, {
+    headers: { 'Content-Type': 'text/html; charset=utf-8', ...SECURITY_HEADERS },
+  });
+}
+
+async function handleOrderDownload(request, env, orderId) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orderId)) {
+    return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS } });
+  }
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    return new Response('Configuration error', { status: 500, headers: SECURITY_HEADERS });
+  }
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?ref=eq.${orderId}&select=ref,type,fulfillment,requiredDate,items,total,hasReferencePhoto,createdAt`, {
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+    },
+  });
+  if (!res.ok) {
+    return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS } });
+  }
+  const rows = await res.json();
+  if (!rows || rows.length === 0) return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS } });
+  const r = rows[0];
+  const items = Array.isArray(r.items) ? r.items : JSON.parse(r.items || '[]');
+  const priceMap = {};
+  const itemLines = items.map((it) => {
+    const name = it.name ? it.name.slice(0, 40) : 'Item';
+    const price = Number(it.unitPrice || 0);
+    priceMap[name] = price;
+    const subtotal = Number(it.quantity || 1) * price;
+    return { name, quantity: it.quantity || 1, unitPrice: price, subtotal };
+  });
+  // Simple text-based "PNG" using modern-screenshot would be client-side;
+  // server just returns the receipt text as a downloadable plain text for now.
+  const text = [
+    `THE BAKE BOX — Order ${r.ref}`,
+    `Date: ${new Date(r.createdAt).toLocaleDateString('en-IN')}`,
+    '',
+    'Itemized:' ,
+    ...items.map((it, i) => `${i + 1}. ${it.name} × ${it.quantity} — ₹${it.subtotal.toLocaleString('en-IN')}`),
+    `Total: ₹${Number(r.total || 0).toLocaleString('en-IN')}`,
+    '',
+    '— End of Bill —',
+  ].join('\n');
+  return new Response(text, {
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Content-Disposition': `attachment; filename="bill-${r.ref}.txt"`,
+      ...SECURITY_HEADERS,
+    },
+  });
 }
 
 async function purgeExpiredOrders(env) {

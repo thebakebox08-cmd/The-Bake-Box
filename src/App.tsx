@@ -22,6 +22,7 @@ import { HomePage } from './components/HomePage';
 import { ItemCustomizationSheet } from './components/ItemCustomizationSheet';
 import { MenuPage } from './components/MenuPage';
 import { OrderConfirmation } from './components/OrderConfirmation';
+import { ReceiptPrinterModal } from './components/ReceiptPrinterModal';
 import {
   DEFAULT_CATEGORIES,
   DEFAULT_CUSTOM_STUDIO_SETTINGS,
@@ -97,6 +98,19 @@ function StorefrontApp() {
   const [authUser, setAuthUser] = useState<User | null>(null);
 
   const [route, setRoute] = useState<string>(currentRoute);
+  const [receiptModal, setReceiptModal] = useState<{
+    open: boolean;
+    order: {
+      ref: string;
+      items: { name: string; quantity: number; unitPrice: number }[];
+      total: number;
+      createdAt: string;
+      fulfillment: string;
+      requiredDate: string;
+      hasReferencePhoto?: boolean;
+    } | null;
+  } | null>(null);
+  const [billRoute, setBillRoute] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<Product | null>(null);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -274,9 +288,51 @@ function StorefrontApp() {
     setCartOpen(false);
   };
 
-  const handleCustomCakeOrder = (order: OrderPayload) => {
-    sendOrder(order);
-  };
+  const handleCustomCakeOrder = useCallback(
+    async (order: OrderPayload) => {
+      // Save order via new API, then open printer modal
+      const body = {
+        ref: order.ref,
+        type: order.type,
+        fulfillment: order.fulfillment,
+        requiredDate: order.requiredDate,
+        items: order.items.map((it) => ({
+          name: it.name,
+          quantity: it.quantity,
+          unitPrice: it.unitPrice,
+        })),
+        total: order.total,
+        hasReferencePhoto: false,
+      };
+
+      const resp = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!resp.ok) {
+        const txt = await resp.text();
+        console.error('Order save failed:', txt);
+        return;
+      }
+      const data = await resp.json();
+      const orderReceipt = {
+        ref: data.ref,
+        items: data.items.map((it: any) => ({
+          name: it.name || 'Item',
+          quantity: it.quantity ?? 1,
+          unitPrice: Number(it.unitPrice) || 0,
+        })),
+        total: Number(data.total) || 0,
+        createdAt: data.createdAt || new Date().toISOString(),
+        fulfillment: data.fulfillment || 'Store Pickup',
+        requiredDate: data.requiredDate || '',
+        hasReferencePhoto: data.hasReferencePhoto ?? false,
+      };
+      openReceiptModal(orderReceipt);
+    },
+    []
+  );
 
   const goToAdmin = () => {
     window.location.hash = '#admin';
@@ -287,6 +343,44 @@ function StorefrontApp() {
     window.location.hash = '#home';
     setRoute('home');
   };
+
+  // Extract order ID from bill route /bill/:id
+  useEffect(() => {
+    const match = window.location.pathname.match(/^\/bill\/([0-9a-f-]+)$/i);
+    if (match) {
+      setBillRoute(match[1]);
+    } else {
+      setBillRoute(null);
+    }
+  }, []);
+
+  // Open the receipt printer modal with order data from the server
+  const openReceiptModal = useCallback(
+    (order: {
+      ref: string;
+      items: { name: string; quantity: number; unitPrice: number }[];
+      total: number;
+      createdAt: string;
+      fulfillment: string;
+      requiredDate: string;
+      hasReferencePhoto?: boolean;
+    }) => {
+      setReceiptModal({ open: true, order });
+    },
+    []
+  );
+
+  // Close the receipt printer modal
+  const closeReceiptModal = useCallback(() => {
+    setReceiptModal(null);
+  }, []);
+
+  // Keep bill route in sync when modal closes
+  useEffect(() => {
+    if (!receiptModal?.open) {
+      setBillRoute(null);
+    }
+  }, [receiptModal?.open]);
 
   if (route === 'admin') {
     return (
@@ -517,6 +611,26 @@ function StorefrontApp() {
         onSubmit={handleCheckout}
       />
 
+      {/* Bill page route - renders when /bill/:orderId is in the URL */}
+      {billRoute ? (
+        <Suspense fallback={<div className="min-h-screen bg-[#EFE8DE] flex items-center justify-center">Loading bill…</div>}>
+          <div className="max-w-2xl mx-auto p-6" style={{ maxHeight: '90vh', overflowY: 'auto' }}>
+            <ReceiptPrinterModal
+              order={{
+                ref: billRoute,
+                items: [],
+                total: 0,
+                createdAt: new Date().toISOString(),
+                fulfillment: 'Store Pickup',
+                requiredDate: '',
+              }}
+              onClose={closeReceiptModal}
+              onPrintComplete={() => console.log('print complete')}
+            />
+          </div>
+        </Suspense>
+      ) : null}
+
       <ItemCustomizationSheet
         item={selectedItem}
         currencySymbol={storeSettings.currencySymbol}
@@ -537,6 +651,23 @@ function StorefrontApp() {
             <span>{toast}</span>
           </div>
         </div>
+      )}
+
+      {/* Receipt printer modal - only renders when open and has order data */}
+      {receiptModal?.open && receiptModal.order && (
+        <ReceiptPrinterModal
+          order={receiptModal.order}
+          onClose={closeReceiptModal}
+          onPrintComplete={() => console.log('print complete')}
+        />
+      )}
+
+      {/* Order confirmation (existing) */}
+      {confirmation && (
+        <OrderConfirmation
+          message={confirmation.message}
+          onClose={() => setConfirmation(null)}
+        />
       )}
     </div>
   );

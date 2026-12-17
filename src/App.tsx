@@ -111,6 +111,15 @@ function StorefrontApp() {
     } | null;
   } | null>(null);
   const [billRoute, setBillRoute] = useState<string | null>(null);
+  const [orderForBill, setOrderForBill] = useState<{
+    ref: string;
+    items: { name: string; quantity: number; unitPrice: number }[];
+    total: number;
+    createdAt: string;
+    fulfillment: string;
+    requiredDate: string;
+    hasReferencePhoto?: boolean;
+  } | null>(null);
   const [selectedItem, setSelectedItem] = useState<Product | null>(null);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -290,25 +299,26 @@ function StorefrontApp() {
 
   const handleCustomCakeOrder = useCallback(
     async (order: OrderPayload) => {
-      // Save order via new API, then open printer modal
-      const body = {
-        ref: order.ref,
+      // Build payload via shared logic (now includes hasReferencePhoto)
+      const payload = buildOrderPayload({
+        cart: [],
+        details: {
+          customerName: order.customerName,
+          customerPhone: order.customerPhone,
+          fulfillment: order.fulfillment,
+          address: order.address || '',
+          requiredDate: order.requiredDate,
+          notes: order.notes,
+        },
         type: order.type,
-        fulfillment: order.fulfillment,
-        requiredDate: order.requiredDate,
-        items: order.items.map((it) => ({
-          name: it.name,
-          quantity: it.quantity,
-          unitPrice: it.unitPrice,
-        })),
-        total: order.total,
-        hasReferencePhoto: false,
-      };
+        ref: order.ref,
+        hasReferencePhoto: order.hasReferencePhoto,
+      });
 
       const resp = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        body: JSON.stringify(payload),
       });
       if (!resp.ok) {
         const txt = await resp.text();
@@ -375,12 +385,32 @@ function StorefrontApp() {
     setReceiptModal(null);
   }, []);
 
-  // Keep bill route in sync when modal closes
+  // billRoute is intentionally preserved; do not auto-clear on modal close
+
+  // Fetch the real order when billRoute changes
   useEffect(() => {
-    if (!receiptModal?.open) {
-      setBillRoute(null);
-    }
-  }, [receiptModal?.open]);
+    if (!billRoute) return;
+    fetch(`/api/orders/${billRoute}`, {
+      headers: { apikey: '', Authorization: 'Bearer' },
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.ref) {
+          setOrderForBill({
+            ref: data.ref,
+            items: data.items ? (typeof data.items === 'string' ? JSON.parse(data.items) : data.items) : [],
+            total: Number(data.total) || 0,
+            createdAt: data.createdAt || new Date().toISOString(),
+            fulfillment: data.fulfillment || 'Store Pickup',
+            requiredDate: data.requiredDate || '',
+            hasReferencePhoto: data.hasReferencePhoto ?? false,
+          });
+        }
+      })
+      .catch(() => {
+        // keep existing fallback behaviour if fetch fails
+      });
+  }, [billRoute]);
 
   if (route === 'admin') {
     return (
@@ -612,21 +642,21 @@ function StorefrontApp() {
       />
 
       {/* Bill page route - renders when /bill/:orderId is in the URL */}
-      {billRoute ? (
+      {orderForBill && billRoute ? (
         <Suspense fallback={<div className="min-h-screen bg-[#EFE8DE] flex items-center justify-center">Loading bill…</div>}>
           <div className="max-w-2xl mx-auto p-6" style={{ maxHeight: '90vh', overflowY: 'auto' }}>
             <ReceiptPrinterModal
-              order={{
-                ref: billRoute,
-                items: [],
-                total: 0,
-                createdAt: new Date().toISOString(),
-                fulfillment: 'Store Pickup',
-                requiredDate: '',
-              }}
+              order={orderForBill}
               onClose={closeReceiptModal}
               onPrintComplete={() => console.log('print complete')}
+              whatsappNumber={storeSettings.whatsappNumber ?? ''}
             />
+          </div>
+        </Suspense>
+      ) : billRoute ? (
+        <Suspense fallback={<div className="min-h-screen bg-[#EFE8DE] flex items-center justify-center">Loading bill…</div>}>
+          <div className="max-w-2xl mx-auto p-6" style={{ maxHeight: '90vh', overflowY: 'auto' }}>
+            <p className="text-[11px] text-[#6B5E55]">Order not found</p>
           </div>
         </Suspense>
       ) : null}
@@ -659,16 +689,11 @@ function StorefrontApp() {
           order={receiptModal.order}
           onClose={closeReceiptModal}
           onPrintComplete={() => console.log('print complete')}
+          whatsappNumber={storeSettings.whatsappNumber ?? ''}
         />
       )}
 
-      {/* Order confirmation (existing) */}
-      {confirmation && (
-        <OrderConfirmation
-          message={confirmation.message}
-          onClose={() => setConfirmation(null)}
-        />
-      )}
+      {/* Order confirmation - removed duplicate */}
     </div>
   );
 }

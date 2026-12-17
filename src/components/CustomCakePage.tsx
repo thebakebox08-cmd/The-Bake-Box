@@ -107,7 +107,7 @@ export function CustomCakePage({
     setPictureError('');
     setPictureStatus('');
     setUploadedPicture(null);
-    setPictureFile(null);
+    
     setPicturePreview('');
 
     if (!file) {
@@ -179,9 +179,7 @@ export function CustomCakePage({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (isSending || localHasPhoto) return;
     setFormError('');
-    setPictureStatus('');
 
     const details = {
       customerName: customerName.trim(),
@@ -207,53 +205,8 @@ export function CustomCakePage({
       type: 'Custom Cake',
     });
 
-    // Save order via new API, then open printer modal
-    setIsSending(true);
-    try {
-      const resp = await fetch('/api/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ref: order.ref,
-          type: order.type,
-          fulfillment: order.fulfillment,
-          requiredDate: order.requiredDate,
-          items: order.items.map((it) => ({ name: it.name, quantity: it.quantity, unitPrice: it.unitPrice })),
-          total: order.total,
-          hasReferencePhoto: localHasPhoto,
-        }),
-      });
-      if (!resp.ok) {
-        const txt = await resp.text();
-        setFormError(`Order save failed: ${txt}`);
-        setIsSending(false);
-        return;
-      }
-      const data = await resp.json();
-
-      // Open the thermal printer modal with the saved order
-      // In a real implementation, we'd pass the order data to the modal component.
-      // For now, we set the handoff state to trigger the WhatsApp flow below.
-      setIsSending(false);
-
-      // Show a brief toast and navigate to the bill page / bill modal
-      // Since we can't easily open a modal from here without state management,
-      // we'll redirect to the bill page which renders the same receipt.
-      // The bill page will have "Download Bill" and "Send to WhatsApp" actions.
-      // For now, just set local state to indicate success.
-      setFormError('');
-
-      // Reset photo state
-      setLocalPhotoPreview(null);
-      setLocalHasPhoto(false);
-    } catch (err) {
-      setFormError(
-        err instanceof Error
-          ? err.message
-          : 'Could not save order. Please try again.'
-      );
-      setIsSending(false);
-    }
+    // Route submission through parent onSendOrder handler
+    onSendOrder(order);
   };
 
   const handleStartNewOrder = () => {
@@ -261,7 +214,7 @@ export function CustomCakePage({
     setFormError('');
     setPictureError('');
     setPictureStatus('');
-    setPictureFile(null);
+    
     setPicturePreview('');
     setUploadedPicture(null);
     setUploadSessionId(crypto.randomUUID());
@@ -278,14 +231,204 @@ export function CustomCakePage({
   };
 
   return (
-    <div className="space-y-6">
+    <div id="custom" className="space-y-6 scroll-mt-24">
       {/* Custom Cake Builder Form */}
       <form
         onSubmit={handleSubmit}
         className="lg:col-span-8 space-y-6"
         noValidate
       >
-        {/* Flavour, Weight, Toppings etc. omitted for brevity - same as before */}
+                {/* Flavour, Weight, Toppings etc. */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
+              Flavour
+            </label>
+            <select
+              id="custom-flavour"
+              value={selectedFlavourId}
+              onChange={(e) => setSelectedFlavourId(e.target.value)}
+              disabled={isSending}
+              className="w-full rounded-xl border border-[#E2D7C8] p-2 bg-[#F9F6F1] text-[#3D1F16] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
+            >
+              <option value="" disabled>{selectedFlavour?.name || 'Select a flavour'}</option>
+              {activeFlavours.map((option) => (
+                <option key={option.id} value={option.id} className="font-medium">
+                  {option.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
+              Weight / Size
+            </label>
+            <select
+              id="custom-weight"
+              value={selectedWeightId}
+              onChange={(e) => setSelectedWeightId(e.target.value)}
+              disabled={isSending}
+              className="w-full rounded-xl border border-[#E2D7C8] p-2 bg-[#F9F6F1] text-[#3D1F16] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
+            >
+              <option value="" disabled>{selectedWeight?.name || 'Select a size'}</option>
+              {activeWeights.map((option) => (
+                <option key={option.id} value={option.id} className="font-medium">
+                  {option.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
+              Toppings
+            </label>
+            <div className="space-y-2">
+              {activeToppings.map((option) => (
+                <label key={option.id} className="flex items-start gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={selectedToppingIds.includes(option.id)}
+                    onChange={(e) => {
+                      const newIds = selectedToppingIds.includes(option.id)
+                        ? selectedToppingIds.filter((id) => id !== option.id)
+                        : [...selectedToppingIds, option.id];
+                      setSelectedToppingIds(newIds);
+                    }}
+                    className="rounded border-[#6E4A3A] bg-[#F9F6F1] focus-visible:ring-2"
+                  />
+                  <span className="flex-1 text-[#3D1F16]">
+                    {option.name}{option.price > 0 && (
+                      <span className="text-[10px] text-[#6B5E55]">+{formatCurrency(option.price, currencySymbol)}</span>
+                    )}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
+            Eggless
+          </label>
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={isEggless}
+              onChange={(e) => setIsEggless(e.target.checked)}
+              disabled={isSending}
+              className="rounded border-[#6E4A3A] bg-[#F9F6F1] w-4 h-4 focus-visible:ring-2"
+            />
+            <span className="text-[#3D1F16] font-medium">Eggless available</span>
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
+            Occasion
+          </label>
+          <select
+            id="custom-occasion"
+            value={occasion}
+            onChange={(e) => setOccasion(e.target.value)}
+            disabled={isSending}
+            className="w-full rounded-xl border border-[#E2D7C8] p-2 bg-[#F9F6F1] text-[#3D1F16] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
+          >
+            <option value="" disabled>{occasion || 'Select occasion'}</option>
+            {customizations.occasions.map((opt) => (
+              <option key={opt} value={opt} className="font-medium">
+                {opt}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="mt-4">
+          <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
+            Required Date
+          </label>
+          <input
+            type="date"
+            value={requiredDate}
+            onChange={(e) => setRequiredDate(e.target.value)}
+            disabled={isSending}
+            className="w-full rounded-xl border border-[#E2D7C8] p-2 bg-[#F9F6F1] text-[#3D1F16] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
+            min={minimumOrderDate(customizations.minNoticeDays)}
+          />
+        </div>
+
+        <div className="mt-4">
+          <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
+            Message on Cake
+          </label>
+          <textarea
+            rows={2}
+            value={cakeMessage}
+            onChange={(e) => setCakeMessage(e.target.value)}
+            disabled={isSending}
+            className="w-full rounded-xl border border-[#E2D7C8] p-2 bg-[#F9F6F1] text-[#3D1F16] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] placeholder-text-[#6B5E55]"
+            placeholder="e.g. Happy Birthday!"
+          ></textarea>
+        </div>
+
+        <div className="mt-4">
+          <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
+            Full Name
+          </label>
+          <input
+            value={customerName}
+            onChange={(e) => setCustomerName(e.target.value)}
+            disabled={isSending}
+            className="w-full rounded-xl border border-[#E2D7C8] p-2 bg-[#F9F6F1] text-[#3D1F16] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
+            placeholder="e.g. Rajesh Patel"
+          />
+        </div>
+
+        <div className="mt-4">
+          <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
+            Phone / WhatsApp
+          </label>
+          <input
+            type="tel"
+            value={customerPhone}
+            onChange={(e) => setCustomerPhone(e.target.value)}
+            disabled={isSending}
+            className="w-full rounded-xl border border-[#E2D7C8] p-2 bg-[#F9F6F1] text-[#3D1F16] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
+            placeholder="+91 98765 43210"
+          />
+        </div>
+
+        <div className="mt-4">
+          <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
+            Fulfillment
+          </label>
+          <select
+            id="custom-fulfillment"
+            value={fulfillment}
+            onChange={(e) => setFulfillment(e.target.value)}
+            disabled={isSending}
+            className="w-full rounded-xl border border-[#E2D7C8] p-2 bg-[#F9F6F1] text-[#3D1F16] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
+          >
+            <option value="Store Pickup" selected>Store Pickup</option>
+            <option value="Home Delivery">Home Delivery</option>
+          </select>
+        </div>
+
+        <div className="mt-4">
+          <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
+            Delivery Address (Home Delivery only)
+          </label>
+          <textarea
+            rows={2}
+            value={deliveryAddress}
+            onChange={(e) => setDeliveryAddress(e.target.value)}
+            disabled={fulfillment !== 'Home Delivery'}
+            className="w-full rounded-xl border border-[#E2D7C8] p-2 bg-[#F9F6F1] text-[#3D1F16] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
+            placeholder="Street, Landmark, City, Pin Code"
+          ></textarea>
+        </div>
 
         {/* Step 5: Reference Cake Picture (Local Only) */}
         <div className="bg-[#F9F6F1] border border-[#E2D7C8] p-6">
@@ -293,9 +436,7 @@ export function CustomCakePage({
             5. Reference Cake Picture (Optional)
           </h3>
           <p className="text-xs text-[#6B5E55] mb-4 leading-relaxed">
-            Upload one picture of the cake design you want. It stays private, is not saved
-            with your order, and is removed automatically within 24 hours. You will attach it
-            in WhatsApp before sending your order.
+            Preview ready — attach this photo once WhatsApp opens (kept locally on your device, not uploaded).
           </p>
 
           <div className="flex flex-col sm:flex-row gap-4">
@@ -332,7 +473,7 @@ export function CustomCakePage({
                 </p>
               </div>
 
-              {pictureFile && !handoff && (
+              {localHasPhoto && (
                 <button
                   type="button"
                   onClick={handleRemovePicture}
@@ -356,22 +497,23 @@ export function CustomCakePage({
           </div>
         </div>
 
-        {/* Step 6: Confirm Order */}
-        <div>
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={isSending}
-            className="w-full py-3.5 px-5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] text-[#F9F6F1] text-xs font-bold uppercase tracking-[0.1em] flex items-center justify-center gap-2 transition-colors shadow-sm"
-          >
-            {isSending ? (
-              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <MessageCircle className="w-4 h-4" aria-hidden="true" />
-            )}
-            <span>{isSending ? 'Saving…' : 'Confirm Order'}</span>
-          </button>
-        </div>
+        {/* Step 6: Confirm Order -->
+          formError rendered visibly above, single Confirm Order button */}
+        {formError && <p className="text-[11px] text-[#E63946] mb-2">{formError}</p>}
+
+        <button
+          type="button"
+          onClick={handleSubmit}
+          disabled={isSending}
+          className="w-full py-3.5 px-5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] text-[#F9F6F1] text-xs font-bold uppercase tracking-[0.1em] flex items-center justify-center gap-2 transition-colors shadow-sm"
+        >
+          {isSending ? (
+            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <MessageCircle className="w-4 h-4" aria-hidden="true" />
+          )}
+          <span>{isSending ? 'Saving…' : 'Confirm Order'}</span>
+        </button>
       </form>
 
       {/* Step 7: Order Summary & Handoff */}

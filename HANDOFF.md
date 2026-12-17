@@ -1,5 +1,6 @@
 # Handoff
 - Live URL: https://the-bake-box.thebakebox08.workers.dev
+- Stack: Cloudflare Worker + Workers Assets (`the-bake-box`); Supabase Postgres and private Storage (`pkoroigwgsinhudghews`); manual WhatsApp handoff through `wa.me`. Meta Cloud API direct delivery is active when `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN` are set, with `wa.me` fallback otherwise.
 - Stack: Cloudflare Worker + Workers Assets (`the-bake-box`); Supabase Postgres and private Storage (`pkoroigwgsinhudghews`); manual WhatsApp handoff through `wa.me`.
 - Deployment: commit `7ceb249`; Worker version `7f51d65f-78b2-4e24-b799-4af3efd29397`. Latest local changes are not committed or deployed.
 - Database: migration `cake_picture_storage` is applied; bucket `cake-reference-images` is private, 5 MB max, JPEG/PNG/WebP; session/cleanup tables are service-role only.

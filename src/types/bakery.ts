@@ -138,6 +138,43 @@ export interface OrderPayload extends CheckoutDetails {
   type: string;
   items: OrderItemPayload[];
   total: number;
+  hasReferencePhoto?: boolean;
+}
+
+export interface ReceiptOrderItem {
+  name: string;
+  quantity: number;
+  unitPrice: number;
+}
+
+export interface ReceiptOrder {
+  id: string;
+  ref: string;
+  createdAt: string;
+  type: string;
+  fulfillment: string;
+  requiredDate: string;
+  items: ReceiptOrderItem[];
+  total: number;
+  hasReferencePhoto: boolean;
+}
+
+export interface ReceiptOrderItem {
+  name: string;
+  quantity: number;
+  unitPrice: number;
+}
+
+export interface ReceiptOrder {
+  id: string;
+  ref: string;
+  createdAt: string;
+  type: string;
+  fulfillment: string;
+  requiredDate: string;
+  items: ReceiptOrderItem[];
+  total: number;
+  hasReferencePhoto: boolean;
 }
 
 export type OrderStatus = 'Pending' | 'Confirmed' | 'Preparing' | 'Ready' | 'Completed';

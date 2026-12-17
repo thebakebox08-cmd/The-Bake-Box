@@ -246,6 +246,7 @@ export function buildOrderPayload(params: {
   details: CheckoutDetails;
   type?: string;
   ref?: string;
+  hasReferencePhoto?: boolean;
 }): OrderPayload {
   const items = params.cart.slice(0, BLUEPRINT_LIMITS.maxOrderItems).map((item) => ({
     name: item.name.slice(0, 160),
@@ -275,6 +276,7 @@ export function buildOrderPayload(params: {
     notes: params.details.notes.trim().slice(0, BLUEPRINT_LIMITS.maxOrderNotes),
     items,
     total,
+    hasReferencePhoto: params.hasReferencePhoto,
   };
 }
 

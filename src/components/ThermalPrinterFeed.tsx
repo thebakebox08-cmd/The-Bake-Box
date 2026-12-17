@@ -23,7 +23,7 @@ import {
   stopPrinterSound,
 } from '../lib/printerSound';
 
-const DETACH_DURATION_MS = 350;
+const DETACH_DURATION_MS = 450;
 
 type PrintPhase = 'ready' | 'feeding' | 'detaching' | 'settled';
 
@@ -218,6 +218,12 @@ export function ThermalPrinterFeed({
           isPrinting ? 'overflow-hidden' : 'overflow-visible'
         }`}
       >
+        {isPrinting && (
+          <div
+            className="pointer-events-none absolute inset-x-2 bottom-0 z-20 h-4 bg-gradient-to-t from-black/50 to-transparent"
+            aria-hidden="true"
+          />
+        )}
         <div
           ref={feedRef}
           className={`receipt-feed mx-auto w-full max-w-[326px] ${
@@ -309,7 +315,7 @@ export function ThermalPrinterFeed({
                 <button
                   type="button"
                   onClick={handleReplay}
-                  className="h-7 border border-[#3A2B24] bg-[#241B17] px-3 font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[#E6DCD0] transition-colors hover:border-[#6E5C52] hover:bg-[#2F231E] active:translate-y-[1px]"
+                  className="h-7 rounded-full border border-[#3A2B24] bg-[#241B17] px-3.5 font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[#E6DCD0] transition-colors hover:border-[#6E5C52] hover:bg-[#2F231E] active:translate-y-[1px]"
                 >
                   FEED
                 </button>

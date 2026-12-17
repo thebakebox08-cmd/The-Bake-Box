@@ -4,7 +4,7 @@
  * audio is unavailable, blocked by autoplay policy, or reduced motion is on.
  */
 
-export const PRINTER_FEED_DURATION_MS = 4000;
+export const PRINTER_FEED_DURATION_MS = 9500;
 
 export interface PrinterAudioEnvironment {
   createContext?: () => AudioContext;
@@ -150,19 +150,19 @@ export function playPrinterFeedSound(env?: PrinterAudioEnvironment): () => void 
     const feedStart = context.currentTime + 0.015;
     const feedSeconds = PRINTER_FEED_DURATION_MS / 1000;
 
-    // 22 rhythmic stepper-motor ticks + whirs aligned to the stepped feed.
-    const stepCount = 22;
+    // 48 rhythmic stepper-motor ticks + whirs aligned to the 9.5s stepped feed.
+    const stepCount = 48;
     for (let i = 0; i < stepCount; i += 1) {
-      const fraction = 0.015 + (i / stepCount) * 0.91;
+      const fraction = 0.015 + (i / stepCount) * 0.92;
       const at = feedStart + fraction * feedSeconds;
       // Stepped motor whir.
-      scheduleOscillator(context, sources, nodes, 'sawtooth', 90 + (i % 3) * 4, at, 0.075, 0.045);
+      scheduleOscillator(context, sources, nodes, 'sawtooth', 90 + (i % 3) * 4, at, 0.075, 0.042);
       // Crisp thermal head / stepper tick.
-      scheduleOscillator(context, sources, nodes, 'square', 1780 + (i % 2) * 140, at, 0.022, 0.024);
+      scheduleOscillator(context, sources, nodes, 'square', 1780 + (i % 2) * 140, at, 0.022, 0.022);
     }
 
-    // Crisp paper tear right as the receipt clears the slot.
-    schedulePaperTear(context, sources, nodes, feedStart + feedSeconds * 0.95);
+    // Crisp paper tear right as the receipt clears the slot (~9.5s).
+    schedulePaperTear(context, sources, nodes, feedStart + feedSeconds * 0.96);
 
     let cleaned = false;
     const cleanup = () => {

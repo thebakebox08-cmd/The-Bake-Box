@@ -94,13 +94,13 @@ h4,
 }
 
 .receipt-feed.is-printing {
-  animation: thermalFeedUp 4000ms steps(44, end) both;
+  animation: thermalFeedUp 9500ms steps(88, end) both;
 }
 
 .receipt-feed.is-detached {
-  transform: translateY(-10px) rotate(-2.5deg);
-  transition: transform 350ms cubic-bezier(0.22, 1, 0.36, 1), filter 350ms ease;
-  filter: drop-shadow(0 22px 34px rgba(0, 0, 0, 0.55));
+  transform: translateY(-12px) rotate(-2.75deg);
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1), filter 420ms ease;
+  filter: drop-shadow(0 24px 36px rgba(0, 0, 0, 0.58));
 }
 
 .receipt-feed.is-settled {

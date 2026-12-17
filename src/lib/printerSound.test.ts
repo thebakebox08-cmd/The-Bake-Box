@@ -193,11 +193,11 @@ test('playPrinterFeedSound schedules stepped motor buzzes, clicks, and a finishi
     (entry) => entry.kind.startsWith('noise:') && !entry.kind.startsWith('noise-stop:')
   );
 
-  // Twenty-two stepped motor pulses: one sawtooth buzz + one crisp click per step.
-  assert.equal(oscillatorStarts.length, 44);
+  // Forty-eight stepped motor pulses: one sawtooth buzz + one crisp click per step.
+  assert.equal(oscillatorStarts.length, 96);
   assert.equal(noiseStarts.length, 1);
   const firstMotors = oscillatorStarts.filter((_, index) => index % 2 === 0);
-  assert.equal(firstMotors.length, 22);
+  assert.equal(firstMotors.length, 48);
   for (let i = 1; i < firstMotors.length; i += 1) {
     assert.ok(firstMotors[i].at > firstMotors[i - 1].at);
   }

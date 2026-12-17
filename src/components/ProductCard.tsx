@@ -22,158 +22,66 @@ export function ProductCard({
   const isOutOfStock = product.isAvailable === false;
   const price = getStartingPrice(product);
   const weight = getWeightLabel(product);
-
-  if (compact) {
-    return (
-      <div className="bg-[#F9F6F1] border border-[#E5DACB] flex flex-col overflow-hidden h-full transition-shadow hover:shadow-md">
-        <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#E7DDD0]">
-          <BakeryImage
-            src={product.image}
-            alt={product.name}
-            className={`w-full h-full object-cover transition-transform duration-500 ${
-              isOutOfStock ? 'grayscale opacity-65' : 'hover:scale-105'
-            }`}
-          />
-
-          <div className="absolute top-2 left-2 flex items-center gap-1">
-            <VegIndicator eggless={product.egglessEnabled} />
-          </div>
-
-          {weight && !isOutOfStock && (
-            <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-full bg-[#3D1F16]/80 text-[#F9F6F1] text-[10px] font-semibold backdrop-blur-xs">
-              {weight}
-            </span>
-          )}
-
-          {isOutOfStock && (
-            <div className="absolute inset-0 bg-[#3D1F16]/40 flex items-center justify-center p-2">
-              <span className="px-2.5 py-1 rounded-full bg-[#F9F6F1] text-[#6B5E55] text-[10px] font-bold uppercase tracking-wider shadow">
-                Out of Stock
-              </span>
-            </div>
-          )}
-        </div>
-
-        <div className="p-2.5 sm:p-3.5 flex-1 flex flex-col justify-between gap-2">
-          <div>
-            <button
-              type="button"
-              onClick={onAdd}
-              disabled={isOutOfStock}
-              title={product.name}
-              className="font-heading text-left text-xs sm:text-sm font-bold text-[#3D1F16] leading-snug line-clamp-1 hover:underline disabled:no-underline"
-            >
-              {product.name}
-            </button>
-            <p className="text-[11px] sm:text-xs text-[#6B5E55] leading-snug mt-0.5 line-clamp-1 sm:line-clamp-2">
-              {product.description}
-            </p>
-          </div>
-
-          <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-[#ECE2D5]">
-            <span className="font-heading text-xs sm:text-sm font-extrabold text-[#4A251B] tabular-nums">
-              {formatINR(price, currencySymbol)}
-            </span>
-
-            {isOutOfStock ? (
-              <span className="text-[10px] font-bold uppercase tracking-wide text-[#9A8B7E]">
-                Unavailable
-              </span>
-            ) : cartItem ? (
-              <button
-                type="button"
-                onClick={onAdd}
-                className="px-3 py-1 rounded-full bg-[#EFE8DE] border border-[#D8CBB9] text-[10px] font-bold text-[#4A251B] tabular-nums hover:bg-[#E4D9CA] transition-colors"
-                aria-label={`${cartItem.quantity} in box — edit ${product.name}`}
-              >
-                {cartItem.quantity} in box
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onAdd}
-                className="inline-flex items-center gap-0.5 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] text-[#F9F6F1] text-[10px] sm:text-[11px] font-bold tracking-wider uppercase transition-colors"
-              >
-                <Plus className="w-3 h-3" aria-hidden="true" />
-                <span>Add</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const specLine = [product.egglessEnabled ? 'Eggless' : 'Contains Egg', weight]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
-    <div className="bg-[#F9F6F1] border border-[#E5DACB] flex flex-col overflow-hidden transition-shadow hover:shadow-md">
+    <div className="flex h-full flex-col overflow-hidden border border-[#E2D7C8] bg-[#F9F6F1] transition-shadow hover:shadow-md">
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#E7DDD0]">
         <BakeryImage
           src={product.image}
           alt={product.name}
-          className={`w-full h-full object-cover transition-transform duration-500 ${
+          className={`h-full w-full object-cover transition-transform duration-500 ${
             isOutOfStock ? 'grayscale opacity-65' : 'hover:scale-105'
           }`}
         />
 
-        <div className="absolute top-3 left-3 flex items-center gap-1.5">
+        <div className="absolute left-2 top-2">
           <VegIndicator eggless={product.egglessEnabled} />
-          {product.egglessEnabled && (
-            <span className="px-2 py-0.5 rounded-full bg-[#F9F6F1]/95 text-[#2E7D32] text-[10px] font-bold uppercase tracking-wider shadow-sm">
-              Eggless
-            </span>
-          )}
         </div>
 
         {isOutOfStock && (
-          <div className="absolute inset-0 bg-[#3D1F16]/35 flex items-center justify-center">
-            <span className="px-4 py-1.5 rounded-full bg-[#F9F6F1] text-[#6B5E55] text-xs font-bold uppercase tracking-wider shadow">
+          <div className="absolute inset-0 flex items-center justify-center bg-[#120D0B]/45 p-2">
+            <span className="bg-[#F9F6F1] px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#5C4A3E]">
               Out of Stock
             </span>
           </div>
         )}
       </div>
 
-      <div className="p-5 flex-1 flex flex-col justify-between">
+      <div className={`flex flex-1 flex-col justify-between gap-2.5 ${compact ? 'p-3' : 'p-3.5 sm:p-4'}`}>
         <div>
-          <div className="flex items-start justify-between gap-2 mb-1.5">
-            <button
-              type="button"
-              onClick={onAdd}
-              disabled={isOutOfStock}
-              className="font-heading text-left text-base font-bold text-[#3D1F16] leading-snug hover:underline disabled:no-underline"
-            >
+          <button
+            type="button"
+            disabled={isOutOfStock}
+            onClick={onAdd}
+            className="text-left focus:outline-none disabled:cursor-not-allowed"
+          >
+            <h3 className="line-clamp-2 font-heading text-sm font-bold leading-snug text-[#120D0B] sm:text-[15px]">
               {product.name}
-            </button>
-            <span className="font-heading text-base font-extrabold text-[#4A251B] tabular-nums shrink-0">
-              {formatINR(price, currencySymbol)}
-            </span>
-          </div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9A8575] mb-2">
-            {product.category}
-            {weight ? ` • ${weight}` : ''}
-          </p>
-          <p className="text-xs sm:text-sm text-[#6B5E55] leading-relaxed mb-5">
-            {product.description}
+            </h3>
+          </button>
+          <p className="mt-1 truncate font-mono text-[10px] uppercase tracking-[0.08em] text-[#8C6D58]">
+            {specLine}
           </p>
         </div>
 
-        {isOutOfStock ? (
+        <div className="flex items-center justify-between gap-2 border-t border-[#E5DACB] pt-2.5">
+          <span className="font-mono text-sm font-bold tabular-nums text-[#120D0B]">
+            {formatINR(price, currencySymbol)}
+          </span>
           <button
             type="button"
-            disabled
-            className="w-full py-2.5 rounded-full bg-[#E5DDD2] text-[#8F8075] text-xs font-bold uppercase tracking-wider cursor-not-allowed"
-          >
-            Currently Unavailable
-          </button>
-        ) : (
-          <button
-            type="button"
+            disabled={isOutOfStock}
             onClick={onAdd}
-            className="w-full py-2.5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] text-[#F9F6F1] text-xs font-bold tracking-[0.1em] uppercase transition-colors"
+            aria-label={`Select ${product.name}`}
+            className="inline-flex min-h-9 items-center gap-1 bg-[#120D0B] px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-[#F9F6F1] transition-colors hover:bg-[#3D1F16] disabled:cursor-not-allowed disabled:opacity-45"
           >
-            {cartItem ? 'Edit in Box' : 'Customize & Add'}
+            <Plus className="h-3 w-3" aria-hidden="true" />
+            <span>{cartItem ? `In Box (${cartItem.quantity})` : 'Order'}</span>
           </button>
-        )}
+        </div>
       </div>
     </div>
   );

@@ -215,15 +215,21 @@ export default {
 
     const response = await env.ASSETS.fetch(request);
 
-    // Workers Assets serves the SPA shell for unknown paths. The app has no
-    // client-side routes, so a fallback hit for anything except the root is a
-    // soft 404. Convert it to a real 404 to keep crawlers and users honest.
-    const isRoot = url.pathname === '/' || url.pathname === '/index.html';
+    // Workers Assets serves the SPA shell for unknown paths. Allow the 4
+    // client-side storefront routes (/, /menu, /custom, /info) and return 404
+    // for actual unknown paths to keep crawlers and users honest.
+    const normalizedPath = url.pathname.replace(/\/+$/, '') || '/';
+    const isSpaRoute =
+      normalizedPath === '/' ||
+      normalizedPath === '/index.html' ||
+      normalizedPath === '/menu' ||
+      normalizedPath === '/custom' ||
+      normalizedPath === '/info';
     const isFallback =
       response.status === 200 &&
       (response.headers.get('content-type') || '').startsWith('text/html');
 
-    if (!isRoot && isFallback) {
+    if (!isSpaRoute && isFallback) {
       return new Response(NOT_FOUND_HTML, {
         status: 404,
         headers: { 'Content-Type': 'text/html; charset=utf-8', ...SECURITY_HEADERS },

@@ -3,22 +3,24 @@ import type { User } from '@supabase/supabase-js';
 import {
   AlertCircle,
   ArrowLeft,
+  CakeSlice,
   Clock,
   Facebook,
+  Home,
+  Info,
   Instagram,
   Loader2,
   Lock,
   MessageCircle,
   Phone,
   ShoppingBag,
+  UtensilsCrossed,
   X,
-  Menu as MenuIcon,
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { AboutContactPage } from './components/AboutContactPage';
 import { BakeryEmblem, BrandLogo } from './components/Brand';
 import { CartDrawer } from './components/CartDrawer';
-import { CraftAndFooter } from './components/CraftAndFooter';
 import { CustomCakePage } from './components/CustomCakePage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomePage } from './components/HomePage';
@@ -276,13 +278,30 @@ function StorefrontApp() {
   const [authUser, setAuthUser] = useState<User | null>(null);
 
   const [route, setRoute] = useState<string>(currentRoute);
+  type StorePath = '/' | '/menu' | '/custom' | '/info';
+  const getStorePath = (): StorePath => {
+    const p = window.location.pathname.replace(/\/+$/, '') || '/';
+    if (p === '/menu' || p === '/custom' || p === '/info') return p;
+    const h = window.location.hash.replace(/^#/, '');
+    if (h === 'menu') return '/menu';
+    if (h === 'custom') return '/custom';
+    if (h === 'contact') return '/info';
+    return '/';
+  };
+  const [activePath, setActivePath] = useState<StorePath>(getStorePath);
+  const navigateStore = useCallback((path: StorePath) => {
+    if (window.location.pathname !== path) {
+      window.history.pushState({}, '', path);
+    }
+    setActivePath(path);
+    window.scrollTo(0, 0);
+  }, []);
   const [receiptModal, setReceiptModal] = useState<{
     open: boolean;
     order: ReceiptOrder | null;
   } | null>(null);
   const [selectedItem, setSelectedItem] = useState<Product | null>(null);
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const [cart, setCart] = useState<CartItem[]>(readStoredCart);
   const [cartOpen, setCartOpen] = useState(false);
@@ -319,10 +338,17 @@ function StorefrontApp() {
   useEffect(() => {
     const onHashChange = () => {
       setRoute(currentRoute());
-      setMobileNavOpen(false);
+    };
+    const onPopState = () => {
+      setActivePath(getStorePath());
+      window.scrollTo(0, 0);
     };
     window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener('popstate', onPopState);
+    };
   }, []);
 
   // Admin-only UI is never served to anonymous visitors: the chunk is imported
@@ -582,32 +608,43 @@ function StorefrontApp() {
 
       {/* MAIN STICKY NAVBAR */}
       <header className="sticky top-0 z-40 bg-[#EFE8DE]/95 backdrop-blur-md border-b border-[#E2D7C8]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
-          <a href="#home" className="flex items-center focus:outline-none group" aria-label="THE BAKE BOX home">
-            <BrandLogo className="h-11 sm:h-12 w-auto transition-transform group-hover:scale-[1.02]" />
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <a
+            href="/"
+            onClick={(e) => {
+              e.preventDefault();
+              navigateStore('/');
+            }}
+            className="flex items-center focus:outline-none group"
+            aria-label="THE BAKE BOX home"
+          >
+            <BrandLogo className="h-10 w-auto sm:h-11 transition-transform group-hover:scale-[1.02]" />
           </a>
 
           <nav
             aria-label="Primary"
             className="hidden md:flex items-center gap-7 text-xs font-semibold tracking-[0.12em] uppercase text-[#5C4A3E]"
           >
-            {[
-              { href: '#home', label: 'Home' },
-              { href: '#menu', label: 'Cake Menu' },
-              { href: '#custom', label: 'Custom Cake' },
-              { href: '#craft', label: 'Our Craft' },
-              { href: '#contact', label: 'About & Visit' },
-            ].map((link) => (
+            {(
+              [
+                { path: '/', label: 'Home' },
+                { path: '/menu', label: 'Menu' },
+                { path: '/custom', label: 'Custom' },
+                { path: '/info', label: 'Info' },
+              ] as const
+            ).map((link) => (
               <a
-                key={link.href}
-                href={link.href}
-                onClick={() => {
-                  if (link.href === '#menu') setSelectedCategory('All');
+                key={link.path}
+                href={link.path}
+                onClick={(e) => {
+                  e.preventDefault();
+                  if (link.path === '/menu') setSelectedCategory('All');
+                  navigateStore(link.path);
                 }}
                 className={`py-1 transition-colors border-b-2 ${
-                  route === link.href.slice(1)
-                    ? 'text-[#3D1F16] border-[#6E4A3A]'
-                    : 'border-transparent hover:text-[#3D1F16]'
+                  activePath === link.path
+                    ? 'text-[#120D0B] border-[#120D0B]'
+                    : 'border-transparent hover:text-[#120D0B]'
                 }`}
               >
                 {link.label}
@@ -615,112 +652,98 @@ function StorefrontApp() {
             ))}
           </nav>
 
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => setCartOpen(true)}
-              className="relative p-2.5 rounded-full bg-[#F9F6F1] border border-[#E2D7C8] text-[#4A251B] hover:border-[#6E4A3A] transition-colors"
+              className="relative p-2.5 bg-[#F9F6F1] border border-[#E2D7C8] text-[#120D0B] hover:border-[#120D0B] transition-colors"
               aria-label={`Open cart, ${cartBadge} item${cartBadge === 1 ? '' : 's'}`}
             >
               <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
               {cartBadge > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-[#6E4A3A] text-[#F9F6F1] text-[11px] font-bold flex items-center justify-center tabular-nums">
+                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 bg-[#120D0B] text-[#F9F6F1] text-[10px] font-mono font-bold flex items-center justify-center tabular-nums">
                   {cartBadge}
                 </span>
               )}
             </button>
-
-            <a
-              href="#menu"
-              className="hidden sm:inline-flex items-center justify-center px-6 py-2.5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] text-[#F9F6F1] text-xs font-bold tracking-[0.1em] uppercase transition-colors shadow-sm"
-            >
-              Order Now
-            </a>
-
-            <button
-              type="button"
-              onClick={() => setMobileNavOpen((prev) => !prev)}
-              className="md:hidden p-2.5 rounded-full bg-[#F9F6F1] border border-[#E2D7C8] text-[#4A251B]"
-              aria-label="Toggle menu"
-              aria-expanded={mobileNavOpen}
-            >
-              {mobileNavOpen ? (
-                <X className="w-5 h-5" aria-hidden="true" />
-              ) : (
-                <MenuIcon className="w-5 h-5" aria-hidden="true" />
-              )}
-            </button>
           </div>
         </div>
-
-        {mobileNavOpen && (
-          <div className="md:hidden bg-[#F9F6F1] border-t border-[#E2D7C8] px-4 py-4 space-y-1.5 shadow-lg">
-            {[
-              { href: '#home', label: 'Home' },
-              { href: '#menu', label: 'Cake Menu' },
-              { href: '#custom', label: 'Custom Cake Builder' },
-              { href: '#craft', label: 'Our Craft' },
-              { href: '#faq', label: 'FAQ' },
-              { href: '#contact', label: 'About & Visit Us' },
-            ].map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                onClick={() => {
-                  setMobileNavOpen(false);
-                  if (item.href === '#menu') setSelectedCategory('All');
-                }}
-                className="block w-full text-left px-4 py-3 rounded-xl text-sm font-semibold text-[#6B5E55] hover:bg-[#EFE8DE]/60"
-              >
-                {item.label}
-              </a>
-            ))}
-            <button
-              type="button"
-              onClick={() => {
-                setMobileNavOpen(false);
-                goToAdmin();
-              }}
-              className="w-full text-left px-4 py-3 rounded-xl text-sm font-semibold text-[#6B5E55] hover:bg-[#EFE8DE]/60"
-            >
-              Baker Admin Panel
-            </button>
-          </div>
-        )}
       </header>
 
-      <main>
-        <HomePage
-          settings={storeSettings}
-          categories={categories}
-          products={menuProducts}
-          cart={cart}
-          isPaused={cartOpen || Boolean(selectedItem)}
-          onSelectProduct={setSelectedItem}
-        />
+      <main className="pb-20 md:pb-10">
+        {activePath === '/' && (
+          <HomePage
+            settings={storeSettings}
+            categories={categories}
+            products={menuProducts}
+            cart={cart}
+            isPaused={cartOpen || Boolean(selectedItem)}
+            onSelectProduct={setSelectedItem}
+            onNavigate={navigateStore}
+          />
+        )}
 
-        <MenuPage
-          products={menuProducts}
-          categories={categories}
-          currencySymbol={storeSettings.currencySymbol}
-          cart={cart}
-          selectedCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
-          onSelectProduct={setSelectedItem}
-          isPaused={cartOpen || Boolean(selectedItem)}
-        />
+        {activePath === '/menu' && (
+          <MenuPage
+            products={menuProducts}
+            categories={categories}
+            currencySymbol={storeSettings.currencySymbol}
+            cart={cart}
+            selectedCategory={selectedCategory}
+            onSelectCategory={setSelectedCategory}
+            onSelectProduct={setSelectedItem}
+            isPaused={cartOpen || Boolean(selectedItem)}
+          />
+        )}
 
-        <CustomCakePage
-          customizations={studioSettings}
-          settings={storeSettings}
-          onAddToCart={handleAddToCart}
-          onSendOrder={handleCustomCakeOrder}
-        />
+        {activePath === '/custom' && (
+          <CustomCakePage
+            customizations={studioSettings}
+            settings={storeSettings}
+            onAddToCart={handleAddToCart}
+            onSendOrder={handleCustomCakeOrder}
+          />
+        )}
 
-        <CraftAndFooter storeSettings={storeSettings} onOpenAdmin={goToAdmin} />
-
-        <AboutContactPage settings={storeSettings} />
+        {activePath === '/info' && <AboutContactPage settings={storeSettings} />}
       </main>
+
+      {/* Mobile Fixed Bottom Navigation (hidden when any modal is open) */}
+      {!(receiptModal?.open || Boolean(selectedItem) || cartOpen) && (
+        <nav
+          aria-label="Mobile navigation"
+          className="fixed bottom-0 inset-x-0 z-40 grid grid-cols-4 border-t border-[#E2D7C8] bg-[#F9F6F1]/95 backdrop-blur-md md:hidden"
+        >
+          {(
+            [
+              { path: '/', label: 'Home', Icon: Home },
+              { path: '/menu', label: 'Menu', Icon: UtensilsCrossed },
+              { path: '/custom', label: 'Custom', Icon: CakeSlice },
+              { path: '/info', label: 'Info', Icon: Info },
+            ] as const
+          ).map(({ path, label, Icon }) => {
+            const isActive = activePath === path;
+            return (
+              <button
+                key={path}
+                type="button"
+                onClick={() => {
+                  if (path === '/menu') setSelectedCategory('All');
+                  navigateStore(path);
+                }}
+                className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[10px] font-mono font-bold uppercase tracking-[0.08em] transition-colors border-t-2 ${
+                  isActive
+                    ? 'border-[#120D0B] text-[#120D0B]'
+                    : 'border-transparent text-[#8C6D58]'
+                }`}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
 
       <CartDrawer
         open={cartOpen}

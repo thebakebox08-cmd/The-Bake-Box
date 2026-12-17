@@ -64,6 +64,7 @@ export function ThermalPrinterFeed({
   onPrintComplete,
 }: ThermalPrinterFeedProps): ReactNode {
   const [phase, setPhase] = useState<PrintPhase>('ready');
+  const [hasStarted, setHasStarted] = useState(() => variant === 'modal');
   const [printRun, setPrintRun] = useState(0);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState('');
@@ -105,6 +106,11 @@ export function ThermalPrinterFeed({
   }, [onPrintComplete]);
 
   useEffect(() => {
+    if (!hasStarted) {
+      setPhase('ready');
+      return;
+    }
+
     setPhase('ready');
 
     let frameA = 0;
@@ -138,13 +144,18 @@ export function ThermalPrinterFeed({
       window.clearTimeout(settleTimer);
       stopPrinterSound();
     };
-  }, [printRun]);
+  }, [printRun, hasStarted]);
 
-  const handleReplay = () => {
+  const handleStartPrint = () => {
     primePrinterAudio();
     setDownloadError('');
+    setHasStarted(true);
     setPhase('ready');
     setPrintRun((run) => run + 1);
+  };
+
+  const handleReplay = () => {
+    handleStartPrint();
   };
 
   const handleDownload = async () => {
@@ -303,6 +314,20 @@ export function ThermalPrinterFeed({
             </div>
           </div>
         </div>
+        </div>
+      )}
+
+      {/* Ready-to-print trigger on /bill/:id */}
+      {!hasStarted && (
+        <div className="relative z-30 mt-5 w-full max-w-[420px]">
+          <button
+            type="button"
+            onClick={handleStartPrint}
+            className="inline-flex min-h-12 w-full items-center justify-center gap-2 bg-[#F9F6F1] px-4 py-3 font-mono text-xs font-bold uppercase tracking-[0.14em] text-[#120D0B] shadow-[0_10px_24px_rgba(0,0,0,0.55)] transition-colors hover:bg-[#E7DDD0] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F9F6F1]"
+          >
+            <Power className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Print Bill</span>
+          </button>
         </div>
       )}
 

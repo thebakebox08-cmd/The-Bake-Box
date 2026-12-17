@@ -133,8 +133,13 @@ h4,
     scroll-behavior: auto;
   }
 
-  .receipt-feed {
-    transform: none;
+  .receipt-feed.is-printing {
+    animation-duration: 9500ms !important;
+  }
+
+  .receipt-feed.is-detached,
+  .receipt-feed.is-settled {
+    transition-duration: 420ms !important;
   }
 
   *,

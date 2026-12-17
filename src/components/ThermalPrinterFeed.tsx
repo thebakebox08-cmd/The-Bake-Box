@@ -63,17 +63,7 @@ export function ThermalPrinterFeed({
   variant = 'page',
   onPrintComplete,
 }: ThermalPrinterFeedProps): ReactNode {
-  const [reducedMotion, setReducedMotion] = useState(
-    () =>
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-  const [phase, setPhase] = useState<PrintPhase>(() =>
-    typeof window !== 'undefined' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      ? 'settled'
-      : 'ready'
-  );
+  const [phase, setPhase] = useState<PrintPhase>('ready');
   const [printRun, setPrintRun] = useState(0);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState('');
@@ -108,27 +98,13 @@ export function ThermalPrinterFeed({
       cancelled = true;
       observer?.disconnect();
     };
-  }, [printRun, reducedMotion, order]);
+  }, [printRun, order]);
 
   useEffect(() => {
     onPrintCompleteRef.current = onPrintComplete;
   }, [onPrintComplete]);
 
   useEffect(() => {
-    const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const handleChange = () => setReducedMotion(mql.matches);
-    handleChange();
-    mql.addEventListener('change', handleChange);
-    return () => mql.removeEventListener('change', handleChange);
-  }, []);
-
-  useEffect(() => {
-    if (reducedMotion) {
-      setPhase('settled');
-      onPrintCompleteRef.current?.();
-      return;
-    }
-
     setPhase('ready');
 
     let frameA = 0;
@@ -162,12 +138,12 @@ export function ThermalPrinterFeed({
       window.clearTimeout(settleTimer);
       stopPrinterSound();
     };
-  }, [printRun, reducedMotion]);
+  }, [printRun]);
 
   const handleReplay = () => {
     primePrinterAudio();
     setDownloadError('');
-    setPhase(reducedMotion ? 'settled' : 'ready');
+    setPhase('ready');
     setPrintRun((run) => run + 1);
   };
 
@@ -227,11 +203,11 @@ export function ThermalPrinterFeed({
         <div
           ref={feedRef}
           className={`receipt-feed mx-auto w-full max-w-[326px] ${
-            phase === 'feeding' && !reducedMotion
+            phase === 'feeding'
               ? 'is-printing'
-              : phase === 'detaching' && !reducedMotion
+              : phase === 'detaching'
                 ? 'is-detached'
-                : phase === 'settled' && !reducedMotion
+                : phase === 'settled'
                   ? 'is-settled'
                   : ''
           }`}

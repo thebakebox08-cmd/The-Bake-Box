@@ -12,6 +12,7 @@ import {
   getStoreWhatsAppNumber,
   handleCakePictureRequest,
   handleCakePictureSend,
+  normalizeWhatsAppNumber,
   purgeExpiredCakePictures,
 } from './workerCakePicture.js';
 
@@ -161,23 +162,28 @@ export default {
 
     // Handle POST /api/orders/:id (update existing order)
     if (url.pathname.startsWith('/api/orders/')) {
-      const orderId = url.pathname.slice('/api/orders/'.length);
+      const pathSuffix = url.pathname.slice('/api/orders/'.length);
+      if (!pathSuffix) {
+        return errorResponse('Order ID required in URL', 400);
+      }
+      // Extract orderId without /whatsapp or /download suffix
+      const orderId = pathSuffix.replace(/\/(whatsapp|download)$/, '');
       if (!orderId) {
         return errorResponse('Order ID required in URL', 400);
       }
 
       // Route /whatsapp BEFORE generic read
-      if (request.method === 'GET' && url.pathname === `/api/orders/${orderId}/whatsapp`) {
+      if (request.method === 'GET' && pathSuffix === `${orderId}/whatsapp`) {
         return handleOrderWhatsApp(request, env, orderId);
       }
 
       // Route /download BEFORE generic read
-      if (request.method === 'GET' && url.pathname === `/api/orders/${orderId}/download`) {
+      if (request.method === 'GET' && pathSuffix === `${orderId}/download`) {
         return handleOrderDownload(request, env, orderId);
       }
 
       // Generic GET /api/orders/:id (read order)
-      if (request.method === 'GET') {
+      if (request.method === 'GET' && pathSuffix === orderId) {
         return handleOrderRead(request, env, orderId);
       }
 
@@ -190,6 +196,11 @@ export default {
     }
 
     // Serve bill page for /bill/:id
+    // Serve short bill page for /b/:ref
+    if (url.pathname.startsWith('/b/') && url.pathname.length > '/b/'.length) {
+      const ref = url.pathname.slice('/b/'.length);
+      return handleBillPageByRef(request, env, ref);
+    }
     if (url.pathname.startsWith('/bill/') && url.pathname.length > '/bill/'.length) {
       const billId = url.pathname.slice('/bill/'.length);
       return handleBillPage(request, env, billId);
@@ -464,7 +475,7 @@ async function handleOrderWhatsApp(request, env, orderId) {
   }
   let waNumber;
   try {
-    waNumber = await getStoreWhatsAppNumber(env, fetch);
+    waNumber = normalizeWhatsAppNumber(await getStoreWhatsAppNumber(env, fetch));
   } catch {
     return new Response('Configuration error', { status: 500, headers: SECURITY_HEADERS });
   }
@@ -498,7 +509,7 @@ async function handleOrderWhatsApp(request, env, orderId) {
   } else {
     summary = `Order ${r.ref} • ${r.items.length} item(s) • Total ₹${Number(r.total || 0).toLocaleString('en-IN')} • ${r.fulfillment}`;
   }
-  const billUrl = `${env.SITE_URL || new URL(request.url).origin}/bill/${orderId}`;
+  const billUrl = `${env.SITE_URL || new URL(request.url).origin}/b/${r.ref}`;
   const encodedText = encodeURIComponent(summary + ' ' + billUrl);
   // If a reference photo was previewed, append reminder
   const photoReminder = (r.hasReferencePhoto) ? 'Ref. Photo: Attach in WhatsApp' : '';
@@ -558,6 +569,48 @@ async function handleBillPage(request, env, billId) {
     status: 200,
     headers,
   });
+}
+
+async function handleBillPageByRef(request, env, ref) {
+  if (!ref || !/^BB-[A-Z0-9-]{3,32}$/i.test(ref)) {
+    return new Response(NOT_FOUND_HTML, {
+      status: 404,
+      headers: { 'Content-Type': 'text/html; charset=utf-8', ...SECURITY_HEADERS },
+    });
+  }
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return new Response('Method not allowed', {
+      status: 405,
+      headers: { Allow: 'GET, HEAD', ...SECURITY_HEADERS },
+    });
+  }
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    return new Response('Configuration error', { status: 503, headers: SECURITY_HEADERS });
+  }
+  // Look up order by ref to get the UUID
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?ref=eq.${ref}&select=id&limit=1`, {
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+    },
+  });
+  if (!res.ok) {
+    return new Response(NOT_FOUND_HTML, {
+      status: 404,
+      headers: { 'Content-Type': 'text/html; charset=utf-8', ...SECURITY_HEADERS },
+    });
+  }
+  const rows = await res.json();
+  if (!rows || rows.length === 0) {
+    return new Response(NOT_FOUND_HTML, {
+      status: 404,
+      headers: { 'Content-Type': 'text/html; charset=utf-8', ...SECURITY_HEADERS },
+    });
+  }
+  const orderId = rows[0].id;
+  // Redirect to /bill/:uuid (302)
+  const origin = env.SITE_URL || new URL(request.url).origin;
+  return Response.redirect(`${origin}/bill/${orderId}`, 302);
 }
 
 async function handleOrderDownload(request, env, orderId) {

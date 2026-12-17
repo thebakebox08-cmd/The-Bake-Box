@@ -189,3 +189,137 @@ test('GET /api/orders/:id parses stringified items into a complete safe order', 
     globalThis.fetch = originalFetch;
   }
 });
+
+test('GET /b/:ref returns 302 redirect to /bill/:uuid when ref exists', async () => {
+  const { default: worker } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  const ORDER_ID = '22222222-2222-4222-8222-222222222222';
+  const TEST_REF = 'BB-TEST01';
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    const method = (init.method || 'GET').toUpperCase();
+    if (url.pathname === '/rest/v1/orders' && method === 'GET' && url.searchParams.get('ref') === `eq.${TEST_REF}`) {
+      return jsonResponse([{ id: ORDER_ID }], 200);
+    }
+    return jsonResponse({ message: 'unexpected request' }, 500);
+  };
+
+  try {
+    const response = await worker.fetch(
+      new Request(`https://bake.test/b/${TEST_REF}`, { method: 'GET' }),
+      { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY }
+    );
+    assert.equal(response.status, 302);
+    const location = response.headers.get('location');
+    assert.ok(location, 'Location header must exist');
+    // Location is a full URL: https://bake.test/bill/:uuid
+    assert.ok(location.includes('/bill/'), 'Location must contain /bill/');
+    assert.ok(location.includes(ORDER_ID), 'Location must contain the order UUID');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('GET /b/:ref returns 404 when ref does not exist', async () => {
+  const { default: worker } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    const method = (init.method || 'GET').toUpperCase();
+    if (url.pathname === '/rest/v1/orders' && method === 'GET') {
+      return jsonResponse([], 200);
+    }
+    return jsonResponse({ message: 'unexpected request' }, 500);
+  };
+
+  try {
+    const response = await worker.fetch(
+      new Request('https://bake.test/b/BB-NONEXIST', { method: 'GET' }),
+      { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY }
+    );
+    assert.equal(response.status, 404);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('GET /api/orders/:id/whatsapp returns 302 to wa.me with normalized number and /b/:ref in message', async () => {
+  const { default: worker } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  const ORDER_ID = '33333333-3333-4333-8333-333333333333';
+  const TEST_REF = 'BB-TEST01';
+  const SETTINGS_ROW = { whatsappNumber: '+91 98765 43210' };
+  const ORDER_ROW = {
+    id: ORDER_ID,
+    ref: TEST_REF,
+    type: 'Custom Cake',
+    fulfillment: 'Store Pickup',
+    requiredDate: '2026-12-25',
+    items: [{ name: 'Chocolate Cake', quantity: 1, unitPrice: 899 }],
+    total: 899,
+    hasReferencePhoto: true,
+    createdAt: '2026-12-17T10:00:00.000Z',
+  };
+  let settingsCalled = false;
+  let ordersCalled = false;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    const method = (init.method || 'GET').toUpperCase();
+    if (url.pathname === '/rest/v1/settings_store' && method === 'GET') {
+      settingsCalled = true;
+      return jsonResponse([SETTINGS_ROW], 200);
+    }
+    if (url.pathname === '/rest/v1/orders' && method === 'GET' && url.searchParams.get('id') === `eq.${ORDER_ID}`) {
+      ordersCalled = true;
+      return jsonResponse([ORDER_ROW], 200);
+    }
+    return jsonResponse({ message: 'unexpected request' }, 500);
+  };
+
+  try {
+    const response = await worker.fetch(
+      new Request(`https://bake.test/api/orders/${ORDER_ID}/whatsapp`, { method: 'GET' }),
+      { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY }
+    );
+    assert.equal(response.status, 302);
+    const location = response.headers.get('location');
+    assert.ok(location, 'Location header must exist');
+    // Location is wa.me URL with encoded text param containing /b/BB-TEST01
+    assert.ok(location.startsWith('https://wa.me/'), 'Location must start with https://wa.me/');
+    assert.ok(location.includes('919876543210'), 'Location must contain normalized number');
+    // Check that the encoded text contains /b/BB-TEST01
+    const textParam = new URL(location).searchParams.get('text') || '';
+    assert.ok(textParam.includes('/b/BB-TEST01'), 'Location text must contain short bill URL');
+    assert.ok(settingsCalled, 'settings_store must be queried');
+    assert.ok(ordersCalled, 'orders must be queried');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('GET /api/orders/:id/whatsapp returns 404 when order not found', async () => {
+  const { default: worker } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  const SETTINGS_ROW = { whatsappNumber: '+91 98765 43210' };
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    const method = (init.method || 'GET').toUpperCase();
+    if (url.pathname === '/rest/v1/settings_store' && method === 'GET') {
+      return jsonResponse([SETTINGS_ROW], 200);
+    }
+    if (url.pathname === '/rest/v1/orders' && method === 'GET') {
+      return jsonResponse([], 200);
+    }
+    return jsonResponse({ message: 'unexpected request' }, 500);
+  };
+
+  try {
+    const response = await worker.fetch(
+      new Request('https://bake.test/api/orders/11111111-1111-4111-8111-111111111111/whatsapp', { method: 'GET' }),
+      { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY }
+    );
+    assert.equal(response.status, 404);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

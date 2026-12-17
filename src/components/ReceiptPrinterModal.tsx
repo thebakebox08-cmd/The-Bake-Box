@@ -10,6 +10,7 @@ import { domToPng } from 'modern-screenshot';
 import { formatCurrency } from '../bakeBoxLogic';
 import { ThermalReceipt } from './ThermalReceipt';
 import type { ReceiptOrder } from '../lib/orders';
+import { normalizeWhatsAppNumber } from '../lib/orders';
 import {
   playPrinterFeedSound,
   primePrinterAudio,
@@ -174,14 +175,14 @@ export function ReceiptPrinterModal({
     }
   };
 
-  const whatsappDigits = (whatsappNumber || '').replace(/\D/g, '');
+  const normalizedWhatsApp = normalizeWhatsAppNumber(whatsappNumber);
   const whatsappMessage = `Hi THE BAKE BOX, here is my order ${order.ref}. Total: ${formatCurrency(order.total)}.${
     order.hasReferencePhoto ? ' I will attach my reference cake photo.' : ''
   }`;
   const whatsappHref = order.id
     ? `/api/orders/${order.id}/whatsapp`
-    : whatsappDigits
-      ? `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(whatsappMessage)}`
+    : normalizedWhatsApp
+      ? `https://wa.me/${normalizedWhatsApp}?text=${encodeURIComponent(whatsappMessage)}`
       : `/api/whatsapp-chat`;
   const showControls = printed || reducedMotion;
 

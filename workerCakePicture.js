@@ -639,6 +639,15 @@ export async function getStoreWhatsAppNumber(env, fetchImpl) {
   return /^\d{7,15}$/.test(digits) ? digits : null;
 }
 
+export function normalizeWhatsAppNumber(raw) {
+  if (typeof raw !== 'string') return null;
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return null;
+  const withoutLeadingZero = digits.replace(/^0+/, '');
+  const withCountry = withoutLeadingZero.length === 10 ? '91' + withoutLeadingZero : withoutLeadingZero;
+  return /^\d{7,15}$/.test(withCountry) ? withCountry : null;
+}
+
 async function uploadMetaMedia(env, object, contentType, fetchImpl) {
   const bytes = await object.arrayBuffer();
   const form = new FormData();

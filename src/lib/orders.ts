@@ -127,3 +127,12 @@ export function buildReceiptOrder(payload: {
     hasReferencePhoto: payload.hasReferencePhoto ?? false,
   };
 }
+
+export function normalizeWhatsAppNumber(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return null;
+  const withoutLeadingZero = digits.replace(/^0+/, '');
+  const withCountry = withoutLeadingZero.length === 10 ? '91' + withoutLeadingZero : withoutLeadingZero;
+  return /^\d{7,15}$/.test(withCountry) ? withCountry : null;
+}

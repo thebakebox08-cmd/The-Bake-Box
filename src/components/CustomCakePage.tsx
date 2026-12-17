@@ -203,6 +203,7 @@ export function CustomCakePage({
       cart: [buildCustomItem()],
       details,
       type: 'Custom Cake',
+      hasReferencePhoto: localHasPhoto,
     });
 
     // Route submission through parent onSendOrder handler
@@ -499,7 +500,7 @@ export function CustomCakePage({
 
         {/* Step 6: Confirm Order -->
           formError rendered visibly above, single Confirm Order button */}
-        {formError && <p className="text-[11px] text-[#E63946] mb-2">{formError}</p>}
+        {formError && <p className="text-[11px] text-[#E63946] mb-2" role="alert">{formError}</p>}
 
         <button
           type="button"
@@ -555,20 +556,6 @@ export function CustomCakePage({
         </div>
       ) : (
         <div className="space-y-2.5">
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={isSending}
-            className="w-full py-3.5 px-5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] disabled:opacity-70 disabled:cursor-not-allowed text-[#F9F6F1] text-xs font-bold uppercase tracking-[0.1em] flex items-center justify-center gap-2 transition-colors shadow-sm"
-          >
-            {isSending ? (
-              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <MessageCircle className="w-4 h-4" aria-hidden="true" />
-            )}
-            <span>{isSending ? 'Preparing…' : 'Confirm Order'}</span>
-          </button>
-
           <button
             type="button"
             onClick={handleAddToCart}

@@ -299,26 +299,10 @@ function StorefrontApp() {
 
   const handleCustomCakeOrder = useCallback(
     async (order: OrderPayload) => {
-      // Build payload via shared logic (now includes hasReferencePhoto)
-      const payload = buildOrderPayload({
-        cart: [],
-        details: {
-          customerName: order.customerName,
-          customerPhone: order.customerPhone,
-          fulfillment: order.fulfillment,
-          address: order.address || '',
-          requiredDate: order.requiredDate,
-          notes: order.notes,
-        },
-        type: order.type,
-        ref: order.ref,
-        hasReferencePhoto: order.hasReferencePhoto,
-      });
-
       const resp = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(order),
       });
       if (!resp.ok) {
         const txt = await resp.text();

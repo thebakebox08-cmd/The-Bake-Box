@@ -54,6 +54,25 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+/** Return a JSON error response with security headers. */
+function errorResponse(message, status) {
+  return new Response(message, {
+    status,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS },
+  });
+}
+
+/** Return a JSON success response with security headers. */
+function jsonResponse(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...SECURITY_HEADERS,
+    },
+  });
+}
+
 function isRateLimited(request) {
   const ip = request.headers.get('cf-connecting-ip') || 'unknown';
   const now = Date.now();
@@ -135,24 +154,38 @@ export default {
       });
     }
 
-    // --- New: Create order (POST) / read bill (GET) ---
+    // Handle POST /api/orders (create new order via flat JSON payload)
+    if (url.pathname === '/api/orders' && request.method === 'POST') {
+      return handleOrderCreate(request, env);
+    }
+
+    // Handle POST /api/orders/:id (update existing order)
     if (url.pathname.startsWith('/api/orders/')) {
       const orderId = url.pathname.slice('/api/orders/'.length);
-      if (request.method === 'POST' && !orderId) {
-        return new Response('Order ID required in URL for POST', {
-          status: 400,
-          headers: { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS },
-        });
+      if (!orderId) {
+        return errorResponse('Order ID required in URL', 400);
       }
-      if (request.method === 'POST') {
-        return handleOrderCreate(request, env, orderId);
-      }
-      if (request.method === 'GET') {
-        return handleOrderRead(request, env, orderId);
-      }
+
+      // Route /whatsapp BEFORE generic read
       if (request.method === 'GET' && url.pathname === `/api/orders/${orderId}/whatsapp`) {
         return handleOrderWhatsApp(request, env, orderId);
       }
+
+      // Route /download BEFORE generic read
+      if (request.method === 'GET' && url.pathname === `/api/orders/${orderId}/download`) {
+        return handleOrderDownload(request, env, orderId);
+      }
+
+      // Generic GET /api/orders/:id (read order)
+      if (request.method === 'GET') {
+        return handleOrderRead(request, env, orderId);
+      }
+
+      // Generic POST /api/orders/:id (update order)
+      if (request.method === 'POST') {
+        return handleOrderCreate(request, env, orderId);
+      }
+
       return errorResponse('Unknown order route', 404);
     }
 
@@ -160,12 +193,6 @@ export default {
     if (url.pathname.startsWith('/bill/') && url.pathname.length > '/bill/'.length) {
       const billId = url.pathname.slice('/bill/'.length);
       return handleBillPage(request, env, billId);
-    }
-
-    // Download bill text for /api/orders/:id/download
-    if (url.pathname.startsWith('/api/orders/') && url.pathname.endsWith('/download')) {
-      const orderId = url.pathname.slice('/api/orders/'.length, -'/download'.length);
-      return handleOrderDownload(request, env, orderId);
     }
 
     const response = await env.ASSETS.fetch(request);
@@ -340,8 +367,10 @@ async function handleOrderCreate(request, env, maybeId) {
   } catch {
     return errorResponse('Invalid request body', 400);
   }
-  const order = sanitizeOrder(body.order);
-  if (!order) return errorResponse('Invalid order data', 400);
+  // Handle both flat payload and wrapped { order } payload
+  let order = body.order || body;
+  const sanitized = sanitizeOrder(order);
+  if (!sanitized) return errorResponse('Invalid order data', 400);
   const expiresAt = new Date(Date.now() + ORDER_RETENTION_MS).toISOString();
   const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders`, {
     method: 'POST',
@@ -351,7 +380,7 @@ async function handleOrderCreate(request, env, maybeId) {
       'Content-Type': 'application/json',
       Prefer: 'return=representation',
     },
-    body: JSON.stringify({ ...order, expiresAt, hasReferencePhoto: body.hasReferencePhoto }),
+    body: JSON.stringify({ ...sanitized, expiresAt, hasReferencePhoto: order.hasReferencePhoto ?? body.hasReferencePhoto ?? false }),
   });
   if (!res.ok) {
     console.error(JSON.stringify({ event: 'orders.insert', ok: false, status: res.status }));
@@ -378,7 +407,7 @@ async function handleOrderRead(request, env, orderId) {
   if (!env.SUPABASE_SERVICE_ROLE_KEY) {
     return errorResponse('Service key missing', 500);
   }
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?ref=eq.${orderId}&select=*`, {
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&select=ref,type,fulfillment,requiredDate,items,total,hasReferencePhoto,createdAt,id`, {
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY,
       Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
@@ -411,7 +440,7 @@ async function handleOrderWhatsApp(request, env, orderId) {
     return new Response('WhatsApp not configured', { status: 503, headers: SECURITY_HEADERS });
   }
   // Read the order to build a concise summary
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?ref=eq.${orderId}&select=*`, {
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&select=ref,type,fulfillment,requiredDate,items,total,hasReferencePhoto,createdAt,id`, {
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY,
       Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
@@ -437,7 +466,7 @@ async function handleOrderWhatsApp(request, env, orderId) {
   } else {
     summary = `Order ${r.ref} • ${r.items.length} item(s) • Total ₹${Number(r.total || 0).toLocaleString('en-IN')} • ${r.fulfillment}`;
   }
-  const billUrl = `${window.location.origin}/bill/${orderId}`;
+  const billUrl = `${env.SITE_URL || new URL(request.url).origin}/bill/${orderId}`;
   const encodedText = encodeURIComponent(summary + ' ' + billUrl);
   // If a reference photo was previewed, append reminder
   const photoReminder = (r.hasReferencePhoto) ? 'Ref. Photo: Attach in WhatsApp' : '';
@@ -455,7 +484,7 @@ async function handleBillPage(request, env, billId) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
     return new Response('Configuration error', { status: 500, headers: SECURITY_HEADERS });
   }
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?ref=eq.${billId}&select=ref,type,fulfillment,requiredDate,items,total,hasReferencePhoto,createdAt`, {
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?id=eq.${billId}&select=ref,type,fulfillment,requiredDate,items,total,hasReferencePhoto,createdAt,id`, {
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY,
       Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
@@ -528,7 +557,7 @@ async function handleOrderDownload(request, env, orderId) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
     return new Response('Configuration error', { status: 500, headers: SECURITY_HEADERS });
   }
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?ref=eq.${orderId}&select=ref,type,fulfillment,requiredDate,items,total,hasReferencePhoto,createdAt`, {
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&select=ref,type,fulfillment,requiredDate,items,total,hasReferencePhoto,createdAt,id`, {
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY,
       Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,

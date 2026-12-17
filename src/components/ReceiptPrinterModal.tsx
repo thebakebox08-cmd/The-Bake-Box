@@ -1,246 +1,338 @@
-/**
- * Receipt printer modal — opens over a warm espresso backdrop.
- * - Dark-chocolate slot (`bg-[#251B16]`) with confined amber/caramel glow (`rgba(#F9C855, .25)`).
- * - Receipt cream paper (`#F9F6F1`) with `#3D1F16` monospace ink.
- * - Subtle top inset shadow under the slot.
- * - CSS serrated/zigzag bottom edge feeding downward out of the slot.
- * - ~1.4s animation with a stepped-motor feel; honors `prefers-reduce-motion`.
- */
-import { type ReactNode, useState, useEffect } from 'react';
-import { ExternalLink } from 'lucide-react';
-import { formatDateTime } from '../lib/receipt';
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { AlertCircle, Download, Loader2, MessageCircle, Printer, RotateCcw, X } from 'lucide-react';
 import { domToPng } from 'modern-screenshot';
+import { formatCurrency } from '../bakeBoxLogic';
+import { ThermalReceipt, type ThermalReceiptItem } from './ThermalReceipt';
 
-const ANIMATION_DURATION = 1400;
-const STEPPED_DELAY = 200; // 7 steps × 200ms = 1.4s
+const PRINT_DURATION_MS = 1450;
+
+interface ReceiptOrder {
+  id?: string;
+  ref: string;
+  items: ThermalReceiptItem[];
+  total: number;
+  createdAt: string;
+  fulfillment: string;
+  requiredDate: string;
+  hasReferencePhoto?: boolean;
+}
 
 interface ReceiptPrinterModalProps {
-  order: {
-    ref: string;
-    items: { name: string; quantity: number; unitPrice: number }[];
-    total: number;
-    createdAt: string;
-    fulfillment: string;
-    requiredDate: string;
-    hasReferencePhoto?: boolean;
-  };
+  order: ReceiptOrder;
   onClose: () => void;
   onPrintComplete?: () => void;
   whatsappNumber: string;
 }
 
+/**
+ * Receipt printer modal — dark-chocolate printer slot with a warm amber slit,
+ * stepped-motor thermal feed, CSS serrated paper edge, replay, WhatsApp handoff
+ * and PNG download. All order data comes from real props.
+ */
 export function ReceiptPrinterModal({
   order,
   onClose,
   onPrintComplete,
   whatsappNumber,
-}: {
-  order: {
-    ref: string;
-    items: { name: string; quantity: number; unitPrice: number }[];
-    total: number;
-    createdAt: string;
-    fulfillment: string;
-    requiredDate: string;
-    hasReferencePhoto?: boolean;
-  };
-  onClose: () => void;
-  onPrintComplete?: () => void;
-  whatsappNumber: string;
-}): ReactNode {
-  const [visible, setVisible] = useState(true);
+}: ReceiptPrinterModalProps): ReactNode {
   const [printed, setPrinted] = useState(false);
+  const [printRun, setPrintRun] = useState(0);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
+  const [reducedMotion, setReducedMotion] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
 
-  // Detect prefers-reduced-motion
+  const receiptRef = useRef<HTMLDivElement>(null);
+  const feedRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onPrintCompleteRef = useRef(onPrintComplete);
+
+  useLayoutEffect(() => {
+    const feed = feedRef.current;
+    const viewport = viewportRef.current;
+    if (!feed || !viewport) return;
+
+    let cancelled = false;
+    const syncHeight = () => {
+      if (cancelled) return;
+      const height = feed.offsetHeight;
+      if (height > 0) viewport.style.setProperty('--receipt-height', `${height}px`);
+    };
+
+    syncHeight();
+    document.fonts?.ready.then(syncHeight).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [printRun, reducedMotion, order]);
+
+  useEffect(() => {
+    onPrintCompleteRef.current = onPrintComplete;
+  }, [onPrintComplete]);
+
   useEffect(() => {
     const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const handleChange = () => {
-      // no-op; pill buttons will appear based on printed timeout or immediate setBelow
-    };
+    const handleChange = () => setReducedMotion(mql.matches);
+    handleChange();
     mql.addEventListener('change', handleChange);
     return () => mql.removeEventListener('change', handleChange);
   }, []);
 
-  // Animation completes → reveal post-print pill buttons after ANIMATION_DURATION
   useEffect(() => {
-    const timeout = setTimeout(() => {
-      setPrinted(true); // reveal pill buttons after modal animation
-    }, ANIMATION_DURATION);
-    return () => clearTimeout(timeout);
-  }, []);
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    dialogRef.current?.focus({ preventScroll: true });
 
-  // If reduced-motion, show pill buttons immediately
-  const shouldShowPrinted = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? true : printed;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
 
-  if (!visible) return null;
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      previousFocus?.focus({ preventScroll: true });
+    };
+  }, [onClose]);
 
-  const dateStr = formatDateTime(order.createdAt);
-  const itemRows = order.items.map((it, i) => (
-    <div
-      key={i}
-      className="flex items-baseline justify-between py-1 text-xs text-[#3D1F16]"
-    >
-      <span className="font-heading font-bold">{i + 1}. {it.name}</span>
-      <span className="font-mono tabular-nums">×{it.quantity}</span>
-      <span className="font-mono tabular-nums">₹{it.unitPrice.toLocaleString('en-IN')}</span>
-      <span className="font-mono tabular-nums">₹{(it.quantity * it.unitPrice).toLocaleString('en-IN')}</span>
-    </div>
-  ));
+  useEffect(() => {
+    if (reducedMotion) {
+      setPrinted(true);
+      onPrintCompleteRef.current?.();
+      return;
+    }
 
-  const photoLine = order.hasReferencePhoto
-    ? <p className="mt-2 text-[11px] text-[#8C6D58]">Ref. Photo: Attach in WhatsApp</p>
-    : null;
+    setPrinted(false);
+    const timer = window.setTimeout(() => {
+      setPrinted(true);
+      onPrintCompleteRef.current?.();
+    }, PRINT_DURATION_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [printRun, reducedMotion]);
+
+  const handleReplay = () => {
+    setDownloadError('');
+    setPrinted(false);
+    setPrintRun((run) => run + 1);
+  };
+
+  const handleDownload = async () => {
+    if (!receiptRef.current || downloading) return;
+    setDownloadError('');
+    setDownloading(true);
+
+    try {
+      await document.fonts.ready;
+      const dataUrl = await domToPng(receiptRef.current, {
+        scale: 2,
+        backgroundColor: '#EFE8DE',
+      });
+
+      const safeRef = (order.ref || 'order').replace(/[^a-z0-9_-]+/gi, '-');
+      const link = document.createElement('a');
+      link.download = `bill-${safeRef}.png`;
+      link.href = dataUrl;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (error) {
+      console.error('Receipt download failed:', error);
+      setDownloadError('Could not prepare the bill image. Please try again.');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const whatsappDigits = (whatsappNumber || '').replace(/\D/g, '');
+  const whatsappMessage = `Hi THE BAKE BOX, here is my order ${order.ref}. Total: ${formatCurrency(order.total)}.${
+    order.hasReferencePhoto ? ' I will attach my reference cake photo.' : ''
+  }`;
+  const whatsappHref = order.id
+    ? `/api/orders/${order.id}/whatsapp`
+    : whatsappDigits
+      ? `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(whatsappMessage)}`
+      : `/api/whatsapp-chat`;
+  const showControls = printed || reducedMotion;
 
   return (
-    <>
-      {visible && (
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto bg-[#2B1D16]/65 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div className="flex min-h-full items-center justify-center p-4">
         <div
-          className="fixed inset-0 z-50 items-center justify-center p-4"
-          onClick={onClose}
-          aria-modal="true"
+          ref={dialogRef}
           role="dialog"
+          aria-modal="true"
+          aria-labelledby="receipt-modal-title"
+          tabIndex={-1}
+          onClick={(event) => event.stopPropagation()}
+          className="relative w-full max-w-[430px] overflow-hidden rounded-2xl border border-[#E2D7C8] bg-[#F9F6F1] text-left shadow-2xl outline-none"
         >
-          <div
-            className="relative bg-[#2B1D16]/60 backdrop-blur-sm max-w-md w-full rounded-2xl p-6 transform overflow-hidden"
-            style={{
-              animation: `modalIn ${ANIMATION_DURATION}ms cubic-bezier(0.16, 1, 0.3, 1) forwards`,
-            }}
-          >
-            {/* Shadow under the slot */}
-            <div className="absolute top-0 left-0 right-0 h-6 bg-black/10 -translate-y-1/2 opacity-60" />
-            {/* Slot (dark chocolate) with amber/car glow */}
+          {/* Printer housing header */}
+          <div className="relative overflow-hidden bg-[#2B150E] px-5 pb-9 pt-5 text-center sm:px-6">
             <div
-              className="relative bg-[#251B16] h-16 rounded-t-md overflow-hidden mb-4"
-              style={{
-                boxShadow: '0 0 0 1px rgba(249, 246, 241, 0.3), 0 4px 12px rgba(0, 0, 0, 0.4)',
-              }}
+              className="pointer-events-none absolute -bottom-8 left-1/2 h-24 w-56 -translate-x-1/2 rounded-full bg-[#F9C855]/10 blur-2xl"
+              aria-hidden="true"
+            />
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close receipt"
+              className="absolute right-3 top-3 z-30 inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#F9F6F1]/15 bg-[#F9F6F1]/10 text-[#F9F6F1] transition-colors hover:bg-[#F9F6F1]/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F9C855] focus-visible:ring-offset-2 focus-visible:ring-offset-[#2B150E]"
             >
-              {/* Glow stripe along lower edge of slot */}
-              <div
-                className="absolute bottom-0 left-0 right-0 h-1.5 bg-gradient-to-t from-transparent via-amber-300/25 to-transparent"
-                style={{
-                  animation: 'glowPulse 2s ease-in-out infinite',
-                }}
-              />
-            </div>
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
 
-            {/* Receipt paper animation rise */}
-            <div
-              className="relative bg-[#F9F6F1] border border-[#E2D7C8] rounded-2xl p-6 shadow-sm receipt-print-wrapper"
-              style={{
-                animation: `receiptRise ${ANIMATION_DURATION}ms cubic-bezier(0.16, 1, 0.3, 1) forwards`,
-              }}
+            <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#E9C98F]">
+              The Bake Box
+            </p>
+            <h2
+              id="receipt-modal-title"
+              className="mt-1 font-heading text-xl font-extrabold tracking-tight text-[#F9F6F1] sm:text-2xl"
             >
-              <h3 className="font-heading text-base font-bold text-[#3D1F16] mb-4">THE BAKE BOX</h3>
-              <p className="text-[11px] text-[#6B5E55] mb-4">Order <strong>{order.ref}</strong> {dateStr}</p>
+              {showControls ? 'Your Bill Is Ready' : 'Printing Your Bill'}
+            </h2>
+            <p
+              className="mx-auto mt-2 max-w-[285px] text-xs leading-relaxed text-[#D8C7B8]"
+              role="status"
+              aria-live="polite"
+            >
+              {showControls
+                ? `Order ${order.ref} is saved. Send it on WhatsApp or download a copy.`
+                : 'Your receipt is feeding out of the printer.'}
+            </p>
+          </div>
 
-              {itemRows}
+          {/* Printer slot + paper feed */}
+          <div className="relative bg-[#E7DDD0] px-4 pb-4 sm:px-6">
+            <div className="-mt-5 mx-auto w-full max-w-[350px]">
+              <div className="relative z-20 rounded-xl border border-[#4A2A1E] bg-[#2B150E] px-3.5 pb-3 pt-3 shadow-[0_12px_28px_rgba(43,21,14,0.4)]">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.2em] text-[#E9C98F]/85">
+                    <Printer className="h-3 w-3" aria-hidden="true" />
+                    Thermal Receipt
+                  </span>
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-[#F9C855] shadow-[0_0_10px_rgba(249,200,85,0.9)]"
+                    aria-hidden="true"
+                  />
+                </div>
 
-              <div className="pt-3 border-t border-[#E5DACB] mb-3">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#5C4A3E]">Total</span>
-                <span className="font-heading text-xl font-extrabold text-[#3D1F16] tabular-nums">₹{order.total.toLocaleString('en-IN')}</span>
+                <div className="relative mt-2 h-3.5 overflow-hidden rounded-full border border-[#160A06] bg-[#120805] shadow-[inset_0_2px_6px_rgba(0,0,0,0.9)]">
+                  <div
+                    className={`receipt-slit-glow absolute inset-x-2 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-[#F9C855] ${
+                      !showControls && !reducedMotion ? 'is-printing' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                </div>
               </div>
 
-              {photoLine}
+              <div
+                key={printRun}
+                ref={viewportRef}
+                className={`receipt-viewport relative z-10 -mt-2 px-1 sm:px-3 ${
+                  reducedMotion ? '' : 'is-printing'
+                }`}
+              >
+                <div
+                  ref={feedRef}
+                  className={`receipt-feed mx-auto w-full max-w-[326px] ${
+                    reducedMotion ? '' : 'is-printing'
+                  }`}
+                >
+                  <div ref={receiptRef}>
+                    <ThermalReceipt
+                      ref={order.ref}
+                      items={order.items}
+                      total={order.total}
+                      createdAt={order.createdAt}
+                      fulfillment={order.fulfillment}
+                      requiredDate={order.requiredDate}
+                      hasReferencePhoto={order.hasReferencePhoto}
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
+
+          {/* Post-print actions */}
+          <div className="border-t border-[#E2D7C8] bg-[#F9F6F1] p-4 sm:p-5">
+            {showControls ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <a
+                    href={whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-full bg-[#25D366] px-3 py-3 text-[11px] font-bold uppercase tracking-[0.06em] text-[#3D1F16] shadow-sm transition-colors hover:bg-[#1FB858] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] sm:gap-2 sm:px-4"
+                  >
+                    <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Send to WhatsApp</span>
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={handleDownload}
+                    disabled={downloading}
+                    className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-full bg-[#6E4A3A] px-3 py-3 text-[11px] font-bold uppercase tracking-[0.06em] text-[#F9F6F1] shadow-sm transition-colors hover:bg-[#4A251B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60 sm:gap-2 sm:px-4"
+                  >
+                    {downloading ? (
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{downloading ? 'Preparing…' : 'Download Bill'}</span>
+                  </button>
+                </div>
+
+                {downloadError && (
+                  <p
+                    role="alert"
+                    className="flex items-start gap-2 rounded-xl border border-[#E63946]/30 bg-[#E63946]/5 p-3 text-xs font-medium leading-relaxed text-[#A63A2B]"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{downloadError}</span>
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleReplay}
+                  className="mx-auto flex min-h-9 items-center justify-center gap-2 rounded-full px-4 py-2 text-[11px] font-bold uppercase tracking-[0.12em] text-[#6E4A3A] transition-colors hover:bg-[#EFE8DE] hover:text-[#4A251B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Replay Print</span>
+                </button>
+              </div>
+            ) : (
+              <div
+                className="flex min-h-12 items-center justify-center gap-2 text-xs font-semibold text-[#6B5E55]"
+                role="status"
+                aria-live="polite"
+              >
+                <Loader2 className="h-4 w-4 animate-spin text-[#6E4A3A]" aria-hidden="true" />
+                <span>Printing receipt…</span>
+              </div>
+            )}
+          </div>
         </div>
-      )}
-
-      {/* Close button – inside the modal, fixed to top-right corner */}
-      {visible && (
-        <button
-          onClick={onClose}
-          className="absolute top-2 right-2 rounded-full bg-[#EFE8DE]/80 p-1.5 hover:bg-[#EFE8DE] text-[#4A251B] transition-colors"
-          aria-label="Close printer modal"
-        >
-          <span className="font-bold text-xs" aria-hidden="true">✕</span>
-        </button>
-      )}
-
-      {/* Serrated / zigzag bottom edge of the slot (visible through the paper cutout) – inside modal container */}
-      {visible && (
-        <div
-          className="absolute bottom-0 left-1/2 -translate-x-1/2 w-10 h-6 bg-[#251B16] opacity-80"
-          style={{
-            animation: `serratedFeed ${ANIMATION_DURATION}ms step-end forwards`,
-          }}
-        >
-          <div className="h-1.5 rounded-t-full bg-current" style={{ width: '30%', margin: '0 auto 1px' }} />
-          <div className="h-1.5 rounded-t-full bg-current" style={{ width: '20%', margin: '0 auto 1px' }} />
-          <div className="h-1.5 rounded-t-full bg-current" style={{ width: '25%', margin: '0 auto 1px' }} />
-          <div className="h-1.5 rounded-t-full bg-current" style={{ width: '15%', margin: '0 auto 1px' }} />
-          <div className="h-1.5 rounded-t-full bg-current" style={{ width: '18%', margin: '0 auto 1px' }} />
-        </div>
-      )}
-
-      {/* Post-print pill buttons – appear after modal animation completes */}
-      {shouldShowPrinted && (
-        <div className="flex gap-3 pt-4">
-          {/* Send to WhatsApp button */}
-          <button
-            onClick={() => window.open(`https://wa.me/${whatsappNumber || ''}?text=`, '_blank')}
-            className="flex-1 py-2.5 px-5 rounded-full bg-[#25D366] hover:bg-[#1FB858] text-white text-xs font-bold uppercase tracking-[0.1em] transition-colors shadow-sm"
-            aria-label="Send to WhatsApp"
-          >
-            <ExternalLink className="w-4 h-4" aria-hidden="true" />Send to WhatsApp
-          </button>
-
-          {/* Download Bill button – PNG export via modern-screenshot */}
-          <button
-            onClick={async () => {
-              await document.fonts.ready;
-              const element = document.querySelector('.receipt-print-wrapper') as HTMLElement;
-              if (!element) return;
-              const dataUrl = await domToPng(element, {
-                width: 1240,
-                height: 1748,
-                quality: 2,
-              });
-              const link = document.createElement('a');
-              link.download = `bill-${order.ref}.png`;
-              link.href = dataUrl;
-              link.click();
-            }}
-            className="flex-1 py-2.5 px-5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] text-white text-xs font-bold uppercase tracking-[0.1em] transition-colors shadow-sm"
-            aria-label="Download Bill as PNG"
-          >
-            <ExternalLink className="w-4 h-4" aria-hidden="true" />Download Bill
-          </button>
-        </div>
-      )}
-
-      {/* Print-ready CSS (injected for the animation frames) */}
-      <style
-        dangerouslySetInnerHTML={{
-          __html: `
-        @keyframes modalIn {
-          from { opacity: 0; transform: scale(0.95) translateY(10px); }
-          to   { opacity: 1; transform: scale(1) translateY(0); }
-        }
-        @keyframes receiptRise {
-          from { opacity: 0; transform: translateY(20px); }
-          to   { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes glowPulse {
-          0%, 100% { opacity: 1; }
-          50% { opacity: 0.6; }
-        }
-        @keyframes serratedFeed {
-          to { transform: translateY(1ch); }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          * {
-            animation: none !important;
-            transition: none !important;
-          }
-          .serratedFeed > div {
-            animation: none !important;
-          }
-        }
-      `,
-        }}
-      />
-    </>
+      </div>
+    </div>
   );
 }

@@ -475,78 +475,56 @@ async function handleOrderWhatsApp(request, env, orderId) {
   return Response.redirect(`https://wa.me/${waNumber}?text=${encodedFull}`, 302);
 }
 
-/** Serve the bill page for /bill/:id — only valid UUIDs get the SPA shell; others get 404. */
+/**
+ * Serve the SPA shell for /bill/:id — only valid UUIDs get the React bill view;
+ * invalid ids and missing shells get a real 404.
+ */
 async function handleBillPage(request, env, billId) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(billId)) {
-    return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8', ...SECURITY_HEADERS } });
+    return new Response(NOT_FOUND_HTML, {
+      status: 404,
+      headers: { 'Content-Type': 'text/html; charset=utf-8', ...SECURITY_HEADERS },
+    });
   }
-  // Fetch the order, stripping customer-private fields
-  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
-    return new Response('Configuration error', { status: 500, headers: SECURITY_HEADERS });
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return new Response('Method not allowed', {
+      status: 405,
+      headers: { Allow: 'GET, HEAD', ...SECURITY_HEADERS },
+    });
   }
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?id=eq.${billId}&select=ref,type,fulfillment,requiredDate,items,total,hasReferencePhoto,createdAt,id`, {
-    headers: {
-      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
-    },
-  });
-  if (!res.ok) {
-    return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8', ...SECURITY_HEADERS } });
+
+  const shellUrl = new URL('/', request.url);
+  let assetResponse;
+  try {
+    assetResponse = await env.ASSETS.fetch(
+      new Request(shellUrl.toString(), {
+        method: 'GET',
+        headers: { Accept: 'text/html' },
+      })
+    );
+  } catch (err) {
+    console.error('Bill shell fetch failed:', err);
+    return errorResponse('Configuration error', 500);
   }
-  const rows = await res.json();
-  if (!rows || rows.length === 0) {
-    return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8', ...SECURITY_HEADERS } });
+
+  const contentType = assetResponse.headers.get('content-type') || '';
+  if (!assetResponse.ok || !contentType.startsWith('text/html')) {
+    return new Response(NOT_FOUND_HTML, {
+      status: 404,
+      headers: { 'Content-Type': 'text/html; charset=utf-8', ...SECURITY_HEADERS },
+    });
   }
-  const r = rows[0];
-  const items = Array.isArray(r.items) ? r.items : JSON.parse(r.items || '[]');
-  const itemLines = items.map((it) => {
-    const name = it.name ? it.name.slice(0, 40) : 'Item';
-    const price = Number(it.unitPrice || 0);
-    const subtotal = Number(it.quantity || 1) * price;
-    return { name, quantity: it.quantity || 1, unitPrice: price, subtotal };
-  });
-  const origin = env.SITE_URL || 'https://the-bake-box.thebakebox08.workers.dev';
-  const html = `
-<!doctype html>
-<html lang="en-IN">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Bill — THE BAKE BOX</title>
-    <style>
-      body{margin:0;min-height:100vh;background:#FAF3EB;color:#442116;font-family:system-ui,sans-serif}
-      .receipt{max-width:600px;margin:2rem auto;padding:2rem;background:white;border:1px solid #e0e0e0;border-radius:12px}
-      h1{margin:0 0 1rem;font-size:1.5rem;color:#B83B3B;text-align:center}
-      .meta{font-size:.9rem;color:#666;text-align:center;margin-bottom:2rem}
-      .item{display:flex;justify-between;padding:0.5rem 0;border-bottom:1px solid #eee}
-      .item-name{flex:1}
-      .item-qty{text-align:right;margin-left:1rem}
-      .item-total{font-family:font-mono;color:#3D1F16}
-      .total-row{margin-top:1rem;padding-top:1rem;border-top:1px solid #e0e0e0}
-      .actions{margin-top:2rem;display:flex;gap:1rem;justify-content:center}
-      .btn{display:inline-block;padding:0.5rem 1rem;border-radius:6px;font-size:1rem;font-weight:600;text-decoration:none}
-      .btn-download{background:#6E4A3A;color:#F9F6F1}
-      .btn-whatsapp{background:#25D366;color:#FFF}
-      @media print{body{background:#FAF3EB;}}@media (prefers-reduced-motion:reduce){.item*{-webkit-animation:none!important;animation:none!important}}
-    </style>
-  </head>
-  <body>
-    <div class="receipt">
-      <h1>THE BAKE BOX</h1>
-      <div class="meta">Order <strong>${r.ref}</strong> · ${r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-IN') : ''}</div>
-      <div class="item"><span class="item-name">${r.type || 'Custom Cake'}</span><span class="item-total">₹${Number(r.total || 0).toLocaleString('en-IN')}</span></div>
-      ${itemLines.map((it, i) => `<div class="item"><span class="item-name">${it.name}</span><span class="item-qty">${it.quantity} ×</span><span class="item-total">₹${it.subtotal.toLocaleString('en-IN')}</span></div>`).join('')}
-      <div class="total-row"><span>Total</span><span class="item-total">₹${Number(r.total || 0).toLocaleString('en-IN')}</span></div>
-      <div class="actions">
-        <a href="/api/orders/${r.id}/download" class="btn btn-download" download>Download Bill</a>
-        <a href="https://wa.me/${waNumber || ''}?text=..." class="btn btn-whatsapp" target="_blank">Send to WhatsApp</a>
-      </div>
-    </div>
-  </body>
-</html>
-`;
-  return new Response(html, {
-    headers: { 'Content-Type': 'text/html; charset=utf-8', ...SECURITY_HEADERS },
+
+  const headers = new Headers(assetResponse.headers);
+  headers.set('Cache-Control', 'no-store, must-revalidate');
+  headers.set('X-Robots-Tag', 'noindex');
+  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+    if (!headers.has(key)) headers.set(key, value);
+  }
+
+  return new Response(request.method === 'HEAD' ? null : assetResponse.body, {
+    status: 200,
+    headers,
   });
 }
 

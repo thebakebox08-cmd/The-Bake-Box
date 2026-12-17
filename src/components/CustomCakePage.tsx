@@ -36,6 +36,28 @@ interface CustomCakePageProps {
 
 const CUSTOM_CAKE_IMAGE = '/src/assets/images/cake_cherry_vanilla_1796994987226.webp';
 
+const STEP_CARD = 'bg-[#F9F6F1] border border-[#E2D7C8] p-5 sm:p-6 space-y-4';
+const EYEBROW =
+  'text-[10px] font-bold uppercase tracking-[0.2em] text-[#8C6D58] sm:text-[11px]';
+const STEP_HEADING = 'font-heading text-lg font-bold tracking-tight text-[#3D1F16] sm:text-xl';
+const STEP_COPY = 'text-xs leading-relaxed text-[#6B5E55] sm:text-sm';
+const LABEL = 'block text-xs font-bold uppercase tracking-[0.12em] text-[#5C4A3E]';
+const FIELD =
+  'w-full min-w-0 rounded-xl border border-[#DFD3C3] bg-white px-4 py-3 text-sm text-[#3D1F16] placeholder:text-[#9A8575] transition-colors focus:border-[#6E4A3A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]/25 disabled:cursor-not-allowed disabled:opacity-60';
+
+const FULFILLMENT_OPTIONS = [
+  { value: 'Store Pickup', label: 'Store Pickup', hint: 'Pick up from our studio', Icon: Store },
+  { value: 'Home Delivery', label: 'Home Delivery', hint: 'Delivered to your door', Icon: Truck },
+] as const;
+
+function optionTileClass(active: boolean) {
+  return `flex w-full min-w-0 flex-col items-start gap-1 rounded-xl border p-4 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60 ${
+    active
+      ? 'bg-[#EFE8DE] border-[#6E4A3A] ring-1 ring-[#6E4A3A]'
+      : 'bg-white border-[#DFD3C3] hover:border-[#6E4A3A]/60 hover:bg-[#EFE8DE]/40'
+  }`;
+}
+
 function optionLabel(option: PricedOption | undefined, currencySymbol: string, includedLabel: string) {
   if (!option) return includedLabel;
   return option.price > 0 ? `+${formatCurrency(option.price, currencySymbol)}` : includedLabel;
@@ -232,343 +254,603 @@ export function CustomCakePage({
   };
 
   return (
-    <div id="custom" className="space-y-6 scroll-mt-24">
-      {/* Custom Cake Builder Form */}
-      <form
-        onSubmit={handleSubmit}
-        className="lg:col-span-8 space-y-6"
-        noValidate
-      >
-                {/* Flavour, Weight, Toppings etc. */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
-              Flavour
-            </label>
-            <select
-              id="custom-flavour"
-              value={selectedFlavourId}
-              onChange={(e) => setSelectedFlavourId(e.target.value)}
-              disabled={isSending}
-              className="w-full rounded-xl border border-[#E2D7C8] p-2 bg-[#F9F6F1] text-[#3D1F16] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
-            >
-              <option value="" disabled>{selectedFlavour?.name || 'Select a flavour'}</option>
-              {activeFlavours.map((option) => (
-                <option key={option.id} value={option.id} className="font-medium">
-                  {option.name}
-                </option>
-              ))}
-            </select>
-          </div>
+    <div
+      id="custom"
+      className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 scroll-mt-24"
+    >
+      <div className="text-center mb-10 sm:mb-12">
+        <BakeryEmblem />
+        <p className={EYEBROW}>The Bake Box Custom Studio</p>
+        <h2 className="mt-2 font-heading text-3xl sm:text-4xl font-extrabold tracking-tight text-[#3D1F16]">
+          Custom Cake Ordering
+        </h2>
+        <p className="mx-auto mt-3 max-w-2xl text-sm sm:text-base leading-relaxed text-[#6B5E55]">
+          Choose your size, flavour, and finishing touches. We&apos;ll confirm every detail with you on WhatsApp.
+        </p>
+      </div>
 
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
-              Weight / Size
-            </label>
-            <select
-              id="custom-weight"
-              value={selectedWeightId}
-              onChange={(e) => setSelectedWeightId(e.target.value)}
-              disabled={isSending}
-              className="w-full rounded-xl border border-[#E2D7C8] p-2 bg-[#F9F6F1] text-[#3D1F16] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
-            >
-              <option value="" disabled>{selectedWeight?.name || 'Select a size'}</option>
-              {activeWeights.map((option) => (
-                <option key={option.id} value={option.id} className="font-medium">
-                  {option.name}
-                </option>
-              ))}
-            </select>
-          </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <form
+          id="custom-cake-form"
+          onSubmit={handleSubmit}
+          className="lg:col-span-8 min-w-0 space-y-6"
+          noValidate
+        >
+          {/* Step 1: Weight & Size */}
+          <section className={STEP_CARD} aria-labelledby="custom-step-weight">
+            <div className="space-y-1">
+              <p className={EYEBROW}>Step 01 · Size</p>
+              <h3 id="custom-step-weight" className={STEP_HEADING}>Weight &amp; Size</h3>
+              <p className={STEP_COPY}>Pick the portion that fits your celebration.</p>
+            </div>
 
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
-              Toppings
-            </label>
-            <div className="space-y-2">
-              {activeToppings.map((option) => (
-                <label key={option.id} className="flex items-start gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={selectedToppingIds.includes(option.id)}
-                    onChange={(e) => {
-                      const newIds = selectedToppingIds.includes(option.id)
+            <div
+              className="grid grid-cols-2 gap-3"
+              role="group"
+              aria-labelledby="custom-step-weight"
+            >
+              {activeWeights.map((option) => {
+                const active = selectedWeightId === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSelectedWeightId(option.id)}
+                    disabled={isSending}
+                    className={optionTileClass(active)}
+                  >
+                    <span className="break-words text-sm font-bold leading-snug text-[#3D1F16]">
+                      {option.name}
+                    </span>
+                    <span className="text-xs font-semibold tabular-nums text-[#6E4A3A]">
+                      {formatINR(option.price, currencySymbol)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Step 2: Flavour */}
+          <section className={STEP_CARD} aria-labelledby="custom-step-flavour">
+            <div className="space-y-1">
+              <p className={EYEBROW}>Step 02 · Flavour</p>
+              <h3 id="custom-step-flavour" className={STEP_HEADING}>Choose Your Flavour</h3>
+              <p className={STEP_COPY}>Select the sponge and filling for your cake.</p>
+            </div>
+
+            <div
+              className="grid grid-cols-2 gap-3"
+              role="group"
+              aria-labelledby="custom-step-flavour"
+            >
+              {activeFlavours.map((option) => {
+                const active = selectedFlavourId === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSelectedFlavourId(option.id)}
+                    disabled={isSending}
+                    className={optionTileClass(active)}
+                  >
+                    <span className="break-words text-sm font-bold leading-snug text-[#3D1F16]">
+                      {option.name}
+                    </span>
+                    <span className="text-xs font-semibold tabular-nums text-[#6E4A3A]">
+                      {optionLabel(option, currencySymbol, 'Included')}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Step 3: Toppings */}
+          <section className={STEP_CARD} aria-labelledby="custom-step-toppings">
+            <div className="space-y-1">
+              <p className={EYEBROW}>Step 03 · Toppings</p>
+              <h3 id="custom-step-toppings" className={STEP_HEADING}>Add Finishing Touches</h3>
+              <p className={STEP_COPY}>Choose as many extras as you like, or leave it classic.</p>
+            </div>
+
+            <div
+              className="grid grid-cols-2 gap-3"
+              role="group"
+              aria-labelledby="custom-step-toppings"
+            >
+              {activeToppings.map((option) => {
+                const active = selectedToppingIds.includes(option.id);
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      const newIds = active
                         ? selectedToppingIds.filter((id) => id !== option.id)
                         : [...selectedToppingIds, option.id];
                       setSelectedToppingIds(newIds);
                     }}
-                    className="rounded border-[#6E4A3A] bg-[#F9F6F1] focus-visible:ring-2"
-                  />
-                  <span className="flex-1 text-[#3D1F16]">
-                    {option.name}{option.price > 0 && (
-                      <span className="text-[10px] text-[#6B5E55]">+{formatCurrency(option.price, currencySymbol)}</span>
-                    )}
-                  </span>
-                </label>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-4">
-          <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
-            Eggless
-          </label>
-          <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={isEggless}
-              onChange={(e) => setIsEggless(e.target.checked)}
-              disabled={isSending}
-              className="rounded border-[#6E4A3A] bg-[#F9F6F1] w-4 h-4 focus-visible:ring-2"
-            />
-            <span className="text-[#3D1F16] font-medium">Eggless available</span>
-          </div>
-        </div>
-
-        <div className="mt-4">
-          <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
-            Occasion
-          </label>
-          <select
-            id="custom-occasion"
-            value={occasion}
-            onChange={(e) => setOccasion(e.target.value)}
-            disabled={isSending}
-            className="w-full rounded-xl border border-[#E2D7C8] p-2 bg-[#F9F6F1] text-[#3D1F16] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
-          >
-            <option value="" disabled>{occasion || 'Select occasion'}</option>
-            {customizations.occasions.map((opt) => (
-              <option key={opt} value={opt} className="font-medium">
-                {opt}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="mt-4">
-          <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
-            Required Date
-          </label>
-          <input
-            type="date"
-            value={requiredDate}
-            onChange={(e) => setRequiredDate(e.target.value)}
-            disabled={isSending}
-            className="w-full rounded-xl border border-[#E2D7C8] p-2 bg-[#F9F6F1] text-[#3D1F16] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
-            min={minimumOrderDate(customizations.minNoticeDays)}
-          />
-        </div>
-
-        <div className="mt-4">
-          <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
-            Message on Cake
-          </label>
-          <textarea
-            rows={2}
-            value={cakeMessage}
-            onChange={(e) => setCakeMessage(e.target.value)}
-            disabled={isSending}
-            className="w-full rounded-xl border border-[#E2D7C8] p-2 bg-[#F9F6F1] text-[#3D1F16] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] placeholder-text-[#6B5E55]"
-            placeholder="e.g. Happy Birthday!"
-          ></textarea>
-        </div>
-
-        <div className="mt-4">
-          <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
-            Full Name
-          </label>
-          <input
-            value={customerName}
-            onChange={(e) => setCustomerName(e.target.value)}
-            disabled={isSending}
-            className="w-full rounded-xl border border-[#E2D7C8] p-2 bg-[#F9F6F1] text-[#3D1F16] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
-            placeholder="e.g. Rajesh Patel"
-          />
-        </div>
-
-        <div className="mt-4">
-          <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
-            Phone / WhatsApp
-          </label>
-          <input
-            type="tel"
-            value={customerPhone}
-            onChange={(e) => setCustomerPhone(e.target.value)}
-            disabled={isSending}
-            className="w-full rounded-xl border border-[#E2D7C8] p-2 bg-[#F9F6F1] text-[#3D1F16] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
-            placeholder="+91 98765 43210"
-          />
-        </div>
-
-        <div className="mt-4">
-          <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
-            Fulfillment
-          </label>
-          <select
-            id="custom-fulfillment"
-            value={fulfillment}
-            onChange={(e) => setFulfillment(e.target.value)}
-            disabled={isSending}
-            className="w-full rounded-xl border border-[#E2D7C8] p-2 bg-[#F9F6F1] text-[#3D1F16] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
-          >
-            <option value="Store Pickup" selected>Store Pickup</option>
-            <option value="Home Delivery">Home Delivery</option>
-          </select>
-        </div>
-
-        <div className="mt-4">
-          <label className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5">
-            Delivery Address (Home Delivery only)
-          </label>
-          <textarea
-            rows={2}
-            value={deliveryAddress}
-            onChange={(e) => setDeliveryAddress(e.target.value)}
-            disabled={fulfillment !== 'Home Delivery'}
-            className="w-full rounded-xl border border-[#E2D7C8] p-2 bg-[#F9F6F1] text-[#3D1F16] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
-            placeholder="Street, Landmark, City, Pin Code"
-          ></textarea>
-        </div>
-
-        {/* Step 5: Reference Cake Picture (Local Only) */}
-        <div className="bg-[#F9F6F1] border border-[#E2D7C8] p-6">
-          <h3 className="font-heading text-base font-bold text-[#3D1F16] mb-1">
-            5. Reference Cake Picture (Optional)
-          </h3>
-          <p className="text-xs text-[#6B5E55] mb-4 leading-relaxed">
-            Preview ready — attach this photo once WhatsApp opens (kept locally on your device, not uploaded).
-          </p>
-
-          <div className="flex flex-col sm:flex-row gap-4">
-            <div className="w-full sm:w-36 h-36 rounded-xl border border-[#DFD3C3] bg-white overflow-hidden flex items-center justify-center shrink-0">
-              {localPhotoPreview ? (
-                <img
-                  src={localPhotoPreview}
-                  alt="Selected cake reference preview"
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <ImagePlus className="w-8 h-8 text-[#B9A58F]" aria-hidden="true" />
-              )}
+                    disabled={isSending}
+                    className={`flex w-full min-w-0 items-start gap-2.5 rounded-xl border p-3.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60 sm:p-4 ${
+                      active
+                        ? 'bg-[#EFE8DE] border-[#6E4A3A] ring-1 ring-[#6E4A3A]'
+                        : 'bg-white border-[#DFD3C3] hover:border-[#6E4A3A]/60 hover:bg-[#EFE8DE]/40'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                        active
+                          ? 'border-[#6E4A3A] bg-[#6E4A3A] text-[#F9F6F1]'
+                          : 'border-[#CDBBA8] bg-white text-transparent'
+                      }`}
+                    >
+                      <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                      <span className="break-words text-sm font-semibold leading-snug text-[#3D1F16]">
+                        {option.name}
+                      </span>
+                      <span className="shrink-0 self-end whitespace-nowrap text-xs font-semibold tabular-nums text-[#6E4A3A] sm:self-auto">
+                        {optionLabel(option, currencySymbol, 'Included')}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="flex-1 min-w-0 space-y-3">
-              <div>
-                <label
-                  htmlFor="custom-cake-picture"
-                  className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5"
-                >
-                  Choose Picture
-                </label>
-                <input
-                  id="custom-cake-picture"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/*"
-                  onChange={handlePictureChange}
-                  disabled={isSending}
-                  className="block w-full text-xs text-[#6B5E55] file:mr-3 file:py-2.5 file:px-4 file:rounded-full file:border-0 file:bg-[#6E4A3A] file:text-[#F9F6F1] file:text-xs file:font-bold file:uppercase file:tracking-wider hover:file:bg-[#4A251B] file:cursor-pointer cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A]"
-                />
-                <p className="text-[11px] text-[#8C6D58] mt-1.5">
-                  One picture at a time, up to 5 MB. Choosing a new picture replaces this one.
-                </p>
-              </div>
+            <div className="space-y-1.5">
+              <label htmlFor="custom-topping" className={LABEL}>
+                Custom topping request{' '}
+                <span className="font-medium normal-case tracking-normal text-[#8C6D58]">(optional)</span>
+              </label>
+              <input
+                id="custom-topping"
+                type="text"
+                value={customTopping}
+                onChange={(e) => setCustomTopping(e.target.value)}
+                disabled={isSending}
+                className={FIELD}
+                placeholder="e.g. Fresh strawberries, sugar flowers"
+              />
+            </div>
+          </section>
 
-              {localHasPhoto && (
-                <button
-                  type="button"
-                  onClick={handleRemovePicture}
-                  disabled={isSending}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6E4A3A] hover:text-[#3D1F16] disabled:opacity-60"
-                >
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Remove picture</span>
-                </button>
-              )}
+          {/* Step 4: Eggless, Occasion, Date & Message */}
+          <section className={STEP_CARD} aria-labelledby="custom-step-details">
+            <div className="space-y-1">
+              <p className={EYEBROW}>Step 04 · Details</p>
+              <h3 id="custom-step-details" className={STEP_HEADING}>Eggless &amp; Occasion</h3>
+              <p className={STEP_COPY}>Tell us how to make the cake uniquely yours.</p>
+            </div>
 
-              {/* Local preview card - always shows when a photo is selected */}
-              {localPhotoPreview && (
-                <div className="mt-3 p-3 bg-white rounded-lg border border-[#E2D7C8]">
-                  <p className="text-[11px] text-[#6B5E55]">
-                    Preview ready — attach this photo once WhatsApp opens.
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-[#DFD3C3] bg-[#EFE8DE]/70 p-4">
+              <div className="flex min-w-0 items-start gap-2.5">
+                <span className="mt-0.5">
+                  <VegIndicator eggless={isEggless} />
+                </span>
+                <div className="min-w-0">
+                  <p className="font-heading text-sm font-bold text-[#3D1F16]">
+                    {isEggless ? 'Eggless cake' : 'Contains egg'}
+                  </p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-[#6B5E55]">
+                    {!customizations.egglessEnabled
+                      ? 'Eggless option is unavailable right now.'
+                      : isEggless
+                        ? customizations.egglessPrice
+                          ? `+${formatINR(customizations.egglessPrice, currencySymbol)} for an eggless bake.`
+                          : '100% eggless, at no extra charge.'
+                        : 'Switch on to make this cake 100% eggless.'}
                   </p>
                 </div>
-              )}
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isEggless}
+                aria-label="Eggless cake"
+                onClick={() => setIsEggless((value) => !value)}
+                disabled={!customizations.egglessEnabled || isSending}
+                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#EFE8DE] disabled:cursor-not-allowed disabled:opacity-60 ${
+                  isEggless ? 'bg-[#2E7D32]' : 'bg-[#D8CBB9]'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`inline-block h-5 w-5 rounded-full bg-[#F9F6F1] shadow-sm transition-transform ${
+                    isEggless ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
             </div>
-          </div>
-        </div>
 
-        {/* Step 6: Confirm Order -->
-          formError rendered visibly above, single Confirm Order button */}
-        {formError && <p className="text-[11px] text-[#E63946] mb-2" role="alert">{formError}</p>}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label htmlFor="custom-occasion" className={LABEL}>Occasion</label>
+                <input
+                  id="custom-occasion"
+                  type="text"
+                  list="custom-occasion-options"
+                  value={occasion}
+                  onChange={(e) => setOccasion(e.target.value)}
+                  disabled={isSending}
+                  className={FIELD}
+                  placeholder="Birthday, Anniversary..."
+                />
+                <datalist id="custom-occasion-options">
+                  {customizations.occasions.map((opt) => (
+                    <option key={opt} value={opt} />
+                  ))}
+                </datalist>
+              </div>
 
-        <button
-          type="button"
-          onClick={handleSubmit}
-          disabled={isSending}
-          className="w-full py-3.5 px-5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] text-[#F9F6F1] text-xs font-bold uppercase tracking-[0.1em] flex items-center justify-center gap-2 transition-colors shadow-sm"
-        >
-          {isSending ? (
-            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+              <div className="space-y-1.5">
+                <label htmlFor="custom-required-date" className={LABEL}>Required Date</label>
+                <input
+                  id="custom-required-date"
+                  type="date"
+                  value={requiredDate}
+                  onChange={(e) => setRequiredDate(e.target.value)}
+                  disabled={isSending}
+                  className={FIELD}
+                  min={minDate}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="custom-cake-message" className={LABEL}>Message on Cake</label>
+              <input
+                id="custom-cake-message"
+                type="text"
+                value={cakeMessage}
+                onChange={(e) => setCakeMessage(e.target.value)}
+                disabled={isSending}
+                className={FIELD}
+                placeholder="e.g. Happy Birthday!"
+              />
+            </div>
+          </section>
+
+          {/* Step 5: Contact & Fulfillment */}
+          <section className={STEP_CARD} aria-labelledby="custom-step-fulfillment">
+            <div className="space-y-1">
+              <p className={EYEBROW}>Step 05 · Fulfillment</p>
+              <h3 id="custom-step-fulfillment" className={STEP_HEADING}>Contact &amp; Fulfillment</h3>
+              <p className={STEP_COPY}>Tell us who the cake is for and how you would like to receive it.</p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label htmlFor="custom-customer-name" className={LABEL}>Full Name</label>
+                <input
+                  id="custom-customer-name"
+                  type="text"
+                  autoComplete="name"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  disabled={isSending}
+                  className={FIELD}
+                  placeholder="e.g. Rajesh Patel"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="custom-customer-phone" className={LABEL}>Phone / WhatsApp</label>
+                <input
+                  id="custom-customer-phone"
+                  type="tel"
+                  autoComplete="tel"
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  disabled={isSending}
+                  className={FIELD}
+                  placeholder="+91 98765 43210"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className={LABEL}>Fulfillment Method</p>
+              <div
+                className="grid grid-cols-2 gap-3"
+                role="group"
+                aria-label="Fulfillment method"
+              >
+                {FULFILLMENT_OPTIONS.map(({ value, label, hint, Icon }) => {
+                  const active = fulfillment === value;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setFulfillment(value)}
+                      disabled={isSending}
+                      className={`flex w-full min-w-0 items-start gap-2.5 rounded-xl border p-3.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60 sm:gap-3 sm:p-4 ${
+                        active
+                          ? 'bg-[#EFE8DE] border-[#6E4A3A] ring-1 ring-[#6E4A3A]'
+                          : 'bg-white border-[#DFD3C3] hover:border-[#6E4A3A]/60 hover:bg-[#EFE8DE]/40'
+                      }`}
+                    >
+                      <Icon
+                        className={`mt-0.5 h-5 w-5 shrink-0 ${
+                          active ? 'text-[#6E4A3A]' : 'text-[#8C6D58]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-bold leading-snug text-[#3D1F16]">
+                          {label}
+                        </span>
+                        <span className="mt-0.5 block text-[11px] leading-relaxed text-[#6B5E55]">
+                          {hint}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {fulfillment === 'Home Delivery' && (
+              <div className="space-y-1.5">
+                <label htmlFor="custom-delivery-address" className={LABEL}>Delivery Address</label>
+                <textarea
+                  id="custom-delivery-address"
+                  rows={3}
+                  value={deliveryAddress}
+                  onChange={(e) => setDeliveryAddress(e.target.value)}
+                  disabled={isSending}
+                  className={`${FIELD} resize-y`}
+                  placeholder="House / Flat, Street, Landmark, City, Pin Code"
+                />
+              </div>
+            )}
+          </section>
+
+          {/* Step 6: Reference Cake Picture (Local Only) */}
+          <section className={STEP_CARD} aria-labelledby="custom-step-photo">
+            <div className="space-y-1">
+              <p className={EYEBROW}>Step 06 · Reference</p>
+              <h3 id="custom-step-photo" className={STEP_HEADING}>Reference Photo</h3>
+              <p className={STEP_COPY}>Optional — share a cake photo so we can match the design.</p>
+            </div>
+
+            <div className="rounded-xl border border-[#DFD3C3] bg-white p-4">
+              <div className="flex flex-col sm:flex-row gap-4">
+                <div className="flex h-40 w-full shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#DFD3C3] bg-[#F9F6F1] sm:h-36 sm:w-36">
+                  {localPhotoPreview ? (
+                    <img
+                      src={localPhotoPreview}
+                      alt="Selected cake reference preview"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <ImagePlus className="h-8 w-8 text-[#B9A58F]" aria-hidden="true" />
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1 space-y-3">
+                  <div className="space-y-1.5">
+                    <label htmlFor="custom-cake-picture" className={LABEL}>
+                      Choose Picture
+                    </label>
+                    <input
+                      id="custom-cake-picture"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/*"
+                      onChange={handlePictureChange}
+                      disabled={isSending}
+                      className="block w-full min-w-0 max-w-full cursor-pointer text-xs text-[#6B5E55] file:mr-3 file:cursor-pointer file:rounded-full file:border-0 file:bg-[#6E4A3A] file:px-4 file:py-2.5 file:text-xs file:font-bold file:uppercase file:tracking-wider file:text-[#F9F6F1] hover:file:bg-[#4A251B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] disabled:cursor-not-allowed disabled:opacity-60"
+                    />
+                    <p className="text-[11px] leading-relaxed text-[#8C6D58]">
+                      One picture at a time, up to 5 MB. Choosing a new picture replaces this one.
+                    </p>
+                  </div>
+
+                  {pictureError && (
+                    <p
+                      role="alert"
+                      className="flex items-start gap-2 rounded-xl border border-[#E63946]/30 bg-[#E63946]/5 p-3 text-xs font-medium leading-relaxed text-[#A63A2B]"
+                    >
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{pictureError}</span>
+                    </p>
+                  )}
+
+                  {localPhotoPreview && localHasPhoto && (
+                    <div className="space-y-2.5 rounded-xl border border-[#DFD3C3] bg-[#F9F6F1] p-3">
+                      <p className="text-xs leading-relaxed text-[#6B5E55]">
+                        Preview ready — attach this photo once WhatsApp opens (kept locally on your device, not uploaded)
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleRemovePicture}
+                        disabled={isSending}
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#6E4A3A] px-3.5 py-1.5 text-xs font-bold text-[#4A251B] transition-colors hover:bg-[#EFE8DE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Remove picture</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
+        </form>
+
+        {/* Sticky Live Summary & Handoff */}
+        <aside className="lg:col-span-4 min-w-0 lg:sticky lg:top-24 lg:self-start">
+          {handoff ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="border-2 border-[#6E4A3A] bg-[#F9F6F1] p-6 space-y-4"
+            >
+              <p className="font-heading text-base font-bold text-[#3D1F16]">
+                Order saved. One last step in WhatsApp.
+              </p>
+              <p className="text-sm leading-relaxed text-[#5C4A3E]">
+                Open WhatsApp, tap the attach button, and choose your reference cake photo
+                before sending the order message.
+              </p>
+              {handoff.orderRef && (
+                <p className="text-[11px] text-[#8C6D58]">
+                  Order reference: <strong>{handoff.orderRef}</strong>
+                </p>
+              )}
+              <a
+                href={handoff.whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#25D366] px-5 py-3.5 text-xs font-bold uppercase tracking-[0.1em] text-[#3D1F16] shadow-sm transition-colors hover:bg-[#1FB858] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1]"
+              >
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                <span>Open WhatsApp &amp; attach photo</span>
+              </a>
+              <button
+                type="button"
+                onClick={handleStartNewOrder}
+                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-[#6E4A3A] px-5 py-3 text-xs font-bold uppercase tracking-[0.1em] text-[#4A251B] transition-colors hover:bg-[#EFE8DE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1]"
+              >
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                <span>Start a new order</span>
+              </button>
+            </div>
           ) : (
-            <MessageCircle className="w-4 h-4" aria-hidden="true" />
-          )}
-          <span>{isSending ? 'Saving…' : 'Confirm Order'}</span>
-        </button>
-      </form>
+            <div className="space-y-4 rounded-none border border-[#E2D7C8] bg-[#F9F6F1] p-6">
+              <div className="space-y-1">
+                <p className={EYEBROW}>Almost there</p>
+                <h3 className="font-heading text-xl font-bold text-[#3D1F16]">Live Order Summary</h3>
+              </div>
 
-      {/* Step 7: Order Summary & Handoff */}
-      {handoff ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="rounded-2xl border-2 border-[#6E4A3A] bg-white p-4 sm:p-5 shadow-sm space-y-3"
-        >
-          <p className="text-sm font-bold text-[#3D1F16]">
-            Order saved. One last step in WhatsApp.
-          </p>
-          <p className="text-sm text-[#5C4A3E] leading-relaxed">
-            Open WhatsApp, tap the attach button, and choose your reference cake photo
-            before sending the order message.
-          </p>
-          {handoff.orderRef && (
-            <p className="text-[11px] text-[#8C6D58]">
-              Order reference: <strong>{handoff.orderRef}</strong>
-            </p>
-          )}
-          <a
-            href={handoff.whatsappUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full min-h-12 py-3.5 px-5 rounded-full bg-[#1FA855] hover:bg-[#178A45] text-white text-xs font-bold uppercase tracking-[0.1em] flex items-center justify-center gap-2 transition-colors shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2"
-          >
-            <ExternalLink className="w-4 h-4" aria-hidden="true" />
-            <span>Open WhatsApp &amp; attach photo</span>
-          </a>
-          <button
-            type="button"
-            onClick={handleStartNewOrder}
-            className="w-full min-h-11 py-3 px-5 rounded-full border border-[#6E4A3A] text-[#4A251B] hover:bg-[#EFE8DE] text-xs font-bold uppercase tracking-[0.1em] flex items-center justify-center gap-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2"
-          >
-            <RotateCcw className="w-4 h-4" aria-hidden="true" />
-            <span>Start a new order</span>
-          </button>
-        </div>
-      ) : (
-        <div className="space-y-2.5">
-          <button
-            type="button"
-            onClick={handleAddToCart}
-            className="w-full py-3 px-5 rounded-full border border-[#6E4A3A] text-[#4A251B] hover:bg-[#EFE8DE] text-xs font-bold uppercase tracking-[0.1em] transition-colors"
-          >
-            Add Custom Cake to Box
-          </button>
+              <div className="space-y-3 text-sm">
+                <div className="flex items-start justify-between gap-4">
+                  <span className="shrink-0 text-[#6B5E55]">Weight &amp; Size</span>
+                  <span className="min-w-0 text-right font-semibold tabular-nums text-[#3D1F16]">
+                    {selectedWeight
+                      ? `${selectedWeight.name} · ${formatINR(weightPrice, currencySymbol)}`
+                      : 'Not selected'}
+                  </span>
+                </div>
 
-          <p className="text-[11px] text-[#8C6D58] text-center leading-relaxed">
-            Earliest date: {minDate || todayIso()} · Orders are confirmed on WhatsApp.
-          </p>
-        </div>
-      )}
+                <div className="flex items-start justify-between gap-4">
+                  <span className="shrink-0 text-[#6B5E55]">Flavour</span>
+                  <span className="min-w-0 text-right">
+                    <span className="block break-words font-semibold text-[#3D1F16]">
+                      {selectedFlavour?.name || 'Not selected'}
+                    </span>
+                    <span className="mt-0.5 block text-[11px] font-medium tabular-nums text-[#8C6D58]">
+                      {flavourAddon > 0 ? `+${formatINR(flavourAddon, currencySymbol)}` : 'Included'}
+                    </span>
+                  </span>
+                </div>
+
+                <div>
+                  <div className="flex items-start justify-between gap-4">
+                    <span className="shrink-0 text-[#6B5E55]">Toppings</span>
+                    <span className="min-w-0 text-right font-semibold tabular-nums text-[#3D1F16]">
+                      {selectedToppings.length > 0
+                        ? toppingsTotal > 0
+                          ? formatINR(toppingsTotal, currencySymbol)
+                          : 'Included'
+                        : 'None'}
+                    </span>
+                  </div>
+                  {selectedToppings.length > 0 && (
+                    <ul className="mt-2 space-y-1.5 border-l border-[#E2D7C8] pl-3">
+                      {selectedToppings.map((option) => (
+                        <li key={option.id} className="flex items-start justify-between gap-3 text-xs">
+                          <span className="min-w-0 break-words text-[#6B5E55]">{option.name}</span>
+                          <span className="shrink-0 whitespace-nowrap font-medium tabular-nums text-[#6E4A3A]">
+                            {optionLabel(option, currencySymbol, 'Included')}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                {customTopping.trim() && (
+                  <div className="flex items-start justify-between gap-4">
+                    <span className="shrink-0 text-[#6B5E55]">Custom request</span>
+                    <span className="min-w-0 break-words text-right font-medium text-[#3D1F16]">
+                      {customTopping.trim()}
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex items-start justify-between gap-4">
+                  <span className="shrink-0 text-[#6B5E55]">Eggless</span>
+                  <span className="min-w-0 text-right font-semibold tabular-nums text-[#3D1F16]">
+                    {!customizations.egglessEnabled
+                      ? 'Unavailable'
+                      : isEggless
+                        ? egglessAddon > 0
+                          ? `+${formatINR(egglessAddon, currencySymbol)}`
+                          : 'Included'
+                        : 'Not selected'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-baseline justify-between gap-4 border-t border-[#E2D7C8] pt-4">
+                <span className="font-heading text-sm font-bold uppercase tracking-[0.08em] text-[#3D1F16]">
+                  Estimated Total
+                </span>
+                <span className="font-heading text-2xl font-extrabold tabular-nums text-[#3D1F16]">
+                  {formatINR(totalPrice, currencySymbol)}
+                </span>
+              </div>
+
+              {formError && (
+                <p
+                  role="alert"
+                  className="flex items-start gap-2 rounded-xl border border-[#E63946]/30 bg-[#E63946]/5 p-3 text-xs font-medium leading-relaxed text-[#A63A2B]"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{formError}</span>
+                </p>
+              )}
+
+              <button
+                type="submit"
+                form="custom-cake-form"
+                disabled={isSending}
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#6E4A3A] px-5 py-3.5 text-xs font-bold uppercase tracking-[0.1em] text-[#F9F6F1] shadow-sm transition-colors hover:bg-[#4A251B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isSending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>{isSending ? 'Saving…' : 'Confirm Order'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                disabled={isSending}
+                className="flex min-h-11 w-full items-center justify-center rounded-full border border-[#6E4A3A] px-5 py-3 text-xs font-bold uppercase tracking-[0.1em] text-[#4A251B] transition-colors hover:bg-[#EFE8DE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Add Custom Cake to Box
+              </button>
+
+              <p className="text-center text-[11px] leading-relaxed text-[#8C6D58]">
+                Earliest date:{' '}
+                <span className="font-semibold tabular-nums">{minDate || todayIso()}</span> · Orders are
+                confirmed on WhatsApp.
+              </p>
+            </div>
+          )}
+        </aside>
+      </div>
     </div>
   );
 }

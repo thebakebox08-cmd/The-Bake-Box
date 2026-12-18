@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
+import { isAuthorizedAdminUser } from '../../bakeBoxLogic';
 import { supabase } from '../../supabase';
 import { BrandLogo } from '../Brand';
 
@@ -14,6 +15,34 @@ export function AdminLogin({ bakeryName, onBackToStore, onSignedIn }: AdminLogin
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void supabase.auth.getSession().then(async ({ data }) => {
+      const user = data.session?.user ?? null;
+      if (user && !isAuthorizedAdminUser(user)) {
+        await supabase.auth.signOut();
+        setError('Access denied — admin account required');
+      }
+    });
+  }, []);
+
+  const handleGoogleLogin = async () => {
+    setError('');
+    setBusy(true);
+    try {
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: `${window.location.origin}/admin` },
+      });
+      if (oauthError) {
+        setError(oauthError.message || 'Could not start Google sign-in.');
+        setBusy(false);
+      }
+    } catch {
+      setError('Could not reach Google sign-in. Try again.');
+      setBusy(false);
+    }
+  };
 
   const handleLogin = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -50,6 +79,21 @@ export function AdminLogin({ bakeryName, onBackToStore, onSignedIn }: AdminLogin
               Sign in to manage products, pricing, orders and WhatsApp settings
             </p>
           </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleGoogleLogin}
+          disabled={busy}
+          className="flex w-full min-h-11 items-center justify-center gap-2.5 bg-[#120D0B] px-4 py-2.5 text-xs font-bold uppercase tracking-[0.12em] text-[#F9F6F1] transition-colors hover:bg-[#3D1F16] disabled:opacity-60"
+        >
+          <span>Continue with Google</span>
+        </button>
+
+        <div className="flex items-center gap-3 text-[10px] font-mono uppercase tracking-[0.16em] text-[#8C6D58]">
+          <span className="h-px flex-1 bg-[#E2D7C8]" />
+          <span>or email</span>
+          <span className="h-px flex-1 bg-[#E2D7C8]" />
         </div>
 
         <form onSubmit={handleLogin} className="space-y-4">

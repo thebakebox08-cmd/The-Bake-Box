@@ -63,6 +63,7 @@ import {
   loadStudioSettings,
 } from './lib/adminApi';
 import { receiptOrderFromResponse, type ReceiptOrder } from './lib/orders';
+import { primePrinterAudio } from './lib/printerSound';
 
 const CART_STORAGE_KEY = 'tbb_cart_v2';
 
@@ -93,6 +94,8 @@ function readStoredCart(): CartItem[] {
 }
 
 function currentRoute(): string {
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  if (path === '/admin') return 'admin';
   return window.location.hash.replace(/^#/, '').split('?')[0];
 }
 
@@ -479,11 +482,13 @@ function StorefrontApp() {
     setConfirmation({ message });
   };
 
-  const handleCheckout = (details: CheckoutDetails) => {
+  const handleCheckout = async (details: CheckoutDetails) => {
     if (cart.length === 0) return;
-    sendOrder(buildOrderPayload({ cart, details }));
+    primePrinterAudio();
+    const order = buildOrderPayload({ cart, details });
     setCart([]);
     setCartOpen(false);
+    await handleCustomCakeOrder(order);
   };
 
   const handleCustomCakeOrder = useCallback(

@@ -1,6 +1,5 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
-import { formatCurrency } from '../bakeBoxLogic';
 import type { ReceiptOrder } from '../lib/orders';
 import { normalizeWhatsAppNumber } from '../lib/orders';
 import { ThermalPrinterFeed } from './ThermalPrinterFeed';
@@ -44,13 +43,15 @@ export function ReceiptPrinterModal({
   }, [onClose]);
 
   const normalizedWhatsApp = normalizeWhatsAppNumber(whatsappNumber);
-  const whatsappMessage = `Hi THE BAKE BOX, here is my order ${order.ref}. Total: ${formatCurrency(order.total)}.${
-    order.hasReferencePhoto ? ' I will attach my reference cake photo.' : ''
-  }`;
+  const origin =
+    typeof window !== 'undefined'
+      ? window.location.origin
+      : 'https://the-bake-box.thebakebox08.workers.dev';
+  const shortBillUrl = order.ref ? `${origin}/b/${order.ref}` : origin;
   const whatsappHref = order.id
     ? `/api/orders/${order.id}/whatsapp`
     : normalizedWhatsApp
-      ? `https://wa.me/${normalizedWhatsApp}?text=${encodeURIComponent(whatsappMessage)}`
+      ? `https://wa.me/${normalizedWhatsApp}?text=${encodeURIComponent(shortBillUrl)}`
       : `/api/whatsapp-chat`;
 
   return (

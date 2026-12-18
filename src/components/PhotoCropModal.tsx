@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { RotateCw, RotateCcw, X } from 'lucide-react';
+import { RotateCw } from 'lucide-react';
 
 interface PhotoCropModalProps {
   imageUrl: string;
@@ -8,7 +8,6 @@ interface PhotoCropModalProps {
   onApply: (croppedFile: File) => void;
 }
 
-type AspectMode = 'free' | '1:1' | '4:5';
 type DragHandle = 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'w' | 'e';
 
 interface CropRect {
@@ -22,10 +21,9 @@ const MIN_CROP_PX = 64;
 const EXPORT_MAX_DIM = 1200;
 
 /**
- * Classic gallery-style cropper (WhatsApp / Google Photos style):
- * full photo fitted on a dark stage, resizable crop box with 4 corner
- * L-brackets, 4 edge handles, 3x3 rule-of-thirds grid, Free/1:1/4:5 ratios,
- * and 90-degree rotation.
+ * Full-screen WhatsApp-style photo cropper: pure black canvas, dimmed outer
+ * mask, L-shaped corner handles with >= 36px touch targets, 3x3 grid shown
+ * only while dragging, and minimal Cancel / Rotate / Done bottom bar.
  */
 export function PhotoCropModal({
   imageUrl,
@@ -35,9 +33,9 @@ export function PhotoCropModal({
 }: PhotoCropModalProps): ReactNode {
   const [naturalSize, setNaturalSize] = useState<{ w: number; h: number } | null>(null);
   const [rotation, setRotation] = useState<0 | 90 | 180 | 270>(0);
-  const [aspect, setAspect] = useState<AspectMode>('free');
   const [dispSize, setDispSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [crop, setCrop] = useState<CropRect>({ x: 0, y: 0, w: 0, h: 0 });
+  const [isDragging, setIsDragging] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
@@ -57,17 +55,17 @@ export function PhotoCropModal({
   }, [crop]);
 
   useEffect(() => {
-    return () => {
-      if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
-    };
-  }, []);
-
-  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCancel();
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
+    };
   }, [onCancel]);
 
   const rotatedNatural = naturalSize
@@ -76,12 +74,11 @@ export function PhotoCropModal({
       : { w: naturalSize.w, h: naturalSize.h }
     : null;
 
-  // Compute fitted display dimensions inside the mobile-friendly stage
   useEffect(() => {
     if (!rotatedNatural) return;
     const computeFit = () => {
-      const maxW = Math.min(340, (stageRef.current?.clientWidth || 340) - 16);
-      const maxH = Math.min(420, Math.round(window.innerHeight * 0.52));
+      const maxW = Math.max(200, (stageRef.current?.clientWidth || window.innerWidth) - 16);
+      const maxH = Math.max(240, window.innerHeight - 140);
       const scale = Math.min(maxW / rotatedNatural.w, maxH / rotatedNatural.h, 1);
       const w = Math.max(MIN_CROP_PX, Math.round(rotatedNatural.w * scale));
       const h = Math.max(MIN_CROP_PX, Math.round(rotatedNatural.h * scale));
@@ -93,28 +90,10 @@ export function PhotoCropModal({
     return () => window.removeEventListener('resize', computeFit);
   }, [rotatedNatural?.w, rotatedNatural?.h]);
 
-  const targetRatio = aspect === '1:1' ? 1 : aspect === '4:5' ? 4 / 5 : null;
-
-  const applyAspect = (nextAspect: AspectMode) => {
-    setAspect(nextAspect);
-    if (!dispSize.w || !dispSize.h) return;
-    if (nextAspect === 'free') return;
-    const ratio = nextAspect === '1:1' ? 1 : 4 / 5;
-    let w = dispSize.w;
-    let h = Math.round(w / ratio);
-    if (h > dispSize.h) {
-      h = dispSize.h;
-      w = Math.round(h * ratio);
-    }
-    w = Math.max(MIN_CROP_PX, w);
-    h = Math.max(MIN_CROP_PX, h);
-    setCrop({
-      x: Math.round((dispSize.w - w) / 2),
-      y: Math.round((dispSize.h - h) / 2),
-      w,
-      h,
-    });
-  };
+  const isModified =
+    rotation !== 0 ||
+    (dispSize.w > 0 &&
+      (crop.x !== 0 || crop.y !== 0 || crop.w !== dispSize.w || crop.h !== dispSize.h));
 
   const handleRotate = () => {
     setRotation((prev) => ((prev + 90) % 360) as 0 | 90 | 180 | 270);
@@ -122,7 +101,6 @@ export function PhotoCropModal({
 
   const handleReset = () => {
     setRotation(0);
-    setAspect('free');
     if (dispSize.w && dispSize.h) {
       setCrop({ x: 0, y: 0, w: dispSize.w, h: dispSize.h });
     }
@@ -131,6 +109,7 @@ export function PhotoCropModal({
   const startDrag = (handle: DragHandle, e: React.PointerEvent) => {
     e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setIsDragging(true);
     dragRef.current = {
       handle,
       startX: e.clientX,
@@ -162,22 +141,7 @@ export function PhotoCropModal({
       if (handle.includes('n')) top = Math.min(bottom - MIN_CROP_PX, Math.max(0, orig.y + dy));
       if (handle.includes('s')) bottom = Math.max(top + MIN_CROP_PX, Math.min(dispSize.h, orig.y + orig.h + dy));
 
-      let w = right - left;
-      let h = bottom - top;
-
-      if (targetRatio) {
-        if (handle === 'n' || handle === 's') {
-          w = Math.min(dispSize.w - left, Math.max(MIN_CROP_PX, Math.round(h * targetRatio)));
-          h = Math.round(w / targetRatio);
-        } else {
-          h = Math.min(dispSize.h - top, Math.max(MIN_CROP_PX, Math.round(w / targetRatio)));
-          w = Math.round(h * targetRatio);
-        }
-        if (handle.includes('w')) left = Math.max(0, right - w);
-        if (handle.includes('n')) top = Math.max(0, bottom - h);
-      }
-
-      next = { x: left, y: top, w, h };
+      next = { x: left, y: top, w: right - left, h: bottom - top };
     }
 
     cropRef.current = next;
@@ -198,6 +162,7 @@ export function PhotoCropModal({
   const endDrag = () => {
     if (!dragRef.current) return;
     dragRef.current = null;
+    setIsDragging(false);
     if (rafRef.current) {
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = 0;
@@ -210,7 +175,6 @@ export function PhotoCropModal({
     if (!img || !naturalSize || !rotatedNatural || !dispSize.w || !dispSize.h || exporting) return;
     setExporting(true);
     try {
-      // 1. Render rotated source onto an offscreen canvas
       const rotCanvas = document.createElement('canvas');
       rotCanvas.width = rotatedNatural.w;
       rotCanvas.height = rotatedNatural.h;
@@ -231,7 +195,6 @@ export function PhotoCropModal({
       rotCtx.drawImage(img, 0, 0);
       rotCtx.restore();
 
-      // 2. Map crop box from display coords to rotated natural pixels
       const activeCrop = cropRef.current;
       const scaleX = rotatedNatural.w / dispSize.w;
       const scaleY = rotatedNatural.h / dispSize.h;
@@ -272,29 +235,23 @@ export function PhotoCropModal({
       role="dialog"
       aria-modal="true"
       aria-label="Crop reference cake photo"
-      className="fixed inset-0 z-50 flex flex-col bg-[#120D0B] text-[#F9F6F1]"
+      className="fixed inset-0 z-50 flex flex-col bg-black text-white select-none"
     >
-      {/* Top bar */}
-      <div className="flex items-center justify-between border-b border-[#2E221D] bg-[#1A120E] px-4 py-3">
-        <span className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#E6DCD0]">
-          Crop Photo
-        </span>
-        <button
-          type="button"
-          onClick={onCancel}
-          aria-label="Cancel crop"
-          className="inline-flex h-8 w-8 items-center justify-center border border-[#3A2B24] bg-[#120D0B] text-[#F9F6F1] hover:bg-[#2A1D17]"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+      {/* Optional minimal Reset button when modified */}
+      <div className="flex h-11 items-center justify-end px-4">
+        {isModified && (
+          <button
+            type="button"
+            onClick={handleReset}
+            className="px-2 py-1 text-xs font-medium text-white/80 hover:text-white"
+          >
+            Reset
+          </button>
+        )}
       </div>
 
-      {/* Full-photo stage */}
-      <div
-        ref={stageRef}
-        className="flex flex-1 items-center justify-center overflow-hidden p-2"
-      >
-        {/* Hidden natural-size loader */}
+      {/* Full-screen centered photo stage */}
+      <div ref={stageRef} className="flex flex-1 items-center justify-center overflow-hidden px-2">
         <img
           ref={imgRef}
           src={imageUrl}
@@ -308,10 +265,9 @@ export function PhotoCropModal({
 
         {dispSize.w > 0 && dispSize.h > 0 && (
           <div
-            className="relative overflow-hidden bg-[#0B0807] select-none"
+            className="relative overflow-hidden bg-black"
             style={{ width: dispSize.w, height: dispSize.h }}
           >
-            {/* Rotated full photo */}
             <img
               src={imageUrl}
               alt="Crop preview"
@@ -335,155 +291,134 @@ export function PhotoCropModal({
               onPointerMove={onDragMove}
               onPointerUp={endDrag}
               onPointerCancel={endDrag}
-              className="absolute border border-[#F9F6F1]/90 touch-none cursor-move"
+              className="absolute border border-white/90 touch-none cursor-move"
               style={{
                 left: crop.x,
                 top: crop.y,
                 width: crop.w,
                 height: crop.h,
-                boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.62)',
+                boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.65)',
               }}
             >
-              {/* Rule-of-thirds 3x3 grid */}
-              <div className="pointer-events-none absolute inset-0">
-                <div className="absolute inset-y-0 left-1/3 w-px bg-[#F9F6F1]/30" />
-                <div className="absolute inset-y-0 left-2/3 w-px bg-[#F9F6F1]/30" />
-                <div className="absolute inset-x-0 top-1/3 h-px bg-[#F9F6F1]/30" />
-                <div className="absolute inset-x-0 top-2/3 h-px bg-[#F9F6F1]/30" />
+              {/* 3x3 rule-of-thirds grid shown only while dragging */}
+              <div
+                className={`pointer-events-none absolute inset-0 transition-opacity duration-150 ${
+                  isDragging ? 'opacity-100' : 'opacity-0'
+                }`}
+              >
+                <div className="absolute inset-y-0 left-1/3 w-px bg-white/40" />
+                <div className="absolute inset-y-0 left-2/3 w-px bg-white/40" />
+                <div className="absolute inset-x-0 top-1/3 h-px bg-white/40" />
+                <div className="absolute inset-x-0 top-2/3 h-px bg-white/40" />
               </div>
 
-              {/* 4 Corner L-brackets */}
+              {/* 4 Corner L-brackets (>= 36px touch targets) */}
               <div
                 data-handle="nw"
                 onPointerDown={(e) => startDrag('nw', e)}
                 onPointerMove={onDragMove}
                 onPointerUp={endDrag}
-                className="absolute -left-2 -top-2 h-6 w-6 touch-none cursor-nwse-resize"
+                className="absolute -left-3 -top-3 h-9 w-9 touch-none cursor-nwse-resize"
               >
-                <span className="absolute left-2 top-2 h-3.5 w-3.5 border-l-[3px] border-t-[3px] border-[#F9F6F1]" />
+                <span className="absolute left-3 top-3 h-4 w-4 border-l-[3px] border-t-[3px] border-white" />
               </div>
               <div
                 data-handle="ne"
                 onPointerDown={(e) => startDrag('ne', e)}
                 onPointerMove={onDragMove}
                 onPointerUp={endDrag}
-                className="absolute -right-2 -top-2 h-6 w-6 touch-none cursor-nesw-resize"
+                className="absolute -right-3 -top-3 h-9 w-9 touch-none cursor-nesw-resize"
               >
-                <span className="absolute right-2 top-2 h-3.5 w-3.5 border-r-[3px] border-t-[3px] border-[#F9F6F1]" />
+                <span className="absolute right-3 top-3 h-4 w-4 border-r-[3px] border-t-[3px] border-white" />
               </div>
               <div
                 data-handle="sw"
                 onPointerDown={(e) => startDrag('sw', e)}
                 onPointerMove={onDragMove}
                 onPointerUp={endDrag}
-                className="absolute -bottom-2 -left-2 h-6 w-6 touch-none cursor-nesw-resize"
+                className="absolute -bottom-3 -left-3 h-9 w-9 touch-none cursor-nesw-resize"
               >
-                <span className="absolute bottom-2 left-2 h-3.5 w-3.5 border-b-[3px] border-l-[3px] border-[#F9F6F1]" />
+                <span className="absolute bottom-3 left-3 h-4 w-4 border-b-[3px] border-l-[3px] border-white" />
               </div>
               <div
                 data-handle="se"
                 onPointerDown={(e) => startDrag('se', e)}
                 onPointerMove={onDragMove}
                 onPointerUp={endDrag}
-                className="absolute -bottom-2 -right-2 h-6 w-6 touch-none cursor-nwse-resize"
+                className="absolute -bottom-3 -right-3 h-9 w-9 touch-none cursor-nwse-resize"
               >
-                <span className="absolute bottom-2 right-2 h-3.5 w-3.5 border-b-[3px] border-r-[3px] border-[#F9F6F1]" />
+                <span className="absolute bottom-3 right-3 h-4 w-4 border-b-[3px] border-r-[3px] border-white" />
               </div>
 
-              {/* 4 Edge drag handles */}
+              {/* 4 Edge drag bars (>= 36px touch targets) */}
               <div
                 data-handle="n"
                 onPointerDown={(e) => startDrag('n', e)}
                 onPointerMove={onDragMove}
                 onPointerUp={endDrag}
-                className="absolute -top-2 left-1/2 h-4 w-10 -translate-x-1/2 touch-none cursor-ns-resize flex items-center justify-center"
+                className="absolute -top-4 left-1/2 flex h-9 w-12 -translate-x-1/2 touch-none cursor-ns-resize items-center justify-center"
               >
-                <span className="h-[3px] w-6 bg-[#F9F6F1]" />
+                <span className="h-[3px] w-7 bg-white" />
               </div>
               <div
                 data-handle="s"
                 onPointerDown={(e) => startDrag('s', e)}
                 onPointerMove={onDragMove}
                 onPointerUp={endDrag}
-                className="absolute -bottom-2 left-1/2 h-4 w-10 -translate-x-1/2 touch-none cursor-ns-resize flex items-center justify-center"
+                className="absolute -bottom-4 left-1/2 flex h-9 w-12 -translate-x-1/2 touch-none cursor-ns-resize items-center justify-center"
               >
-                <span className="h-[3px] w-6 bg-[#F9F6F1]" />
+                <span className="h-[3px] w-7 bg-white" />
               </div>
               <div
                 data-handle="w"
                 onPointerDown={(e) => startDrag('w', e)}
                 onPointerMove={onDragMove}
                 onPointerUp={endDrag}
-                className="absolute -left-2 top-1/2 h-10 w-4 -translate-y-1/2 touch-none cursor-ew-resize flex items-center justify-center"
+                className="absolute -left-4 top-1/2 flex h-12 w-9 -translate-y-1/2 touch-none cursor-ew-resize items-center justify-center"
               >
-                <span className="h-6 w-[3px] bg-[#F9F6F1]" />
+                <span className="h-7 w-[3px] bg-white" />
               </div>
               <div
                 data-handle="e"
                 onPointerDown={(e) => startDrag('e', e)}
                 onPointerMove={onDragMove}
                 onPointerUp={endDrag}
-                className="absolute -right-2 top-1/2 h-10 w-4 -translate-y-1/2 touch-none cursor-ew-resize flex items-center justify-center"
+                className="absolute -right-4 top-1/2 flex h-12 w-9 -translate-y-1/2 touch-none cursor-ew-resize items-center justify-center"
               >
-                <span className="h-6 w-[3px] bg-[#F9F6F1]" />
+                <span className="h-7 w-[3px] bg-white" />
               </div>
             </div>
           </div>
         )}
       </div>
 
-      {/* Bottom controls: aspect pills + action row */}
-      <div className="border-t border-[#2E221D] bg-[#1A120E] px-4 pb-4 pt-3 space-y-3">
-        <div className="flex items-center justify-center gap-2">
-          {(['free', '1:1', '4:5'] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => applyAspect(mode)}
-              className={`min-h-8 border px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] transition-colors ${
-                aspect === mode
-                  ? 'border-[#F9F6F1] bg-[#F9F6F1] text-[#120D0B]'
-                  : 'border-[#3A2B24] bg-[#120D0B] text-[#D8C7B8] hover:border-[#6E5C52]'
-              }`}
-            >
-              {mode === 'free' ? 'Free' : mode}
-            </button>
-          ))}
-        </div>
+      {/* Minimal WhatsApp-style bottom bar */}
+      <div className="flex items-center justify-between bg-black/90 px-5 pb-6 pt-3">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="min-h-10 px-2 text-sm font-medium text-white/90 hover:text-white"
+        >
+          Cancel
+        </button>
 
-        <div className="mx-auto grid max-w-[420px] grid-cols-4 gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="inline-flex min-h-10 items-center justify-center border border-[#3A2B24] bg-[#120D0B] px-2 py-2 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-[#D8C7B8] hover:bg-[#2A1D17]"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleRotate}
-            className="inline-flex min-h-10 items-center justify-center gap-1 border border-[#3A2B24] bg-[#120D0B] px-2 py-2 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-[#D8C7B8] hover:bg-[#2A1D17]"
-          >
-            <RotateCw className="h-3 w-3" aria-hidden="true" />
-            <span>Rotate</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleReset}
-            className="inline-flex min-h-10 items-center justify-center gap-1 border border-[#3A2B24] bg-[#120D0B] px-2 py-2 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-[#D8C7B8] hover:bg-[#2A1D17]"
-          >
-            <RotateCcw className="h-3 w-3" aria-hidden="true" />
-            <span>Reset</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleApply}
-            disabled={exporting || !naturalSize}
-            className="inline-flex min-h-10 items-center justify-center bg-[#F9F6F1] px-2 py-2 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-[#120D0B] hover:bg-[#E7DDD0] disabled:opacity-50"
-          >
-            {exporting ? 'Saving…' : 'Done'}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleRotate}
+          aria-label="Rotate 90 degrees"
+          className="inline-flex h-10 w-10 items-center justify-center text-white/90 hover:text-white"
+        >
+          <RotateCw className="h-5 w-5" aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          onClick={handleApply}
+          disabled={exporting || !naturalSize}
+          className="min-h-10 rounded-full bg-white px-5 py-1.5 text-sm font-semibold text-black transition-opacity hover:bg-white/90 disabled:opacity-50"
+        >
+          {exporting ? 'Saving…' : 'Done'}
+        </button>
       </div>
     </div>
   );

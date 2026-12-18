@@ -224,7 +224,8 @@ export default {
       normalizedPath === '/index.html' ||
       normalizedPath === '/menu' ||
       normalizedPath === '/custom' ||
-      normalizedPath === '/info';
+      normalizedPath === '/info' ||
+      normalizedPath === '/admin';
     const isFallback =
       response.status === 200 &&
       (response.headers.get('content-type') || '').startsWith('text/html');
@@ -634,13 +635,9 @@ async function handleOrderWhatsApp(request, env, orderId) {
   } else {
     summary = `Order ${r.ref} • ${r.items.length} item(s) • Total ₹${Number(r.total || 0).toLocaleString('en-IN')} • ${r.fulfillment}`;
   }
-  const billUrl = `${env.SITE_URL || new URL(request.url).origin}/b/${r.ref}`;
-  const encodedText = encodeURIComponent(summary + ' ' + billUrl);
-  // If a reference photo was previewed, append reminder
-  const photoReminder = (r.hasReferencePhoto) ? 'Ref. Photo: Attach in WhatsApp' : '';
-  const fullText = (photoReminder ? photoReminder + ' ' : '') + summary + ' ' + billUrl;
-  const encodedFull = encodeURIComponent(fullText.slice(0, 1950));
-  return Response.redirect(`https://wa.me/${waNumber}?text=${encodedFull}`, 302);
+  const baseUrl = env.SITE_URL || new URL(request.url).origin;
+  const billUrl = r.ref ? `${baseUrl}/b/${r.ref}` : `${baseUrl}/bill/${r.id}`;
+  return Response.redirect(`https://wa.me/${waNumber}?text=${encodeURIComponent(billUrl)}`, 302);
 }
 
 /**

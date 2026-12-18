@@ -379,12 +379,17 @@ function safeOrderRows(rows) {
   const r = list[0];
   if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
   const photoPath = typeof r.referencePhotoPath === 'string' ? r.referencePhotoPath.trim() : '';
+  const customerName = typeof r.customerName === 'string' ? r.customerName.trim() : '';
+  const address =
+    r.fulfillment === 'Home Delivery' && typeof r.address === 'string' ? r.address.trim() : '';
   return {
     id: r.id,
     ref: r.ref,
     createdAt: r.createdAt,
     type: r.type,
+    customerName: customerName || undefined,
     fulfillment: r.fulfillment,
+    address: address || undefined,
     requiredDate: r.requiredDate ?? '',
     items: parseOrderItems(r.items),
     total: Number(r.total || 0),
@@ -496,10 +501,18 @@ async function handleOrderCreate(request, env, maybeId) {
         ? row.createdAt
         : new Date().toISOString(),
     type: typeof row.type === 'string' && row.type ? row.type : sanitized.type,
+    customerName:
+      typeof row.customerName === 'string' && row.customerName.trim()
+        ? row.customerName.trim()
+        : sanitized.customerName,
     fulfillment:
       row.fulfillment === 'Home Delivery' || row.fulfillment === 'Store Pickup'
         ? row.fulfillment
         : sanitized.fulfillment,
+    address:
+      typeof row.address === 'string' && row.address.trim()
+        ? row.address.trim()
+        : sanitized.address,
     requiredDate:
       typeof row.requiredDate === 'string' ? row.requiredDate : sanitized.requiredDate,
     items: responseItems.length > 0 ? responseItems : sanitized.items,
@@ -520,7 +533,7 @@ async function handleOrderRead(request, env, orderId) {
   if (!env.SUPABASE_SERVICE_ROLE_KEY) {
     return errorResponse('Service key missing', 500);
   }
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&select=ref,type,fulfillment,requiredDate,items,total,hasReferencePhoto,referencePhotoPath,createdAt,id`, {
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&select=ref,type,customerName,fulfillment,address,requiredDate,items,total,hasReferencePhoto,referencePhotoPath,createdAt,id`, {
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY,
       Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,

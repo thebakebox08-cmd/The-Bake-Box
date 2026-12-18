@@ -81,8 +81,8 @@ test('POST /api/orders maps Supabase array representation into a complete receip
     assert.deepEqual(data.items[0], { name: 'Chocolate Truffle Cake', quantity: 1, unitPrice: 899 });
     assert.equal(data.hasReferencePhoto, true);
 
-    // Customer PII must never be echoed back.
-    assert.equal('customerName' in data, false);
+    // Customer name is shown on the receipt; phone & pickup address stay private.
+    assert.equal(data.customerName, 'Asha Rao');
     assert.equal('customerPhone' in data, false);
     assert.equal('address' in data, false);
 
@@ -184,7 +184,7 @@ test('GET /api/orders/:id parses stringified items into a complete safe order', 
     assert.equal(data.ref, 'BB-TEST01');
     assert.equal(data.items.length, 1);
     assert.equal(data.total, 899);
-    assert.equal('customerName' in data, false);
+    assert.equal(data.customerName, undefined);
   } finally {
     globalThis.fetch = originalFetch;
   }

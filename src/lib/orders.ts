@@ -11,8 +11,12 @@ export interface ReceiptOrder {
   createdAt: string;
   /** Order type. */
   type?: string;
+  /** Customer name. */
+  customerName?: string;
   /** Fulfillment mode. */
   fulfillment: string;
+  /** Delivery address (Home Delivery only). */
+  address?: string;
   /** Required date if set. */
   requiredDate: string;
   /** Item summaries. */
@@ -29,6 +33,8 @@ export interface ReceiptOrderItem {
   name: string;
   quantity: number;
   unitPrice: number;
+  toppings?: string[];
+  cakeMessage?: string;
 }
 
 /**
@@ -55,10 +61,34 @@ export function normalizeReceiptItems(rawItems: unknown): ReceiptOrderItem[] {
       const name = typeof item.name === 'string' ? item.name.trim() : '';
       const quantity = Math.trunc(Number(item.quantity));
       const unitPrice = Number(item.unitPrice);
+      const custom =
+        item.customDetails && typeof item.customDetails === 'object' && !Array.isArray(item.customDetails)
+          ? (item.customDetails as Record<string, unknown>)
+          : null;
+      const rawToppings = Array.isArray(item.toppings)
+        ? item.toppings
+        : Array.isArray(custom?.toppings)
+          ? custom.toppings
+          : [];
+      const toppings = rawToppings
+        .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+        .map((t) => t.trim());
+      const customTopping =
+        typeof custom?.customTopping === 'string' ? custom.customTopping.trim() : '';
+      if (customTopping) toppings.push(customTopping);
+      const rawMsg =
+        typeof item.cakeMessage === 'string'
+          ? item.cakeMessage
+          : typeof custom?.cakeMessage === 'string'
+            ? custom.cakeMessage
+            : '';
+      const cakeMessage = rawMsg.trim() || undefined;
       return {
         name: name || 'Item',
         quantity: Number.isFinite(quantity) && quantity >= 1 ? Math.min(99, quantity) : 1,
         unitPrice: Number.isFinite(unitPrice) && unitPrice > 0 ? unitPrice : 0,
+        ...(toppings.length > 0 ? { toppings } : {}),
+        ...(cakeMessage ? { cakeMessage } : {}),
       };
     });
 
@@ -99,12 +129,25 @@ export function receiptOrderFromResponse(raw: unknown): ReceiptOrder {
       ? row.referencePhotoUrl
       : undefined;
 
+  const customerName =
+    typeof row.customerName === 'string' && row.customerName.trim()
+      ? row.customerName.trim()
+      : undefined;
+  const address =
+    (fulfillment || 'Store Pickup') === 'Home Delivery' &&
+    typeof row.address === 'string' &&
+    row.address.trim()
+      ? row.address.trim()
+      : undefined;
+
   return {
     id: typeof row.id === 'string' && row.id ? row.id : undefined,
     ref,
     createdAt,
     type: typeof row.type === 'string' && row.type ? row.type : undefined,
+    customerName,
     fulfillment: fulfillment || 'Store Pickup',
+    address,
     requiredDate: typeof row.requiredDate === 'string' ? row.requiredDate : '',
     items,
     total,

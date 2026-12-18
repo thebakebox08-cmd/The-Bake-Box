@@ -270,7 +270,9 @@ export function ThermalPrinterFeed({
               items={order.items}
               total={order.total}
               createdAt={order.createdAt}
+              customerName={order.customerName}
               fulfillment={order.fulfillment}
+              address={order.address}
               requiredDate={order.requiredDate}
               hasReferencePhoto={order.hasReferencePhoto}
               referencePhotoUrl={order.referencePhotoUrl}

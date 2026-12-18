@@ -6,6 +6,8 @@ export interface ThermalReceiptItem {
   name: string;
   quantity: number;
   unitPrice: number;
+  toppings?: string[];
+  cakeMessage?: string;
 }
 
 export interface ThermalReceiptProps {
@@ -13,7 +15,9 @@ export interface ThermalReceiptProps {
   items: ThermalReceiptItem[];
   total: number;
   createdAt: string;
+  customerName?: string;
   fulfillment?: string;
+  address?: string;
   requiredDate?: string;
   hasReferencePhoto?: boolean;
   referencePhotoUrl?: string;
@@ -54,7 +58,9 @@ export function ThermalReceipt({
   items,
   total,
   createdAt,
+  customerName,
   fulfillment,
+  address,
   requiredDate,
   hasReferencePhoto,
   referencePhotoUrl,
@@ -109,6 +115,16 @@ export function ThermalReceipt({
               <p className="text-[10px] tabular-nums text-[#444444]">
                 {item.quantity} × {formatCurrency(item.unitPrice)}
               </p>
+              {item.toppings && item.toppings.length > 0 && (
+                <p className="text-[10px] leading-snug text-[#333333]">
+                  Toppings: {item.toppings.join(', ')}
+                </p>
+              )}
+              {item.cakeMessage && (
+                <p className="text-[10px] leading-snug text-[#333333]">
+                  Cake Msg: &quot;{item.cakeMessage}&quot;
+                </p>
+              )}
             </div>
           ))}
         </div>
@@ -122,13 +138,29 @@ export function ThermalReceipt({
           </span>
         </div>
 
-        {(fulfillment || requiredDate) && (
+        {(customerName || fulfillment || requiredDate) && (
           <div className="mt-3.5 space-y-1 border-b border-dashed border-[#888888] pb-3 text-[10px] leading-relaxed text-[#333333]">
+            {customerName && (
+              <div className="flex items-start justify-between gap-3">
+                <span className="shrink-0 uppercase">Customer</span>
+                <span className="min-w-0 break-words text-right font-bold text-[#111111]">
+                  {customerName}
+                </span>
+              </div>
+            )}
             {fulfillment && (
               <div className="flex items-start justify-between gap-3">
                 <span className="shrink-0 uppercase">Fulfillment</span>
                 <span className="min-w-0 break-words text-right font-bold text-[#111111]">
                   {fulfillment}
+                </span>
+              </div>
+            )}
+            {fulfillment === 'Home Delivery' && address && (
+              <div className="flex items-start justify-between gap-3">
+                <span className="shrink-0 uppercase">Location</span>
+                <span className="min-w-0 break-words text-right font-bold text-[#111111]">
+                  {address}
                 </span>
               </div>
             )}

@@ -310,18 +310,11 @@ export function CustomCakePage({
   return (
     <div
       id="custom"
-      className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 scroll-mt-24"
+      className="mx-auto max-w-6xl px-4 pt-3 pb-8 sm:px-6 sm:pt-5 sm:pb-10 scroll-mt-24"
     >
-      <div className="text-center mb-10 sm:mb-12">
-        <BakeryEmblem />
-        <p className={EYEBROW}>The Bake Box Custom Studio</p>
-        <h2 className="mt-2 font-heading text-3xl sm:text-4xl font-extrabold tracking-tight text-[#3D1F16]">
-          Custom Cake Ordering
-        </h2>
-        <p className="mx-auto mt-3 max-w-2xl text-sm sm:text-base leading-relaxed text-[#6B5E55]">
-          Choose your size, flavour, and finishing touches. We&apos;ll confirm every detail with you on WhatsApp.
-        </p>
-      </div>
+      <h1 className="mb-4 font-heading text-2xl font-extrabold tracking-tight text-[#120D0B] sm:text-3xl">
+        Custom Cake
+      </h1>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <form

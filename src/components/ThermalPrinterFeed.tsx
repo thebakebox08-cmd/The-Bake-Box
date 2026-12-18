@@ -33,6 +33,7 @@ export interface ThermalPrinterFeedProps {
   order: ReceiptOrder;
   whatsappHref: string;
   variant?: 'modal' | 'page';
+  autoPlay?: boolean;
   onPrintComplete?: () => void;
 }
 
@@ -63,10 +64,11 @@ export function ThermalPrinterFeed({
   order,
   whatsappHref,
   variant = 'page',
+  autoPlay = true,
   onPrintComplete,
 }: ThermalPrinterFeedProps): ReactNode {
-  const [phase, setPhase] = useState<PrintPhase>('ready');
-  const [hasStarted, setHasStarted] = useState(() => variant === 'modal');
+  const [phase, setPhase] = useState<PrintPhase>(() => (autoPlay ? 'ready' : 'settled'));
+  const [hasStarted, setHasStarted] = useState(() => (autoPlay ? variant === 'modal' : true));
   const [printRun, setPrintRun] = useState(0);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState('');
@@ -110,8 +112,8 @@ export function ThermalPrinterFeed({
   }, [onPrintComplete]);
 
   useEffect(() => {
-    if (!hasStarted) {
-      setPhase('ready');
+    if (!hasStarted || (!autoPlay && printRun === 0)) {
+      if (!hasStarted) setPhase('ready');
       return;
     }
 

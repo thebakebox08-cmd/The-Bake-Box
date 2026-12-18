@@ -13,6 +13,7 @@ import {
   Lock,
   MessageCircle,
   Phone,
+  Search,
   ShoppingBag,
   UtensilsCrossed,
   X,
@@ -253,6 +254,7 @@ function BillPage({ billId }: { billId: string }) {
                     order={order}
                     whatsappHref={`/api/orders/${billId}/whatsapp`}
                     variant="page"
+                    autoPlay={false}
                   />
                 </div>
                 <p className="text-center font-mono text-[11px] uppercase tracking-[0.12em] text-[#8C6D58]">
@@ -302,6 +304,7 @@ function StorefrontApp() {
   } | null>(null);
   const [selectedItem, setSelectedItem] = useState<Product | null>(null);
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [menuSearchQuery, setMenuSearchQuery] = useState('');
 
   const [cart, setCart] = useState<CartItem[]>(readStoredCart);
   const [cartOpen, setCartOpen] = useState(false);
@@ -615,11 +618,38 @@ function StorefrontApp() {
               e.preventDefault();
               navigateStore('/');
             }}
-            className="flex items-center focus:outline-none group"
+            className="flex shrink-0 items-center focus:outline-none group"
             aria-label="THE BAKE BOX home"
           >
             <BrandLogo className="h-10 w-auto sm:h-11 transition-transform group-hover:scale-[1.02]" />
           </a>
+
+          {activePath === '/menu' && (
+            <div className="relative flex-1 min-w-0 max-w-xs sm:max-w-sm">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8C7B6E]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={menuSearchQuery}
+                onChange={(e) => setMenuSearchQuery(e.target.value)}
+                placeholder="Search bakes..."
+                aria-label="Search the menu"
+                className="w-full rounded-full border border-[#DFD3C3] bg-[#EFE8DE]/75 py-1.5 pl-8 pr-7 text-base md:text-sm text-[#3D1F16] placeholder-[#8C7B6E] focus:border-[#6E4A3A] focus:outline-none"
+              />
+              {menuSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setMenuSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-[#8C7B6E] hover:text-[#120D0B]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          )}
 
           <nav
             aria-label="Primary"
@@ -691,6 +721,8 @@ function StorefrontApp() {
             cart={cart}
             selectedCategory={selectedCategory}
             onSelectCategory={setSelectedCategory}
+            searchQuery={menuSearchQuery}
+            onSearchChange={setMenuSearchQuery}
             onSelectProduct={setSelectedItem}
             isPaused={cartOpen || Boolean(selectedItem)}
           />

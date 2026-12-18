@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
 
 interface PhotoLightboxModalProps {
   src: string;
@@ -94,76 +95,50 @@ export function PhotoLightboxModal({
     panRef.current = null;
   };
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Full-screen cake reference photo"
-      className="fixed inset-0 z-[60] flex flex-col bg-[#120D0B]/98 text-[#F9F6F1]"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black touch-none select-none"
+      onClick={(e) => {
+        if (scale === 1 && e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
     >
-      {/* Top toolbar */}
-      <div className="flex items-center justify-between border-b border-[#2E221D] bg-[#1A120E] px-4 py-3">
-        <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#D8C7B8]">
-          Ref. Cake Photo · {Math.round(scale * 100)}%
-        </span>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => updateScale(scale - 0.5)}
-            aria-label="Zoom out"
-            className="inline-flex h-8 w-8 items-center justify-center border border-[#3A2B24] bg-[#120D0B] text-[#F9F6F1] hover:bg-[#2A1D17]"
-          >
-            <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => updateScale(scale + 0.5)}
-            aria-label="Zoom in"
-            className="inline-flex h-8 w-8 items-center justify-center border border-[#3A2B24] bg-[#120D0B] text-[#F9F6F1] hover:bg-[#2A1D17]"
-          >
-            <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => updateScale(1)}
-            aria-label="Reset zoom"
-            className="inline-flex h-8 w-8 items-center justify-center border border-[#3A2B24] bg-[#120D0B] text-[#F9F6F1] hover:bg-[#2A1D17]"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close photo viewer"
-            className="inline-flex h-8 w-8 items-center justify-center border border-[#F9F6F1]/25 bg-[#120D0B] text-[#F9F6F1] hover:bg-[#2A1D17]"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Close photo viewer"
+        className="fixed top-4 right-4 z-10 inline-flex h-10 w-10 items-center justify-center bg-black/60 text-white hover:bg-black/80"
+      >
+        <X className="h-5 w-5" aria-hidden="true" />
+      </button>
 
-      {/* Zoomable viewport */}
       <div
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
         onDoubleClick={() => updateScale(scale > 1.2 ? 1 : 2.5)}
-        className="relative flex flex-1 items-center justify-center overflow-hidden p-4 touch-none select-none"
+        onClick={(e) => {
+          if (scale === 1 && e.target === e.currentTarget) {
+            onClose();
+          }
+        }}
+        className="flex h-full w-full items-center justify-center overflow-hidden"
       >
         <img
           src={src}
           alt={alt}
           draggable={false}
-          className="max-h-full max-w-full object-contain transition-transform duration-100 ease-out"
+          className="h-full w-full object-contain transition-transform duration-100 ease-out"
           style={{
             transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})`,
           }}
         />
       </div>
-
-      <p className="border-t border-[#2E221D] bg-[#1A120E] py-2.5 text-center font-mono text-[10px] uppercase tracking-[0.14em] text-[#A8968A]">
-        Pinch or double-tap to zoom
-      </p>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -200,16 +200,42 @@ export function ThermalPrinterFeed({
 
       const safeRef = (order.ref || 'order').replace(/[^a-z0-9_-]+/gi, '-');
       const link = document.createElement('a');
-      link.download = `bill-${safeRef}.png`;
+      link.download = `${safeRef}-receipt.png`;
       link.href = dataUrl;
       document.body.appendChild(link);
       link.click();
       link.remove();
+
+      if (order.referencePhotoUrl) {
+        window.setTimeout(() => {
+          void handleDownloadPhoto();
+        }, 300);
+      }
     } catch (error) {
       console.error('Receipt download failed:', error);
       setDownloadError('Could not prepare the bill image. Please try again.');
     } finally {
       setDownloading(false);
+    }
+  };
+
+  const handleDownloadPhoto = async () => {
+    if (!order.referencePhotoUrl) return;
+    const safeRef = (order.ref || 'order').replace(/[^a-z0-9_-]+/gi, '-');
+    try {
+      const res = await fetch(order.referencePhotoUrl);
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.download = `${safeRef}-photo.jpg`;
+      link.href = url;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      // Ignore fallback photo download failure
     }
   };
 
@@ -401,6 +427,17 @@ export function ThermalPrinterFeed({
               )}
               <span>{downloading ? 'Preparing…' : 'Download Bill'}</span>
             </button>
+
+            {order.referencePhotoUrl && (
+              <button
+                type="button"
+                onClick={handleDownloadPhoto}
+                className="sm:col-span-2 inline-flex min-h-9 items-center justify-center gap-1.5 border border-[#4B3930] bg-[#1A120E] px-3 py-2 text-[10px] font-bold uppercase tracking-[0.1em] text-[#D8C7B8] transition-colors hover:bg-[#2A1D17] hover:text-[#F9F6F1]"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Download Photo</span>
+              </button>
+            )}
           </div>
 
           {downloadError && (

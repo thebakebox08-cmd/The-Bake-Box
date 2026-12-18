@@ -202,6 +202,19 @@ export default {
       return errorResponse('Unknown order route', 404);
     }
 
+    if (url.pathname === '/api/admin/storage-usage' && request.method === 'GET') {
+      return handleAdminStorageUsage(request, env);
+    }
+    if (url.pathname === '/api/admin/customer-data' && request.method === 'DELETE') {
+      return handleAdminCustomerDataDelete(request, env);
+    }
+    if (url.pathname === '/api/admin/customer-data/restore' && request.method === 'POST') {
+      return handleAdminCustomerDataRestore(request, env);
+    }
+    if (url.pathname === '/api/admin/customer-data/export' && request.method === 'GET') {
+      return handleAdminCustomerDataExport(request, env);
+    }
+
     // Serve bill page for /bill/:id
     // Serve short bill page for /b/:ref
     if (url.pathname.startsWith('/b/') && url.pathname.length > '/b/'.length) {
@@ -244,11 +257,16 @@ export default {
     // Hourly purge keeps customer PII inside the 72-hour retention window.
     // The same cron expires 24-hour cake pictures, retries failed Storage
     // deletes, and removes orphaned reference images older than 24 hours.
+    if (controller && controller.cron === '*/10 * * * *') {
+      ctx.waitUntil(purgeExpiredCustomerData(env));
+      return;
+    }
     if (controller && controller.cron === ORDER_PURGE_CRON) {
       ctx.waitUntil(
         Promise.allSettled([
           purgeExpiredOrders(env),
           purgeExpiredCakePictures(env),
+          purgeExpiredCustomerData(env),
         ])
       );
       return;
@@ -995,4 +1013,195 @@ async function handleWhatsAppOrder(request, url, env) {
     console.error('WhatsApp order error:', err);
     return new Response('Internal server error', { status: 500, headers: SECURITY_HEADERS });
   }
+}
+
+const CUSTOMER_STORAGE_LIMIT_BYTES = 1024 * 1024 * 1024; // 1 GB
+const SOFT_DELETE_WINDOW_MS = 30 * 60 * 1000;
+
+async function verifyAdminJwt(request, env) {
+  const authHeader = request.headers.get('Authorization') || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!token || !env.SUPABASE_URL) return null;
+  const apiKey = env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!apiKey) return null;
+
+  const res = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
+    headers: {
+      apikey: apiKey,
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  if (!res.ok) return null;
+  const user = await res.json().catch(() => null);
+  return user && user.id ? user : null;
+}
+
+async function purgeExpiredCustomerData(env) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return;
+  const cutoffIso = new Date(Date.now() - SOFT_DELETE_WINDOW_MS).toISOString();
+  const headers = {
+    apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+    Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+  };
+
+  const listRes = await fetch(
+    `${env.SUPABASE_URL}/rest/v1/orders?deleted_at=not.is.null&deleted_at=lte.${encodeURIComponent(cutoffIso)}&select=id,referencePhotoPath`,
+    { headers }
+  );
+  if (!listRes.ok) return;
+  const expired = await listRes.json().catch(() => []);
+  if (!Array.isArray(expired) || expired.length === 0) return;
+
+  const photoPaths = expired
+    .map((row) => row.referencePhotoPath)
+    .filter((p) => typeof p === 'string' && p.length > 0);
+
+  if (photoPaths.length > 0) {
+    await fetch(`${env.SUPABASE_URL}/storage/v1/object/order-photos`, {
+      method: 'DELETE',
+      headers: {
+        ...headers,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ prefixes: photoPaths }),
+    }).catch(() => {});
+  }
+
+  await fetch(
+    `${env.SUPABASE_URL}/rest/v1/orders?deleted_at=not.is.null&deleted_at=lte.${encodeURIComponent(cutoffIso)}`,
+    {
+      method: 'DELETE',
+      headers,
+    }
+  );
+}
+
+async function handleAdminStorageUsage(request, env) {
+  const admin = await verifyAdminJwt(request, env);
+  if (!admin) return errorResponse('Unauthorized', 401);
+
+  await purgeExpiredCustomerData(env);
+
+  const headers = {
+    apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+    Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+  };
+
+  const activeRes = await fetch(
+    `${env.SUPABASE_URL}/rest/v1/orders?deleted_at=is.null&select=id,referencePhotoPath`,
+    { headers }
+  );
+  const activeOrders = activeRes.ok ? await activeRes.json().catch(() => []) : [];
+  const orderCount = Array.isArray(activeOrders) ? activeOrders.length : 0;
+
+  let photoBytes = 0;
+  let photoCount = 0;
+  const storageRes = await fetch(`${env.SUPABASE_URL}/storage/v1/object/list/order-photos`, {
+    method: 'POST',
+    headers: {
+      ...headers,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ prefix: '', limit: 1000, offset: 0 }),
+  });
+  if (storageRes.ok) {
+    const files = await storageRes.json().catch(() => []);
+    if (Array.isArray(files)) {
+      for (const f of files) {
+        const size = Number(f?.metadata?.size || 0);
+        if (size > 0) {
+          photoBytes += size;
+          photoCount += 1;
+        }
+      }
+    }
+  }
+
+  const rowBytesEstimate = orderCount * 2048;
+  const usedBytes = photoBytes + rowBytesEstimate;
+
+  const deletedRes = await fetch(
+    `${env.SUPABASE_URL}/rest/v1/orders?deleted_at=not.is.null&select=id,deleted_at&order=deleted_at.desc&limit=1000`,
+    { headers }
+  );
+  const deletedRows = deletedRes.ok ? await deletedRes.json().catch(() => []) : [];
+  let pendingDelete = null;
+  if (Array.isArray(deletedRows) && deletedRows.length > 0) {
+    const latestDeletedAt = new Date(deletedRows[0].deleted_at).getTime();
+    const expiresAt = new Date(latestDeletedAt + SOFT_DELETE_WINDOW_MS).toISOString();
+    pendingDelete = { count: deletedRows.length, expiresAt };
+  }
+
+  return jsonResponse({
+    usedBytes,
+    limitBytes: CUSTOMER_STORAGE_LIMIT_BYTES,
+    orderCount,
+    photoCount,
+    pendingDelete,
+  });
+}
+
+async function handleAdminCustomerDataDelete(request, env) {
+  const admin = await verifyAdminJwt(request, env);
+  if (!admin) return errorResponse('Unauthorized', 401);
+
+  const now = Date.now();
+  const deletedAtIso = new Date(now).toISOString();
+  const expiresAt = new Date(now + SOFT_DELETE_WINDOW_MS).toISOString();
+
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?deleted_at=is.null`, {
+    method: 'PATCH',
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      'Content-Type': 'application/json',
+      Prefer: 'return=representation',
+    },
+    body: JSON.stringify({ deleted_at: deletedAtIso }),
+  });
+  if (!res.ok) return errorResponse('Failed to soft-delete customer orders', 500);
+  const updated = await res.json().catch(() => []);
+  return jsonResponse({
+    deletedCount: Array.isArray(updated) ? updated.length : 0,
+    expiresAt,
+  });
+}
+
+async function handleAdminCustomerDataRestore(request, env) {
+  const admin = await verifyAdminJwt(request, env);
+  if (!admin) return errorResponse('Unauthorized', 401);
+
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?deleted_at=not.is.null`, {
+    method: 'PATCH',
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      'Content-Type': 'application/json',
+      Prefer: 'return=representation',
+    },
+    body: JSON.stringify({ deleted_at: null }),
+  });
+  if (!res.ok) return errorResponse('Failed to restore customer orders', 500);
+  const restored = await res.json().catch(() => []);
+  return jsonResponse({
+    restoredCount: Array.isArray(restored) ? restored.length : 0,
+  });
+}
+
+async function handleAdminCustomerDataExport(request, env) {
+  const admin = await verifyAdminJwt(request, env);
+  if (!admin) return errorResponse('Unauthorized', 401);
+
+  const res = await fetch(
+    `${env.SUPABASE_URL}/rest/v1/orders?deleted_at=is.null&select=id,ref,type,customerName,fulfillment,address,requiredDate,items,total,hasReferencePhoto,referencePhotoPath,createdAt&order=createdAt.desc`,
+    {
+      headers: {
+        apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+        Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      },
+    }
+  );
+  if (!res.ok) return errorResponse('Failed to export customer orders', 500);
+  const orders = await res.json().catch(() => []);
+  return jsonResponse({ orders: Array.isArray(orders) ? orders : [] });
 }

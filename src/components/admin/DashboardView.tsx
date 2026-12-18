@@ -1,6 +1,7 @@
 import type { Order, Product } from '../../types/bakery';
 import { formatCurrency } from '../../bakeBoxLogic';
 import { getStatusStyle } from './adminUtils';
+import { CustomerStorageCard } from './CustomerStorageCard';
 
 interface DashboardViewProps {
   products: Product[];
@@ -58,6 +59,8 @@ export function DashboardView({
           </div>
         ))}
       </div>
+
+      <CustomerStorageCard />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-8 bg-[#F9F6F1] border border-[#E2D7C8] rounded-xl p-5 space-y-4">

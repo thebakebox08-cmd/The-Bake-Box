@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_ORDER_COMPLETED_DELIVERY_MESSAGE,
   formatOrderCompletedMessage,
+  formatOrderItemsSummary,
   isDeliveryFulfillment,
   normalizeReceiptItems,
   receiptOrderFromResponse,
@@ -83,31 +84,42 @@ test('receiptOrderFromResponse never returns undefined ref, empty items, or zero
   assert.throws(() => receiptOrderFromResponse(null), /Invalid/i);
 });
 
+test('formatOrderItemsSummary formats single, multi-quantity, and empty items', () => {
+  assert.equal(formatOrderItemsSummary([]), 'your order');
+  assert.equal(
+    formatOrderItemsSummary([
+      { name: 'Custom Cake', quantity: 1 },
+      { name: 'Brownie', quantity: 2 },
+    ]),
+    'Custom Cake, 2x Brownie'
+  );
+});
+
 test('formatOrderCompletedMessage handles pickup and delivery templates with defaults', () => {
   assert.equal(isDeliveryFulfillment('Home Delivery'), true);
   assert.equal(isDeliveryFulfillment('Store Pickup'), false);
   assert.equal(
-    formatOrderCompletedMessage('Pickup {orderRef} for {name} at {bakery}', {
+    formatOrderCompletedMessage('Pickup {items} for {name} at {bakery}', {
       name: 'Asha',
       bakery: 'THE BAKE BOX',
-      orderRef: 'BB-1042',
+      items: 'Chocolate Truffle Cake, 2x Brownie',
     }),
-    'Pickup BB-1042 for Asha at THE BAKE BOX'
+    'Pickup Chocolate Truffle Cake, 2x Brownie for Asha at THE BAKE BOX'
   );
   assert.equal(
     formatOrderCompletedMessage('   ', {
       name: 'Asha',
       bakery: 'THE BAKE BOX',
-      orderRef: 'BB-1042',
+      items: 'Chocolate Truffle Cake',
     }),
-    'Hi Asha, your order BB-1042 from THE BAKE BOX is ready for pickup!'
+    'Hi Asha, Chocolate Truffle Cake from THE BAKE BOX is ready for pickup!'
   );
   assert.equal(
     formatOrderCompletedMessage(
       '',
-      { name: 'Asha', bakery: 'THE BAKE BOX', orderRef: 'BB-1042' },
+      { name: 'Asha', bakery: 'THE BAKE BOX' },
       DEFAULT_ORDER_COMPLETED_DELIVERY_MESSAGE
     ),
-    'Hi Asha, your order BB-1042 from THE BAKE BOX is ready for home delivery!'
+    'Hi Asha, your order from THE BAKE BOX is ready for home delivery!'
   );
 });

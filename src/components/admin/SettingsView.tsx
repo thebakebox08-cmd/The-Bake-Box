@@ -192,11 +192,11 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
               rows={3}
               value={draft.orderCompletedMessage ?? ''}
               onChange={(event) => update('orderCompletedMessage', event.target.value)}
-              placeholder="Hi {name}, your order {orderRef} from {bakery} is ready for pickup!"
+              placeholder="Hi {name}, {items} from {bakery} is ready for pickup!"
               className={fieldClass}
             />
             <p className="text-[11px] text-[#8C6D58] mt-1">
-              Placeholders: <code>{'{name}'}</code>, <code>{'{bakery}'}</code>, <code>{'{orderRef}'}</code>. Leave blank to use the default pickup message.
+              Placeholders: <code>{'{name}'}</code>, <code>{'{bakery}'}</code>, <code>{'{items}'}</code>. Leave blank to use the default pickup message.
             </p>
           </div>
           <div className="sm:col-span-2">
@@ -208,11 +208,11 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
               rows={3}
               value={draft.orderCompletedDeliveryMessage ?? ''}
               onChange={(event) => update('orderCompletedDeliveryMessage', event.target.value)}
-              placeholder="Hi {name}, your order {orderRef} from {bakery} is ready for home delivery!"
+              placeholder="Hi {name}, {items} from {bakery} is ready for home delivery!"
               className={fieldClass}
             />
             <p className="text-[11px] text-[#8C6D58] mt-1">
-              Placeholders: <code>{'{name}'}</code>, <code>{'{bakery}'}</code>, <code>{'{orderRef}'}</code>. Leave blank to use the default delivery message.
+              Placeholders: <code>{'{name}'}</code>, <code>{'{bakery}'}</code>, <code>{'{items}'}</code>. Leave blank to use the default delivery message.
             </p>
           </div>
           <div>

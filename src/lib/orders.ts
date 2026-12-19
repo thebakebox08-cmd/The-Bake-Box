@@ -189,23 +189,38 @@ export function normalizeWhatsAppNumber(raw: unknown): string | null {
 }
 
 export const DEFAULT_ORDER_COMPLETED_MESSAGE =
-  'Hi {name}, your order {orderRef} from {bakery} is ready for pickup!';
+  'Hi {name}, {items} from {bakery} is ready for pickup!';
 
 export const DEFAULT_ORDER_COMPLETED_DELIVERY_MESSAGE =
-  'Hi {name}, your order {orderRef} from {bakery} is ready for home delivery!';
+  'Hi {name}, {items} from {bakery} is ready for home delivery!';
 
 export function isDeliveryFulfillment(fulfillment: string | undefined): boolean {
   return /delivery/i.test(fulfillment ?? '');
 }
 
+export function formatOrderItemsSummary(
+  items: Array<{ name?: string; quantity?: number }> | undefined
+): string {
+  if (!Array.isArray(items) || items.length === 0) return 'your order';
+  const parts = items
+    .map((item) => {
+      const name = typeof item?.name === 'string' ? item.name.trim() : '';
+      if (!name) return '';
+      const qty = Math.max(1, Math.trunc(Number(item?.quantity) || 1));
+      return qty > 1 ? `${qty}x ${name}` : name;
+    })
+    .filter(Boolean);
+  return parts.length > 0 ? parts.join(', ') : 'your order';
+}
+
 export function formatOrderCompletedMessage(
   template: string | undefined,
-  vars: { name: string; bakery: string; orderRef?: string },
+  vars: { name: string; bakery: string; items?: string },
   fallback: string = DEFAULT_ORDER_COMPLETED_MESSAGE
 ): string {
   const base = template && template.trim() ? template.trim() : fallback;
   return base
     .replace(/\{name\}/g, vars.name)
     .replace(/\{bakery\}/g, vars.bakery)
-    .replace(/\{orderRef\}/g, vars.orderRef ?? '');
+    .replace(/\{items\}/g, vars.items?.trim() ? vars.items.trim() : 'your order');
 }

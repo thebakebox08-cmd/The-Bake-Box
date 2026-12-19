@@ -16,6 +16,7 @@ import {
   DEFAULT_ORDER_COMPLETED_DELIVERY_MESSAGE,
   DEFAULT_ORDER_COMPLETED_MESSAGE,
   formatOrderCompletedMessage,
+  formatOrderItemsSummary,
   isDeliveryFulfillment,
   normalizeWhatsAppNumber,
 } from '../../lib/orders';
@@ -43,7 +44,7 @@ function customerChatUrl(order: Order, settings: StoreSettings): string {
     {
       name: order.customerName,
       bakery: settings.bakeryName,
-      orderRef: order.ref,
+      items: formatOrderItemsSummary(order.items),
     },
     fallback
   );

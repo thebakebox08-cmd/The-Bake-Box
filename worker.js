@@ -1335,24 +1335,64 @@ async function handleAdminCustomerDataExport(request, env) {
 
 async function handleGeoSearch(url) {
   const q = (url.searchParams.get('q') || '').trim();
-  const lat = Number(url.searchParams.get('lat') || 27.4728);
-  const lon = Number(url.searchParams.get('lon') || 94.912);
+  const rawLat = Number(url.searchParams.get('lat'));
+  const rawLon = Number(url.searchParams.get('lon'));
+  const lat = Number.isFinite(rawLat) ? rawLat : 27.4728;
+  const lon = Number.isFinite(rawLon) ? rawLon : 94.912;
   if (q.length < 2) return jsonResponse({ features: [] });
 
-  const upstream = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${encodeURIComponent(
-    Number.isFinite(lat) ? lat : 27.4728
-  )}&lon=${encodeURIComponent(
-    Number.isFinite(lon) ? lon : 94.912
-  )}&zoom=14&location_bias_scale=0.1&limit=8&lang=en`;
+  const headers = { Accept: 'application/json', 'User-Agent': 'TheBakeBox/1.0' };
+  const isIndia = (f) => {
+    const cc = f?.properties?.countrycode;
+    return !cc || String(cc).toUpperCase() === 'IN';
+  };
+  const isStrictIndia = (f) => String(f?.properties?.countrycode || '').toUpperCase() === 'IN';
 
   try {
-    const res = await fetch(upstream, {
-      headers: { Accept: 'application/json', 'User-Agent': 'TheBakeBox/1.0' },
+    // Tier 1: local ~60 km bbox around user's current location
+    const minLon = (lon - 0.6).toFixed(4);
+    const minLat = (lat - 0.55).toFixed(4);
+    const maxLon = (lon + 0.6).toFixed(4);
+    const maxLat = (lat + 0.55).toFixed(4);
+    const tier1Url = `https://photon.komoot.io/api/?q=${encodeURIComponent(
+      q
+    )}&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(
+      lon
+    )}&bbox=${minLon},${minLat},${maxLon},${maxLat}&limit=6&lang=en`;
+
+    const tier1Res = await fetch(tier1Url, {
+      headers,
       cf: { cacheTtl: 300, cacheEverything: true },
     });
-    if (!res.ok) return errorResponse('Search unavailable', 502);
-    const body = await res.text();
-    return new Response(body, {
+    const tier1Data = tier1Res.ok ? await tier1Res.json().catch(() => ({})) : {};
+    const merged = Array.isArray(tier1Data.features)
+      ? tier1Data.features.filter(isIndia)
+      : [];
+
+    // Tier 2: India-wide fallback only if Tier 1 has fewer than 2 results
+    if (merged.length < 2) {
+      const tier2Url = `https://photon.komoot.io/api/?q=${encodeURIComponent(
+        q
+      )}&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(
+        lon
+      )}&zoom=14&location_bias_scale=0.1&limit=10&lang=en`;
+      const tier2Res = await fetch(tier2Url, {
+        headers,
+        cf: { cacheTtl: 300, cacheEverything: true },
+      });
+      const tier2Data = tier2Res.ok ? await tier2Res.json().catch(() => ({})) : {};
+      const tier2Features = Array.isArray(tier2Data.features)
+        ? tier2Data.features.filter(isStrictIndia)
+        : [];
+      for (const f of tier2Features) {
+        const id = f?.properties?.osm_id;
+        if (id != null && merged.some((m) => m?.properties?.osm_id === id)) continue;
+        merged.push(f);
+        if (merged.length >= 6) break;
+      }
+    }
+
+    return new Response(JSON.stringify({ type: 'FeatureCollection', features: merged.slice(0, 6) }), {
       status: 200,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',

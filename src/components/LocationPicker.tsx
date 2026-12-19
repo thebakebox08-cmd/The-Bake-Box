@@ -170,11 +170,10 @@ export function LocationPicker({
       Number.isFinite(initialLat) &&
       typeof initialLng === 'number' &&
       Number.isFinite(initialLng);
-    if (!hasInitialPin) {
-      void fetchEdgeGeo().then((geo) => {
-        if (!geo || userCoordsRef.current) return;
-        userCoordsRef.current = { lat: geo.lat, lng: geo.lng };
-        if (!mapRef.current) return;
+    void fetchEdgeGeo().then((geo) => {
+      if (!geo || userCoordsRef.current) return;
+      userCoordsRef.current = { lat: geo.lat, lng: geo.lng };
+      if (!hasInitialPin && mapRef.current) {
         suppressMoveEndRef.current = true;
         mapRef.current.flyTo({
           center: [geo.lng, geo.lat],
@@ -184,8 +183,8 @@ export function LocationPicker({
           essential: true,
         });
         commitCoordsAndGeocode(geo.lat, geo.lng);
-      });
-    }
+      }
+    });
     if (!hasInitialPin && typeof navigator !== 'undefined' && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {

@@ -205,6 +205,23 @@ export default {
       return errorResponse('Unknown order route', 404);
     }
 
+    if (url.pathname === '/api/geo' && request.method === 'GET') {
+      const cf = request.cf || {};
+      const lat = Number(cf.latitude);
+      const lng = Number(cf.longitude);
+      return jsonResponse({
+        lat: Number.isFinite(lat) ? lat : null,
+        lng: Number.isFinite(lng) ? lng : null,
+        city: typeof cf.city === 'string' ? cf.city : '',
+      });
+    }
+    if (url.pathname === '/api/search' && request.method === 'GET') {
+      return handleGeoSearch(url);
+    }
+    if (url.pathname === '/api/reverse' && request.method === 'GET') {
+      return handleGeoReverse(url);
+    }
+
     if (url.pathname === '/api/admin/storage-usage' && request.method === 'GET') {
       return handleAdminStorageUsage(request, env);
     }
@@ -1314,4 +1331,67 @@ async function handleAdminCustomerDataExport(request, env) {
   }
   const orders = await res.json().catch(() => []);
   return jsonResponse({ orders: Array.isArray(orders) ? orders : [] });
+}
+
+async function handleGeoSearch(url) {
+  const q = (url.searchParams.get('q') || '').trim();
+  const lat = Number(url.searchParams.get('lat') || 27.4728);
+  const lon = Number(url.searchParams.get('lon') || 94.912);
+  if (q.length < 2) return jsonResponse({ features: [] });
+
+  const upstream = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${encodeURIComponent(
+    Number.isFinite(lat) ? lat : 27.4728
+  )}&lon=${encodeURIComponent(
+    Number.isFinite(lon) ? lon : 94.912
+  )}&zoom=14&location_bias_scale=0.1&limit=8&lang=en`;
+
+  try {
+    const res = await fetch(upstream, {
+      headers: { Accept: 'application/json', 'User-Agent': 'TheBakeBox/1.0' },
+      cf: { cacheTtl: 300, cacheEverything: true },
+    });
+    if (!res.ok) return errorResponse('Search unavailable', 502);
+    const body = await res.text();
+    return new Response(body, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'public, max-age=300',
+        ...SECURITY_HEADERS,
+      },
+    });
+  } catch {
+    return errorResponse('Search unavailable', 502);
+  }
+}
+
+async function handleGeoReverse(url) {
+  const lat = Number(url.searchParams.get('lat'));
+  const lon = Number(url.searchParams.get('lon'));
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+    return errorResponse('Invalid coordinates', 400);
+  }
+
+  const upstream = `https://photon.komoot.io/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(
+    lon
+  )}&lang=en`;
+
+  try {
+    const res = await fetch(upstream, {
+      headers: { Accept: 'application/json', 'User-Agent': 'TheBakeBox/1.0' },
+      cf: { cacheTtl: 300, cacheEverything: true },
+    });
+    if (!res.ok) return errorResponse('Reverse geocode unavailable', 502);
+    const body = await res.text();
+    return new Response(body, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'public, max-age=300',
+        ...SECURITY_HEADERS,
+      },
+    });
+  } catch {
+    return errorResponse('Reverse geocode unavailable', 502);
+  }
 }

@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { Check, Crosshair, Loader2, MapPin, Search, X } from 'lucide-react';
 import {
   DEFAULT_MAP_CENTER,
+  fetchEdgeGeo,
   reverseGeocode,
   searchAddresses,
   splitAddress,
@@ -75,6 +76,7 @@ export function LocationPicker({
   const searchTimerRef = useRef<number | null>(null);
   const usedFallbackStyleRef = useRef(false);
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const userCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
 
   const [dragging, setDragging] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -168,10 +170,27 @@ export function LocationPicker({
       Number.isFinite(initialLat) &&
       typeof initialLng === 'number' &&
       Number.isFinite(initialLng);
+    if (!hasInitialPin) {
+      void fetchEdgeGeo().then((geo) => {
+        if (!geo || userCoordsRef.current) return;
+        userCoordsRef.current = { lat: geo.lat, lng: geo.lng };
+        if (!mapRef.current) return;
+        suppressMoveEndRef.current = true;
+        mapRef.current.flyTo({
+          center: [geo.lng, geo.lat],
+          zoom: 14,
+          speed: 1.5,
+          curve: 1.2,
+          essential: true,
+        });
+        commitCoordsAndGeocode(geo.lat, geo.lng);
+      });
+    }
     if (!hasInitialPin && typeof navigator !== 'undefined' && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           const { latitude, longitude } = pos.coords;
+          userCoordsRef.current = { lat: latitude, lng: longitude };
           if (!mapRef.current) return;
           updateUserLocationDot(latitude, longitude);
           suppressMoveEndRef.current = true;
@@ -266,14 +285,14 @@ export function LocationPicker({
       const controller = new AbortController();
       searchAbortRef.current = controller;
       const center = mapRef.current?.getCenter();
-      const biasLat = center ? center.lat : coords.lat;
-      const biasLng = center ? center.lng : coords.lng;
+      const biasLat = userCoordsRef.current?.lat ?? (center ? center.lat : coords.lat);
+      const biasLng = userCoordsRef.current?.lng ?? (center ? center.lng : coords.lng);
       const results = await searchAddresses(trimmed, controller.signal, biasLat, biasLng);
       if (!controller.signal.aborted) {
         setSuggestions(results);
         setSearching(false);
       }
-    }, 250);
+    }, 150);
 
     return () => {
       if (searchTimerRef.current) window.clearTimeout(searchTimerRef.current);
@@ -300,6 +319,7 @@ export function LocationPicker({
 
   const applyGpsPosition = (pos: GeolocationPosition) => {
     const { latitude, longitude } = pos.coords;
+    userCoordsRef.current = { lat: latitude, lng: longitude };
     setLocating(false);
     setGpsError('');
     updateUserLocationDot(latitude, longitude);

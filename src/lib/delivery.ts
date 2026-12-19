@@ -77,11 +77,68 @@ export async function fetchRoadDistanceKm(
   }
 }
 
+const reverseCache = new Map<string, string>();
+const searchCache = new Map<string, AddressSuggestion[]>();
+
+export async function fetchEdgeGeo(): Promise<{ lat: number; lng: number; city: string } | null> {
+  try {
+    const res = await fetch('/api/geo', { headers: { Accept: 'application/json' } });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { lat?: number | null; lng?: number | null; city?: string };
+    if (typeof data.lat === 'number' && typeof data.lng === 'number' && Number.isFinite(data.lat) && Number.isFinite(data.lng)) {
+      return { lat: data.lat, lng: data.lng, city: data.city ?? '' };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function formatPhotonReverse(feature: {
+  properties?: {
+    name?: string;
+    street?: string;
+    locality?: string;
+    district?: string;
+    city?: string;
+    state?: string;
+    postcode?: string;
+  };
+}): string {
+  const p = feature?.properties ?? {};
+  const parts = [p.name, p.street, p.locality, p.district, p.city, p.state, p.postcode]
+    .filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+  return Array.from(new Set(parts)).join(', ');
+}
+
 export async function reverseGeocode(
   lat: number,
   lng: number,
   signal?: AbortSignal
 ): Promise<string> {
+  const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+  const cached = reverseCache.get(key);
+  if (cached) return cached;
+
+  // Primary: proxied Photon /reverse (edge-cached 300s)
+  try {
+    const res = await fetch(
+      `/api/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`,
+      { headers: { Accept: 'application/json' }, signal }
+    );
+    if (res.ok) {
+      const data = (await res.json()) as { features?: Array<{ properties?: Record<string, string> }> };
+      const addr = data.features?.[0] ? formatPhotonReverse(data.features[0]) : '';
+      if (addr) {
+        reverseCache.set(key, addr);
+        return addr;
+      }
+    }
+  } catch (err) {
+    if ((err as { name?: string })?.name === 'AbortError') return '';
+  }
+
+  // Fallback: Nominatim /reverse
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
       lat
@@ -92,7 +149,9 @@ export async function reverseGeocode(
     });
     if (!res.ok) return '';
     const data = (await res.json()) as { display_name?: string };
-    return typeof data?.display_name === 'string' ? data.display_name : '';
+    const addr = typeof data?.display_name === 'string' ? data.display_name : '';
+    if (addr) reverseCache.set(key, addr);
+    return addr;
   } catch {
     return '';
   }
@@ -104,6 +163,43 @@ export interface AddressSuggestion {
   title: string;
   subtitle: string;
   displayName: string;
+}
+
+function parsePhotonFeatures(
+  features: Array<{
+    geometry?: { coordinates?: [number, number] };
+    properties?: {
+      name?: string;
+      street?: string;
+      locality?: string;
+      district?: string;
+      city?: string;
+      state?: string;
+    };
+  }>
+): AddressSuggestion[] {
+  return features
+    .map((f) => {
+      const coords = f.geometry?.coordinates;
+      if (!Array.isArray(coords) || coords.length < 2) return null;
+      const [lng, lat] = coords;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+      const p = f.properties ?? {};
+      const title = (p.name || p.street || p.locality || p.city || '').trim();
+      const subParts = [p.street, p.locality, p.district, p.city, p.state].filter(
+        (v): v is string => typeof v === 'string' && v.trim().length > 0 && v.trim() !== title
+      );
+      const subtitle = Array.from(new Set(subParts)).join(', ');
+      if (!title) return null;
+      return {
+        lat,
+        lng,
+        title,
+        subtitle,
+        displayName: subtitle ? `${title}, ${subtitle}` : title,
+      };
+    })
+    .filter((x): x is AddressSuggestion => Boolean(x));
 }
 
 function dedupeAndSortSuggestions(
@@ -133,62 +229,57 @@ export async function searchAddresses(
   const trimmed = query.trim();
   if (trimmed.length < 2) return [];
 
-  // Primary: Photon (fast, global with soft bias toward current map center)
+  const cacheKey = `${trimmed.toLowerCase()}|${biasLat.toFixed(2)},${biasLng.toFixed(2)}`;
+  const cached = searchCache.get(cacheKey);
+  if (cached) return cached;
+
+  // Primary: proxied Photon (zoom=14, location_bias_scale=0.1, edge-cached 300s)
   try {
-    const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(
-      trimmed
-    )}&lat=${encodeURIComponent(biasLat)}&lon=${encodeURIComponent(
-      biasLng
-    )}&location_bias_scale=0.5&limit=8&lang=en`;
-    const res = await fetch(photonUrl, {
+    const proxyUrl = `/api/search?q=${encodeURIComponent(trimmed)}&lat=${encodeURIComponent(
+      biasLat
+    )}&lon=${encodeURIComponent(biasLng)}`;
+    const res = await fetch(proxyUrl, {
       headers: { Accept: 'application/json' },
       signal,
     });
     if (res.ok) {
-      const data = (await res.json()) as {
-        features?: Array<{
-          geometry?: { coordinates?: [number, number] };
-          properties?: {
-            name?: string;
-            street?: string;
-            locality?: string;
-            district?: string;
-            city?: string;
-            state?: string;
-            country?: string;
-          };
-        }>;
-      };
-      const parsed: AddressSuggestion[] = (data.features ?? [])
-        .map((f) => {
-          const coords = f.geometry?.coordinates;
-          if (!Array.isArray(coords) || coords.length < 2) return null;
-          const [lng, lat] = coords;
-          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-          const p = f.properties ?? {};
-          const title = (p.name || p.street || p.locality || p.city || '').trim();
-          const subParts = [p.street, p.locality, p.district, p.city, p.state]
-            .filter((v): v is string => typeof v === 'string' && v.trim().length > 0 && v.trim() !== title);
-          const subtitle = Array.from(new Set(subParts)).join(', ');
-          if (!title) return null;
-          return {
-            lat,
-            lng,
-            title,
-            subtitle,
-            displayName: subtitle ? `${title}, ${subtitle}` : title,
-          };
-        })
-        .filter((x): x is AddressSuggestion => Boolean(x));
+      const data = (await res.json()) as { features?: Parameters<typeof parsePhotonFeatures>[0] };
+      const parsed = parsePhotonFeatures(data.features ?? []);
       if (parsed.length > 0) {
-        return dedupeAndSortSuggestions(parsed, biasLat, biasLng);
+        const sorted = dedupeAndSortSuggestions(parsed, biasLat, biasLng);
+        searchCache.set(cacheKey, sorted);
+        return sorted;
       }
     }
   } catch (err) {
     if ((err as { name?: string })?.name === 'AbortError') return [];
   }
 
-  // Fallback: Nominatim biased around current map center
+  // Fallback: direct Photon with zoom=14&location_bias_scale=0.1
+  try {
+    const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(
+      trimmed
+    )}&lat=${encodeURIComponent(biasLat)}&lon=${encodeURIComponent(
+      biasLng
+    )}&zoom=14&location_bias_scale=0.1&limit=8&lang=en`;
+    const res = await fetch(photonUrl, {
+      headers: { Accept: 'application/json' },
+      signal,
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { features?: Parameters<typeof parsePhotonFeatures>[0] };
+      const parsed = parsePhotonFeatures(data.features ?? []);
+      if (parsed.length > 0) {
+        const sorted = dedupeAndSortSuggestions(parsed, biasLat, biasLng);
+        searchCache.set(cacheKey, sorted);
+        return sorted;
+      }
+    }
+  } catch (err) {
+    if ((err as { name?: string })?.name === 'AbortError') return [];
+  }
+
+  // Final fallback: Nominatim biased around biasLat/biasLng
   try {
     const viewbox = `${biasLng - 0.25},${biasLat + 0.25},${biasLng + 0.25},${biasLat - 0.25}`;
     const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&countrycodes=in&viewbox=${encodeURIComponent(
@@ -215,7 +306,9 @@ export async function searchAddresses(
         return { lat, lng, title, subtitle, displayName };
       })
       .filter((x): x is AddressSuggestion => Boolean(x));
-    return dedupeAndSortSuggestions(parsed, biasLat, biasLng);
+    const sorted = dedupeAndSortSuggestions(parsed, biasLat, biasLng);
+    if (sorted.length > 0) searchCache.set(cacheKey, sorted);
+    return sorted;
   } catch {
     return [];
   }

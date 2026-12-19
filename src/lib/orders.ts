@@ -189,13 +189,21 @@ export function normalizeWhatsAppNumber(raw: unknown): string | null {
 }
 
 export const DEFAULT_ORDER_COMPLETED_MESSAGE =
-  'Hi {name}, this is {bakery} about your recent order.';
+  'Hi {name}, your order {orderRef} from {bakery} is ready for pickup!';
+
+export const DEFAULT_ORDER_COMPLETED_DELIVERY_MESSAGE =
+  'Hi {name}, your order {orderRef} from {bakery} is ready for home delivery!';
+
+export function isDeliveryFulfillment(fulfillment: string | undefined): boolean {
+  return /delivery/i.test(fulfillment ?? '');
+}
 
 export function formatOrderCompletedMessage(
   template: string | undefined,
-  vars: { name: string; bakery: string; orderRef?: string }
+  vars: { name: string; bakery: string; orderRef?: string },
+  fallback: string = DEFAULT_ORDER_COMPLETED_MESSAGE
 ): string {
-  const base = template && template.trim() ? template.trim() : DEFAULT_ORDER_COMPLETED_MESSAGE;
+  const base = template && template.trim() ? template.trim() : fallback;
   return base
     .replace(/\{name\}/g, vars.name)
     .replace(/\{bakery\}/g, vars.bakery)

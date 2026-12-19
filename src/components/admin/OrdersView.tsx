@@ -12,7 +12,13 @@ import {
 import type { Order, StoreSettings } from '../../types/bakery';
 import { ORDER_STATUSES } from '../../types/bakery';
 import { formatCurrency } from '../../bakeBoxLogic';
-import { formatOrderCompletedMessage, normalizeWhatsAppNumber } from '../../lib/orders';
+import {
+  DEFAULT_ORDER_COMPLETED_DELIVERY_MESSAGE,
+  DEFAULT_ORDER_COMPLETED_MESSAGE,
+  formatOrderCompletedMessage,
+  isDeliveryFulfillment,
+  normalizeWhatsAppNumber,
+} from '../../lib/orders';
 import { setOrderStatus } from '../../lib/adminApi';
 import { getStatusStyle } from './adminUtils';
 
@@ -25,11 +31,22 @@ interface OrdersViewProps {
 
 function customerChatUrl(order: Order, settings: StoreSettings): string {
   const digits = normalizeWhatsAppNumber(order.customerPhone) ?? order.customerPhone.replace(/\D/g, '');
-  const text = formatOrderCompletedMessage(settings.orderCompletedMessage, {
-    name: order.customerName,
-    bakery: settings.bakeryName,
-    orderRef: order.ref,
-  });
+  const isDelivery = isDeliveryFulfillment(order.fulfillment);
+  const template = isDelivery
+    ? settings.orderCompletedDeliveryMessage
+    : settings.orderCompletedMessage;
+  const fallback = isDelivery
+    ? DEFAULT_ORDER_COMPLETED_DELIVERY_MESSAGE
+    : DEFAULT_ORDER_COMPLETED_MESSAGE;
+  const text = formatOrderCompletedMessage(
+    template,
+    {
+      name: order.customerName,
+      bakery: settings.bakeryName,
+      orderRef: order.ref,
+    },
+    fallback
+  );
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
 

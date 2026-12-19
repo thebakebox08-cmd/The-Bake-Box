@@ -45,6 +45,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   instagramUrl: 'https://instagram.com',
   facebookUrl: 'https://facebook.com',
   orderCompletedMessage: '',
+  orderCompletedDeliveryMessage: '',
 };
 
 export const DEFAULT_CATEGORIES: Category[] = [

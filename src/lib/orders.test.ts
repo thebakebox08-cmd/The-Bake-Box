@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_ORDER_COMPLETED_DELIVERY_MESSAGE,
   formatOrderCompletedMessage,
+  isDeliveryFulfillment,
   normalizeReceiptItems,
   receiptOrderFromResponse,
 } from './orders';
@@ -81,14 +83,16 @@ test('receiptOrderFromResponse never returns undefined ref, empty items, or zero
   assert.throws(() => receiptOrderFromResponse(null), /Invalid/i);
 });
 
-test('formatOrderCompletedMessage replaces placeholders and falls back to default when blank', () => {
+test('formatOrderCompletedMessage handles pickup and delivery templates with defaults', () => {
+  assert.equal(isDeliveryFulfillment('Home Delivery'), true);
+  assert.equal(isDeliveryFulfillment('Store Pickup'), false);
   assert.equal(
-    formatOrderCompletedMessage('Hi {name}, order {orderRef} from {bakery} is ready!', {
+    formatOrderCompletedMessage('Pickup {orderRef} for {name} at {bakery}', {
       name: 'Asha',
       bakery: 'THE BAKE BOX',
       orderRef: 'BB-1042',
     }),
-    'Hi Asha, order BB-1042 from THE BAKE BOX is ready!'
+    'Pickup BB-1042 for Asha at THE BAKE BOX'
   );
   assert.equal(
     formatOrderCompletedMessage('   ', {
@@ -96,6 +100,14 @@ test('formatOrderCompletedMessage replaces placeholders and falls back to defaul
       bakery: 'THE BAKE BOX',
       orderRef: 'BB-1042',
     }),
-    'Hi Asha, this is THE BAKE BOX about your recent order.'
+    'Hi Asha, your order BB-1042 from THE BAKE BOX is ready for pickup!'
+  );
+  assert.equal(
+    formatOrderCompletedMessage(
+      '',
+      { name: 'Asha', bakery: 'THE BAKE BOX', orderRef: 'BB-1042' },
+      DEFAULT_ORDER_COMPLETED_DELIVERY_MESSAGE
+    ),
+    'Hi Asha, your order BB-1042 from THE BAKE BOX is ready for home delivery!'
   );
 });

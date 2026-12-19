@@ -60,8 +60,10 @@ export interface StoreSettings {
   offerText: string;
   instagramUrl: string;
   facebookUrl: string;
-  /** Optional WhatsApp template used in /admin -> Orders notify button. */
+  /** Optional WhatsApp template used in /admin -> Orders notify button (pickup). */
   orderCompletedMessage?: string;
+  /** Optional WhatsApp template used in /admin -> Orders notify button (home delivery). */
+  orderCompletedDeliveryMessage?: string;
   updatedAt?: unknown;
 }
 

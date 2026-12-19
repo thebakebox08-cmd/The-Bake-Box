@@ -105,6 +105,7 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
         instagramUrl: instagram,
         facebookUrl: facebook,
         orderCompletedMessage: (draft.orderCompletedMessage ?? '').trim(),
+        orderCompletedDeliveryMessage: (draft.orderCompletedDeliveryMessage ?? '').trim(),
       });
       await onRefresh();
       showToast('Website & WhatsApp settings saved');
@@ -184,18 +185,34 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
           </div>
           <div className="sm:col-span-2">
             <label htmlFor="settings-order-completed-msg" className={labelClass}>
-              Order Completed WhatsApp Message
+              Pickup Ready Message
             </label>
             <textarea
               id="settings-order-completed-msg"
               rows={3}
               value={draft.orderCompletedMessage ?? ''}
               onChange={(event) => update('orderCompletedMessage', event.target.value)}
-              placeholder="Hi {name}, your order {orderRef} from {bakery} is ready!"
+              placeholder="Hi {name}, your order {orderRef} from {bakery} is ready for pickup!"
               className={fieldClass}
             />
             <p className="text-[11px] text-[#8C6D58] mt-1">
-              Placeholders: <code>{'{name}'}</code>, <code>{'{bakery}'}</code>, <code>{'{orderRef}'}</code>. Leave blank to use the default message.
+              Placeholders: <code>{'{name}'}</code>, <code>{'{bakery}'}</code>, <code>{'{orderRef}'}</code>. Leave blank to use the default pickup message.
+            </p>
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="settings-order-completed-delivery-msg" className={labelClass}>
+              Home Delivery Ready Message
+            </label>
+            <textarea
+              id="settings-order-completed-delivery-msg"
+              rows={3}
+              value={draft.orderCompletedDeliveryMessage ?? ''}
+              onChange={(event) => update('orderCompletedDeliveryMessage', event.target.value)}
+              placeholder="Hi {name}, your order {orderRef} from {bakery} is ready for home delivery!"
+              className={fieldClass}
+            />
+            <p className="text-[11px] text-[#8C6D58] mt-1">
+              Placeholders: <code>{'{name}'}</code>, <code>{'{bakery}'}</code>, <code>{'{orderRef}'}</code>. Leave blank to use the default delivery message.
             </p>
           </div>
           <div>

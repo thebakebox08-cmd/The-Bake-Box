@@ -338,6 +338,7 @@ export function CartDrawer({
                       deliveryFee={hasBakerLocation ? activeDeliveryFee : undefined}
                       calculating={calcBusy}
                       estimated={deliveryEstimated}
+                      heightClass="h-72 sm:h-80"
                       onChange={(loc) => {
                         setDeliveryLat(loc.lat);
                         setDeliveryLng(loc.lng);

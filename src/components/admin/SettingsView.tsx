@@ -235,7 +235,7 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
                 update('baker_lng', loc.lng);
                 if (loc.address) update('baker_address', loc.address);
               }}
-              heightClass="h-56"
+              heightClass="h-[400px]"
             />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>

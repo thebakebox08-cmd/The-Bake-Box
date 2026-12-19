@@ -48,7 +48,7 @@ const SECURITY_HEADERS = {
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Permissions-Policy': 'geolocation=(self)',
   'Content-Security-Policy':
-    "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https: https://tiles.openfreemap.org; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.storage.supabase.com https://tiles.openfreemap.org https://router.project-osrm.org https://nominatim.openstreetmap.org; worker-src 'self' blob:; child-src 'self' blob:; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self' https://wa.me https://api.whatsapp.com https://web.whatsapp.com; upgrade-insecure-requests",
+    "default-src 'none'; script-src 'self' blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https: https://tiles.openfreemap.org https://tile.openstreetmap.org; connect-src 'self' blob: https://*.supabase.co wss://*.supabase.co https://*.storage.supabase.com https://tiles.openfreemap.org https://tile.openstreetmap.org https://router.project-osrm.org https://nominatim.openstreetmap.org; worker-src 'self' blob:; child-src 'self' blob:; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self' https://wa.me https://api.whatsapp.com https://web.whatsapp.com; upgrade-insecure-requests",
 };
 
 function escapeHtml(value) {

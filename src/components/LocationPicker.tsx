@@ -6,11 +6,23 @@ import {
   DEFAULT_MAP_CENTER,
   reverseGeocode,
   searchAddresses,
+  splitAddress,
   type AddressSuggestion,
 } from '../lib/delivery';
 
-const STYLE_PRIMARY = 'https://tiles.openfreemap.org/styles/positron';
-const STYLE_FALLBACK = 'https://tiles.openfreemap.org/styles/liberty';
+const STYLE_PRIMARY = 'https://tiles.openfreemap.org/styles/liberty';
+const STYLE_OSM_RASTER: maplibregl.StyleSpecification = {
+  version: 8,
+  sources: {
+    osm: {
+      type: 'raster',
+      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+      tileSize: 256,
+      attribution: '&copy; OpenStreetMap contributors',
+    },
+  },
+  layers: [{ id: 'osm-raster', type: 'raster', source: 'osm' }],
+};
 
 export interface PickedLocation {
   lat: number;
@@ -28,6 +40,9 @@ interface LocationPickerProps {
   calculating?: boolean;
   estimated?: boolean;
   confirmLabel?: string;
+  pinLabel?: string;
+  pinSublabel?: string;
+  showConfirmButton?: boolean;
   onConfirm?: (loc: PickedLocation) => void;
   onChange: (loc: PickedLocation) => void;
   heightClass?: string;
@@ -43,6 +58,9 @@ export function LocationPicker({
   calculating = false,
   estimated = false,
   confirmLabel = 'Confirm Location',
+  pinLabel = 'Order will be delivered here',
+  pinSublabel = 'Move the pin to adjust',
+  showConfirmButton = true,
   onConfirm,
   onChange,
   heightClass = 'h-[420px] sm:h-[480px]',
@@ -119,12 +137,27 @@ export function LocationPicker({
     });
     mapRef.current = map;
 
-    map.on('error', () => {
-      if (!usedFallbackStyleRef.current) {
-        usedFallbackStyleRef.current = true;
-        map.setStyle(STYLE_FALLBACK);
-      }
+    let styleReady = false;
+    const switchToRasterFallback = () => {
+      if (usedFallbackStyleRef.current) return;
+      usedFallbackStyleRef.current = true;
+      map.setStyle(STYLE_OSM_RASTER);
+    };
+
+    map.on('load', () => {
+      styleReady = true;
     });
+
+    map.on('error', (event) => {
+      console.warn('MapLibre error:', event?.error);
+      if (!styleReady) switchToRasterFallback();
+    });
+
+    const fallbackTimer = window.setTimeout(() => {
+      if (!styleReady && !map.isStyleLoaded()) {
+        switchToRasterFallback();
+      }
+    }, 5000);
 
     map.on('movestart', () => {
       setDragging(true);
@@ -151,6 +184,7 @@ export function LocationPicker({
       if (geocodeTimerRef.current) window.clearTimeout(geocodeTimerRef.current);
       if (searchTimerRef.current) window.clearTimeout(searchTimerRef.current);
       searchAbortRef.current?.abort();
+      window.clearTimeout(fallbackTimer);
       window.clearTimeout(t1);
       window.clearTimeout(t2);
       ro.disconnect();
@@ -222,31 +256,52 @@ export function LocationPicker({
     }
 
     setLocating(true);
+    let settled = false;
+    const hardTimeout = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      setLocating(false);
+      setGpsError('Could not detect your location in time. Drag the map to place your pin.');
+    }, 11000);
+
+    const finishSuccess = (pos: GeolocationPosition) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(hardTimeout);
+      applyGpsPosition(pos);
+    };
+
+    const finishError = (msg: string) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(hardTimeout);
+      setLocating(false);
+      setGpsError(msg);
+    };
+
     navigator.geolocation.getCurrentPosition(
-      applyGpsPosition,
+      finishSuccess,
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
-          setLocating(false);
-          setGpsError('Location permission denied. Allow location access or drag the map manually.');
+          finishError('Location permission denied. Allow location access or drag the map manually.');
           return;
         }
         // Stage 2 fallback for TIMEOUT (3) or POSITION_UNAVAILABLE (2)
         navigator.geolocation.getCurrentPosition(
-          applyGpsPosition,
+          finishSuccess,
           (fallbackErr) => {
-            setLocating(false);
             if (fallbackErr.code === fallbackErr.PERMISSION_DENIED) {
-              setGpsError('Location permission denied. Allow location access or drag the map manually.');
+              finishError('Location permission denied. Allow location access or drag the map manually.');
             } else if (fallbackErr.code === fallbackErr.POSITION_UNAVAILABLE) {
-              setGpsError('GPS position unavailable right now. Please drag the map to place your pin.');
+              finishError('GPS position unavailable right now. Please drag the map to place your pin.');
             } else {
-              setGpsError('Location request timed out. Please try again or drag the map manually.');
+              finishError('Location request timed out. Please try again or drag the map manually.');
             }
           },
-          { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 }
+          { enableHighAccuracy: false, timeout: 6000, maximumAge: 300000 }
         );
       },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 4000, maximumAge: 60000 }
     );
   };
 
@@ -311,14 +366,27 @@ export function LocationPicker({
           )}
         </div>
 
-        {/* Fixed center Espresso drop pin */}
+        {/* Fixed center Espresso drop pin + speech bubble */}
         <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center">
-          <div className="mb-1.5 rounded-full bg-[#442116]/90 px-2.5 py-0.5 text-[10px] font-medium tracking-wide text-[#F9F6F1] shadow">
-            Drag map to place pin
+          <div
+            className={`relative mb-2 rounded-lg bg-[#442116] px-3 py-1.5 text-center text-[#F9F6F1] shadow-lg transition-opacity duration-150 ${
+              dragging ? 'opacity-0' : 'opacity-100'
+            }`}
+          >
+            <p className="whitespace-nowrap text-[11px] font-bold leading-tight">{pinLabel}</p>
+            {pinSublabel && (
+              <p className="whitespace-nowrap text-[9px] leading-tight text-[#EFE8DE]/85">
+                {pinSublabel}
+              </p>
+            )}
+            <span
+              className="absolute left-1/2 -bottom-1 h-2 w-2 -translate-x-1/2 rotate-45 bg-[#442116]"
+              aria-hidden="true"
+            />
           </div>
           <div
             className={`transition-transform duration-200 ease-out ${
-              dragging ? '-translate-y-4 scale-105' : '-translate-y-1.5 scale-100'
+              dragging ? '-translate-y-2.5 scale-105' : 'translate-y-0 scale-100'
             }`}
           >
             <MapPin
@@ -328,26 +396,26 @@ export function LocationPicker({
             />
           </div>
           <div
-            className={`h-1.5 rounded-full bg-[#442116]/35 transition-all duration-200 ease-out ${
-              dragging ? 'w-5 opacity-40 blur-[1px]' : 'w-3 opacity-80'
+            className={`h-1.5 w-1.5 rounded-full bg-[#442116] transition-all duration-200 ease-out ${
+              dragging ? 'opacity-90 scale-110' : 'opacity-40 scale-75'
             }`}
           />
         </div>
 
-        {/* Floating circular Use Current Location button */}
+        {/* Centered floating Use current location pill button */}
         <button
           type="button"
           onClick={handleUseCurrentLocation}
           disabled={locating}
           aria-label="Use current location"
-          title="Use current location"
-          className="absolute bottom-4 right-4 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#442116] shadow-lg ring-1 ring-[#442116]/10 transition hover:bg-[#EFE8DE] disabled:opacity-70"
+          className="absolute bottom-8 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-3.5 py-2 text-[11px] font-bold text-[#442116] shadow-lg ring-1 ring-[#442116]/10 transition hover:bg-[#EFE8DE] disabled:opacity-70"
         >
           {locating ? (
-            <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
           ) : (
-            <Crosshair className="h-5 w-5" aria-hidden="true" />
+            <Crosshair className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           )}
+          <span>{locating ? 'Locating...' : 'Use current location'}</span>
         </button>
       </div>
 
@@ -361,19 +429,26 @@ export function LocationPicker({
 
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#8C6D58]">
-              Pinned Location
-            </p>
-            {geocoding ? (
-              <div className="mt-1 space-y-1.5">
-                <div className="h-3 w-3/4 animate-pulse rounded bg-[#E2D7C8]" />
-                <div className="h-2.5 w-1/2 animate-pulse rounded bg-[#EFE8DE]" />
+            {dragging || geocoding ? (
+              <div className="space-y-1.5 py-0.5">
+                <div className="h-3.5 w-2/3 animate-pulse rounded bg-[#E2D7C8]" />
+                <div className="h-2.5 w-full animate-pulse rounded bg-[#EFE8DE]" />
               </div>
-            ) : (
-              <p className="mt-0.5 line-clamp-2 text-xs font-medium leading-snug text-[#442116]">
-                {addressPreview || `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}`}
-              </p>
-            )}
+            ) : (() => {
+              const split = splitAddress(addressPreview);
+              return (
+                <>
+                  <p className="truncate text-sm font-bold leading-snug text-[#442116]">
+                    {split.title || `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}`}
+                  </p>
+                  {split.subtitle && (
+                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[#6B5E55]">
+                      {split.subtitle}
+                    </p>
+                  )}
+                </>
+              );
+            })()}
           </div>
 
           {hasFeeInfo && (
@@ -390,20 +465,22 @@ export function LocationPicker({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={handleConfirm}
-          className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#442116] px-4 py-2.5 text-xs font-bold uppercase tracking-[0.1em] text-[#F9F6F1] transition hover:bg-[#5A2D1E]"
-        >
-          {confirmedFlash ? (
-            <>
-              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Location Confirmed</span>
-            </>
-          ) : (
-            <span>{confirmLabel}</span>
-          )}
-        </button>
+        {showConfirmButton && (
+          <button
+            type="button"
+            onClick={handleConfirm}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#442116] px-4 py-2.5 text-xs font-bold uppercase tracking-[0.1em] text-[#F9F6F1] transition hover:bg-[#5A2D1E]"
+          >
+            {confirmedFlash ? (
+              <>
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Location Confirmed</span>
+              </>
+            ) : (
+              <span>{confirmLabel}</span>
+            )}
+          </button>
+        )}
       </div>
     </div>
   );

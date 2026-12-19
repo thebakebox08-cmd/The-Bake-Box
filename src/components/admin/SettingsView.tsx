@@ -236,6 +236,9 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
                 if (loc.address) update('baker_address', loc.address);
               }}
               heightClass="h-[400px]"
+              showConfirmButton={false}
+              pinLabel="Your kitchen is here"
+              pinSublabel=""
             />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>

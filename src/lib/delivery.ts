@@ -132,6 +132,17 @@ export async function searchAddresses(
   }
 }
 
+export function splitAddress(raw: string): { title: string; subtitle: string } {
+  const cleaned = raw.trim();
+  if (!cleaned) return { title: '', subtitle: '' };
+  const parts = cleaned
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length <= 1) return { title: parts[0] || cleaned, subtitle: '' };
+  return { title: parts[0], subtitle: parts.slice(1).join(', ') };
+}
+
 export function googleMapsLink(lat: number, lng: number): string {
   return `https://www.google.com/maps?q=${lat},${lng}`;
 }

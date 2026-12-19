@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { MessageCircle, Minus, Plus, ShoppingBag, Store, Trash2, Truck, X } from 'lucide-react';
 import type { CartItem, CheckoutDetails, StoreSettings } from '../types/bakery';
 import { cartTotal, todayIso, validateCheckout } from '../bakeBoxLogic';
-import { calculateDeliveryFee, fetchRoadDistanceKm } from '../lib/delivery';
+import { calculateDeliveryFee, fetchRoadDistanceKm, splitAddress } from '../lib/delivery';
 import { LocationPicker } from './LocationPicker';
 import { BakeryImage, formatINR } from './Brand';
 
@@ -39,6 +39,8 @@ export function CartDrawer({
   const [deliveryEstimated, setDeliveryEstimated] = useState(false);
   const [deliveryFee, setDeliveryFee] = useState(0);
   const [calcBusy, setCalcBusy] = useState(false);
+  const [locationConfirmed, setLocationConfirmed] = useState(false);
+  const [confirmedAddress, setConfirmedAddress] = useState('');
 
   const hasBakerLocation =
     typeof settings.baker_lat === 'number' &&
@@ -120,6 +122,10 @@ export function CartDrawer({
       setError(message);
       return;
     }
+    if (fulfillment === 'Home Delivery' && !locationConfirmed) {
+      setError('Please tap "Confirm Location" on the map before placing your delivery order.');
+      return;
+    }
 
     onSubmit(details);
     setCustomerName('');
@@ -130,6 +136,8 @@ export function CartDrawer({
     setDeliveryLng(null);
     setDeliveryDistanceKm(null);
     setDeliveryFee(0);
+    setLocationConfirmed(false);
+    setConfirmedAddress('');
   };
 
   return (
@@ -329,24 +337,77 @@ export function CartDrawer({
                     <label className="sr-only" htmlFor="cart-address">
                       Delivery address
                     </label>
-                    <LocationPicker
-                      initialLat={deliveryLat}
-                      initialLng={deliveryLng}
-                      fallbackLat={settings.baker_lat}
-                      fallbackLng={settings.baker_lng}
-                      distanceKm={hasBakerLocation ? deliveryDistanceKm : undefined}
-                      deliveryFee={hasBakerLocation ? activeDeliveryFee : undefined}
-                      calculating={calcBusy}
-                      estimated={deliveryEstimated}
-                      heightClass="h-72 sm:h-80"
-                      onChange={(loc) => {
-                        setDeliveryLat(loc.lat);
-                        setDeliveryLng(loc.lng);
-                        if (loc.address && !address.trim()) {
-                          setAddress(loc.address);
-                        }
-                      }}
-                    />
+                    {!locationConfirmed ? (
+                      <LocationPicker
+                        initialLat={deliveryLat}
+                        initialLng={deliveryLng}
+                        fallbackLat={settings.baker_lat}
+                        fallbackLng={settings.baker_lng}
+                        distanceKm={hasBakerLocation ? deliveryDistanceKm : undefined}
+                        deliveryFee={hasBakerLocation ? activeDeliveryFee : undefined}
+                        calculating={calcBusy}
+                        estimated={deliveryEstimated}
+                        showConfirmButton={true}
+                        heightClass="h-80 sm:h-96"
+                        onChange={(loc) => {
+                          setDeliveryLat(loc.lat);
+                          setDeliveryLng(loc.lng);
+                          if (loc.address && !address.trim()) {
+                            setAddress(loc.address);
+                          }
+                        }}
+                        onConfirm={(loc) => {
+                          setDeliveryLat(loc.lat);
+                          setDeliveryLng(loc.lng);
+                          setConfirmedAddress(loc.address);
+                          if (loc.address && !address.trim()) {
+                            setAddress(loc.address);
+                          }
+                          setLocationConfirmed(true);
+                          setError('');
+                        }}
+                      />
+                    ) : (
+                      <div className="rounded-xl border border-[#DFD3C3] bg-white p-3 space-y-2">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            {(() => {
+                              const split = splitAddress(confirmedAddress || address);
+                              return (
+                                <>
+                                  <p className="truncate text-sm font-bold text-[#442116]">
+                                    {split.title || 'Pinned Delivery Location'}
+                                  </p>
+                                  {split.subtitle && (
+                                    <p className="mt-0.5 line-clamp-2 text-[11px] text-[#6B5E55]">
+                                      {split.subtitle}
+                                    </p>
+                                  )}
+                                </>
+                              );
+                            })()}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setLocationConfirmed(false)}
+                            className="shrink-0 rounded-lg border border-[#442116] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#442116] hover:bg-[#EFE8DE]"
+                          >
+                            Change
+                          </button>
+                        </div>
+                        {hasBakerLocation && deliveryDistanceKm !== null && (
+                          <div className="flex items-center justify-between border-t border-[#EFE8DE] pt-2 text-xs">
+                            <span className="text-[#5C4A3E]">
+                              Road Distance: <strong>{deliveryDistanceKm.toFixed(1)} km</strong>
+                              {deliveryEstimated ? ' (est.)' : ''}
+                            </span>
+                            <span className="font-bold text-[#3D1F16] tabular-nums">
+                              {calcBusy ? '…' : formatINR(activeDeliveryFee, currencySymbol)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
                     {!hasBakerLocation && (
                       <p className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1.5">
                         Delivery fee will be confirmed on WhatsApp.

@@ -104,6 +104,7 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
         heroSubtitle: draft.heroSubtitle.trim(),
         instagramUrl: instagram,
         facebookUrl: facebook,
+        orderCompletedMessage: (draft.orderCompletedMessage ?? '').trim(),
       });
       await onRefresh();
       showToast('Website & WhatsApp settings saved');
@@ -180,6 +181,22 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
               onChange={(event) => update('phoneDisplay', event.target.value)}
               className={fieldClass}
             />
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="settings-order-completed-msg" className={labelClass}>
+              Order Completed WhatsApp Message
+            </label>
+            <textarea
+              id="settings-order-completed-msg"
+              rows={3}
+              value={draft.orderCompletedMessage ?? ''}
+              onChange={(event) => update('orderCompletedMessage', event.target.value)}
+              placeholder="Hi {name}, your order {orderRef} from {bakery} is ready!"
+              className={fieldClass}
+            />
+            <p className="text-[11px] text-[#8C6D58] mt-1">
+              Placeholders: <code>{'{name}'}</code>, <code>{'{bakery}'}</code>, <code>{'{orderRef}'}</code>. Leave blank to use the default message.
+            </p>
           </div>
           <div>
             <label htmlFor="settings-name" className={labelClass}>

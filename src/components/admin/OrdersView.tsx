@@ -12,7 +12,7 @@ import {
 import type { Order, StoreSettings } from '../../types/bakery';
 import { ORDER_STATUSES } from '../../types/bakery';
 import { formatCurrency } from '../../bakeBoxLogic';
-import { normalizeWhatsAppNumber } from '../../lib/orders';
+import { formatOrderCompletedMessage, normalizeWhatsAppNumber } from '../../lib/orders';
 import { setOrderStatus } from '../../lib/adminApi';
 import { getStatusStyle } from './adminUtils';
 
@@ -23,9 +23,13 @@ interface OrdersViewProps {
   showToast: (message: string) => void;
 }
 
-function customerChatUrl(order: Order, bakeryName: string): string {
+function customerChatUrl(order: Order, settings: StoreSettings): string {
   const digits = normalizeWhatsAppNumber(order.customerPhone) ?? order.customerPhone.replace(/\D/g, '');
-  const text = `Hi ${order.customerName}, this is ${bakeryName} about your recent order.`;
+  const text = formatOrderCompletedMessage(settings.orderCompletedMessage, {
+    name: order.customerName,
+    bakery: settings.bakeryName,
+    orderRef: order.ref,
+  });
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
 
@@ -282,7 +286,7 @@ export function OrdersView({ orders, settings, onRefresh, showToast }: OrdersVie
                 </p>
               </div>
               <a
-                href={customerChatUrl(selectedOrder, settings.bakeryName)}
+                href={customerChatUrl(selectedOrder, settings)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#25D366] hover:bg-[#1FB858] text-white text-xs font-bold"

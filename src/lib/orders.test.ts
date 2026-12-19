@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeReceiptItems, receiptOrderFromResponse } from './orders';
+import {
+  formatOrderCompletedMessage,
+  normalizeReceiptItems,
+  receiptOrderFromResponse,
+} from './orders';
 
 test('normalizeReceiptItems parses JSON strings and clamps values', () => {
   const items = normalizeReceiptItems(
@@ -75,4 +79,23 @@ test('receiptOrderFromResponse never returns undefined ref, empty items, or zero
     /Invalid/i
   );
   assert.throws(() => receiptOrderFromResponse(null), /Invalid/i);
+});
+
+test('formatOrderCompletedMessage replaces placeholders and falls back to default when blank', () => {
+  assert.equal(
+    formatOrderCompletedMessage('Hi {name}, order {orderRef} from {bakery} is ready!', {
+      name: 'Asha',
+      bakery: 'THE BAKE BOX',
+      orderRef: 'BB-1042',
+    }),
+    'Hi Asha, order BB-1042 from THE BAKE BOX is ready!'
+  );
+  assert.equal(
+    formatOrderCompletedMessage('   ', {
+      name: 'Asha',
+      bakery: 'THE BAKE BOX',
+      orderRef: 'BB-1042',
+    }),
+    'Hi Asha, this is THE BAKE BOX about your recent order.'
+  );
 });

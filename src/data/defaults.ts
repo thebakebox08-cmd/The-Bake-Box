@@ -44,6 +44,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     'Complimentary handcrafted chocolate truffle jar on custom cake orders above ₹1,500.',
   instagramUrl: 'https://instagram.com',
   facebookUrl: 'https://facebook.com',
+  orderCompletedMessage: '',
 };
 
 export const DEFAULT_CATEGORIES: Category[] = [

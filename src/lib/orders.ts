@@ -187,3 +187,17 @@ export function normalizeWhatsAppNumber(raw: unknown): string | null {
   const withCountry = withoutLeadingZero.length === 10 ? '91' + withoutLeadingZero : withoutLeadingZero;
   return /^\d{7,15}$/.test(withCountry) ? withCountry : null;
 }
+
+export const DEFAULT_ORDER_COMPLETED_MESSAGE =
+  'Hi {name}, this is {bakery} about your recent order.';
+
+export function formatOrderCompletedMessage(
+  template: string | undefined,
+  vars: { name: string; bakery: string; orderRef?: string }
+): string {
+  const base = template && template.trim() ? template.trim() : DEFAULT_ORDER_COMPLETED_MESSAGE;
+  return base
+    .replace(/\{name\}/g, vars.name)
+    .replace(/\{bakery\}/g, vars.bakery)
+    .replace(/\{orderRef\}/g, vars.orderRef ?? '');
+}

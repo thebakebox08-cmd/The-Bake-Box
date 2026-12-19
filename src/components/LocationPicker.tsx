@@ -69,10 +69,12 @@ export function LocationPicker({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const onChangeRef = useRef(onChange);
   const geocodeTimerRef = useRef<number | null>(null);
+  const geocodeAbortRef = useRef<AbortController | null>(null);
   const suppressMoveEndRef = useRef(false);
   const searchAbortRef = useRef<AbortController | null>(null);
   const searchTimerRef = useRef<number | null>(null);
   const usedFallbackStyleRef = useRef(false);
+  const userMarkerRef = useRef<maplibregl.Marker | null>(null);
 
   const [dragging, setDragging] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -101,12 +103,30 @@ export function LocationPicker({
 
   onChangeRef.current = onChange;
 
+  const updateUserLocationDot = (lat: number, lng: number) => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (userMarkerRef.current) {
+      userMarkerRef.current.setLngLat([lng, lat]);
+      return;
+    }
+    const dot = document.createElement('div');
+    dot.className = 'relative flex h-4 w-4 items-center justify-center';
+    dot.innerHTML =
+      '<span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-500/60"></span>' +
+      '<span class="relative inline-flex h-3 w-3 rounded-full border-2 border-white bg-blue-600 shadow"></span>';
+    userMarkerRef.current = new maplibregl.Marker({ element: dot })
+      .setLngLat([lng, lat])
+      .addTo(map);
+  };
+
   const commitCoordsAndGeocode = (lat: number, lng: number, presetAddress?: string) => {
     const fixedLat = Number(lat.toFixed(6));
     const fixedLng = Number(lng.toFixed(6));
     setCoords({ lat: fixedLat, lng: fixedLng });
 
     if (geocodeTimerRef.current) window.clearTimeout(geocodeTimerRef.current);
+    geocodeAbortRef.current?.abort();
 
     if (presetAddress) {
       setAddressPreview(presetAddress);
@@ -117,11 +137,14 @@ export function LocationPicker({
 
     setGeocoding(true);
     geocodeTimerRef.current = window.setTimeout(async () => {
-      const addr = await reverseGeocode(fixedLat, fixedLng);
+      const controller = new AbortController();
+      geocodeAbortRef.current = controller;
+      const addr = await reverseGeocode(fixedLat, fixedLng, controller.signal);
+      if (controller.signal.aborted) return;
       setAddressPreview(addr);
       setGeocoding(false);
       onChangeRef.current({ lat: fixedLat, lng: fixedLng, address: addr });
-    }, 300);
+    }, 200);
   };
 
   useEffect(() => {
@@ -133,9 +156,40 @@ export function LocationPicker({
       style: STYLE_PRIMARY,
       center: [coords.lng, coords.lat],
       zoom: 15,
+      fadeDuration: 150,
+      pitchWithRotate: false,
+      dragRotate: false,
       attributionControl: { compact: true },
     });
     mapRef.current = map;
+
+    const hasInitialPin =
+      typeof initialLat === 'number' &&
+      Number.isFinite(initialLat) &&
+      typeof initialLng === 'number' &&
+      Number.isFinite(initialLng);
+    if (!hasInitialPin && typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude } = pos.coords;
+          if (!mapRef.current) return;
+          updateUserLocationDot(latitude, longitude);
+          suppressMoveEndRef.current = true;
+          mapRef.current.flyTo({
+            center: [longitude, latitude],
+            zoom: 16,
+            speed: 1.5,
+            curve: 1.2,
+            essential: true,
+          });
+          commitCoordsAndGeocode(latitude, longitude);
+        },
+        () => {
+          // Silently keep fallback center if permission isn't already granted
+        },
+        { enableHighAccuracy: false, timeout: 3000, maximumAge: 120000 }
+      );
+    }
 
     let styleReady = false;
     const switchToRasterFallback = () => {
@@ -183,7 +237,10 @@ export function LocationPicker({
     return () => {
       if (geocodeTimerRef.current) window.clearTimeout(geocodeTimerRef.current);
       if (searchTimerRef.current) window.clearTimeout(searchTimerRef.current);
+      geocodeAbortRef.current?.abort();
       searchAbortRef.current?.abort();
+      userMarkerRef.current?.remove();
+      userMarkerRef.current = null;
       window.clearTimeout(fallbackTimer);
       window.clearTimeout(t1);
       window.clearTimeout(t2);
@@ -198,7 +255,7 @@ export function LocationPicker({
     searchAbortRef.current?.abort();
 
     const trimmed = query.trim();
-    if (trimmed.length < 3) {
+    if (trimmed.length < 2) {
       setSuggestions([]);
       setSearching(false);
       return;
@@ -208,12 +265,15 @@ export function LocationPicker({
     searchTimerRef.current = window.setTimeout(async () => {
       const controller = new AbortController();
       searchAbortRef.current = controller;
-      const results = await searchAddresses(trimmed, controller.signal);
+      const center = mapRef.current?.getCenter();
+      const biasLat = center ? center.lat : coords.lat;
+      const biasLng = center ? center.lng : coords.lng;
+      const results = await searchAddresses(trimmed, controller.signal, biasLat, biasLng);
       if (!controller.signal.aborted) {
         setSuggestions(results);
         setSearching(false);
       }
-    }, 500);
+    }, 250);
 
     return () => {
       if (searchTimerRef.current) window.clearTimeout(searchTimerRef.current);
@@ -222,24 +282,37 @@ export function LocationPicker({
 
   const handleSelectSuggestion = (item: AddressSuggestion) => {
     setSuggestions([]);
-    setQuery(item.display_name);
+    setQuery(item.title);
     setGpsError('');
     const map = mapRef.current;
     if (map) {
       suppressMoveEndRef.current = true;
-      map.flyTo({ center: [item.lon, item.lat], zoom: 17, speed: 1.4, essential: true });
+      map.flyTo({
+        center: [item.lng, item.lat],
+        zoom: 17,
+        speed: 1.5,
+        curve: 1.2,
+        essential: true,
+      });
     }
-    commitCoordsAndGeocode(item.lat, item.lon, item.display_name);
+    commitCoordsAndGeocode(item.lat, item.lng, item.displayName);
   };
 
   const applyGpsPosition = (pos: GeolocationPosition) => {
     const { latitude, longitude } = pos.coords;
     setLocating(false);
     setGpsError('');
+    updateUserLocationDot(latitude, longitude);
     const map = mapRef.current;
     if (map) {
       suppressMoveEndRef.current = true;
-      map.flyTo({ center: [longitude, latitude], zoom: 17, speed: 1.4, essential: true });
+      map.flyTo({
+        center: [longitude, latitude],
+        zoom: 17,
+        speed: 1.5,
+        curve: 1.2,
+        essential: true,
+      });
     }
     commitCoordsAndGeocode(latitude, longitude);
   };
@@ -351,14 +424,19 @@ export function LocationPicker({
           {suggestions.length > 0 && (
             <ul className="mt-1.5 max-h-48 overflow-y-auto rounded-xl bg-white/95 shadow-lg backdrop-blur-md divide-y divide-[#EFE8DE]">
               {suggestions.map((item, idx) => (
-                <li key={`${item.lat}-${item.lon}-${idx}`}>
+                <li key={`${item.lat}-${item.lng}-${idx}`}>
                   <button
                     type="button"
                     onClick={() => handleSelectSuggestion(item)}
                     className="flex w-full items-start gap-2 px-3 py-2 text-left text-xs text-[#442116] hover:bg-[#EFE8DE]/70"
                   >
                     <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#6E4A3A]" aria-hidden="true" />
-                    <span className="line-clamp-2">{item.display_name}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-bold text-[#442116]">{item.title}</span>
+                      {item.subtitle && (
+                        <span className="block truncate text-[11px] text-[#6B5E55]">{item.subtitle}</span>
+                      )}
+                    </span>
                   </button>
                 </li>
               ))}

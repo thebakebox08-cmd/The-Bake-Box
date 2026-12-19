@@ -77,13 +77,18 @@ export async function fetchRoadDistanceKm(
   }
 }
 
-export async function reverseGeocode(lat: number, lng: number): Promise<string> {
+export async function reverseGeocode(
+  lat: number,
+  lng: number,
+  signal?: AbortSignal
+): Promise<string> {
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
       lat
     )}&lon=${encodeURIComponent(lng)}`;
     const res = await fetch(url, {
       headers: { Accept: 'application/json' },
+      signal,
     });
     if (!res.ok) return '';
     const data = (await res.json()) as { display_name?: string };
@@ -94,21 +99,101 @@ export async function reverseGeocode(lat: number, lng: number): Promise<string> 
 }
 
 export interface AddressSuggestion {
-  display_name: string;
   lat: number;
-  lon: number;
+  lng: number;
+  title: string;
+  subtitle: string;
+  displayName: string;
+}
+
+function dedupeAndSortSuggestions(
+  items: AddressSuggestion[],
+  biasLat: number,
+  biasLng: number
+): AddressSuggestion[] {
+  const unique: AddressSuggestion[] = [];
+  for (const item of items) {
+    const dup = unique.some((u) => haversineKm(u.lat, u.lng, item.lat, item.lng) < 0.05);
+    if (!dup) unique.push(item);
+  }
+  unique.sort(
+    (a, b) =>
+      haversineKm(biasLat, biasLng, a.lat, a.lng) -
+      haversineKm(biasLat, biasLng, b.lat, b.lng)
+  );
+  return unique.slice(0, 6);
 }
 
 export async function searchAddresses(
   query: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  biasLat: number = DEFAULT_MAP_CENTER.lat,
+  biasLng: number = DEFAULT_MAP_CENTER.lng
 ): Promise<AddressSuggestion[]> {
   const trimmed = query.trim();
-  if (trimmed.length < 3) return [];
+  if (trimmed.length < 2) return [];
+
+  // Primary: Photon (fast, global with soft bias toward current map center)
   try {
-    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=in&viewbox=94.75,27.60,95.10,27.30&bounded=0&q=${encodeURIComponent(
+    const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(
       trimmed
-    )}`;
+    )}&lat=${encodeURIComponent(biasLat)}&lon=${encodeURIComponent(
+      biasLng
+    )}&location_bias_scale=0.5&limit=8&lang=en`;
+    const res = await fetch(photonUrl, {
+      headers: { Accept: 'application/json' },
+      signal,
+    });
+    if (res.ok) {
+      const data = (await res.json()) as {
+        features?: Array<{
+          geometry?: { coordinates?: [number, number] };
+          properties?: {
+            name?: string;
+            street?: string;
+            locality?: string;
+            district?: string;
+            city?: string;
+            state?: string;
+            country?: string;
+          };
+        }>;
+      };
+      const parsed: AddressSuggestion[] = (data.features ?? [])
+        .map((f) => {
+          const coords = f.geometry?.coordinates;
+          if (!Array.isArray(coords) || coords.length < 2) return null;
+          const [lng, lat] = coords;
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+          const p = f.properties ?? {};
+          const title = (p.name || p.street || p.locality || p.city || '').trim();
+          const subParts = [p.street, p.locality, p.district, p.city, p.state]
+            .filter((v): v is string => typeof v === 'string' && v.trim().length > 0 && v.trim() !== title);
+          const subtitle = Array.from(new Set(subParts)).join(', ');
+          if (!title) return null;
+          return {
+            lat,
+            lng,
+            title,
+            subtitle,
+            displayName: subtitle ? `${title}, ${subtitle}` : title,
+          };
+        })
+        .filter((x): x is AddressSuggestion => Boolean(x));
+      if (parsed.length > 0) {
+        return dedupeAndSortSuggestions(parsed, biasLat, biasLng);
+      }
+    }
+  } catch (err) {
+    if ((err as { name?: string })?.name === 'AbortError') return [];
+  }
+
+  // Fallback: Nominatim biased around current map center
+  try {
+    const viewbox = `${biasLng - 0.25},${biasLat + 0.25},${biasLng + 0.25},${biasLat - 0.25}`;
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&countrycodes=in&viewbox=${encodeURIComponent(
+      viewbox
+    )}&bounded=0&q=${encodeURIComponent(trimmed)}`;
     const res = await fetch(url, {
       headers: { Accept: 'application/json' },
       signal,
@@ -120,13 +205,17 @@ export async function searchAddresses(
       lon?: string;
     }>;
     if (!Array.isArray(data)) return [];
-    return data
-      .map((item) => ({
-        display_name: typeof item.display_name === 'string' ? item.display_name : '',
-        lat: Number(item.lat),
-        lon: Number(item.lon),
-      }))
-      .filter((item) => item.display_name && Number.isFinite(item.lat) && Number.isFinite(item.lon));
+    const parsed: AddressSuggestion[] = data
+      .map((item) => {
+        const displayName = typeof item.display_name === 'string' ? item.display_name.trim() : '';
+        const lat = Number(item.lat);
+        const lng = Number(item.lon);
+        if (!displayName || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+        const { title, subtitle } = splitAddress(displayName);
+        return { lat, lng, title, subtitle, displayName };
+      })
+      .filter((x): x is AddressSuggestion => Boolean(x));
+    return dedupeAndSortSuggestions(parsed, biasLat, biasLng);
   } catch {
     return [];
   }

@@ -7,7 +7,9 @@
  */
 
 import {
+  CAKE_PICTURE_BUCKET,
   CAKE_PICTURE_PATH,
+  CAKE_PICTURE_PREFIX,
   CAKE_PICTURE_SEND_PATH,
   downloadCakePictureByPath,
   getStoreWhatsAppNumber,
@@ -552,7 +554,7 @@ async function handleOrderRead(request, env, orderId) {
   if (!env.SUPABASE_SERVICE_ROLE_KEY) {
     return errorResponse('Service key missing', 500);
   }
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&select=ref,type,customerName,fulfillment,address,requiredDate,items,total,hasReferencePhoto,referencePhotoPath,createdAt,id`, {
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&deleted_at=is.null&select=ref,type,customerName,fulfillment,address,requiredDate,items,total,hasReferencePhoto,referencePhotoPath,createdAt,id`, {
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY,
       Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
@@ -576,7 +578,7 @@ async function handleOrderPhoto(request, env, orderId) {
     return errorResponse('Service key missing', 500);
   }
   const res = await fetch(
-    `${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&select=referencePhotoPath`,
+    `${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&deleted_at=is.null&select=referencePhotoPath`,
     {
       headers: {
         apikey: env.SUPABASE_SERVICE_ROLE_KEY,
@@ -627,7 +629,7 @@ async function handleOrderWhatsApp(request, env, orderId) {
     return new Response('WhatsApp not configured', { status: 503, headers: SECURITY_HEADERS });
   }
   // Read the order to build a concise summary
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&select=ref,type,fulfillment,requiredDate,items,total,hasReferencePhoto,createdAt,id`, {
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&deleted_at=is.null&select=ref,type,fulfillment,requiredDate,items,total,hasReferencePhoto,createdAt,id`, {
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY,
       Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
@@ -728,7 +730,7 @@ async function handleBillPageByRef(request, env, ref) {
     return new Response('Configuration error', { status: 503, headers: SECURITY_HEADERS });
   }
   // Look up order by ref to get the UUID
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?ref=eq.${ref}&select=id&limit=1`, {
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?ref=eq.${ref}&deleted_at=is.null&select=id&limit=1`, {
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY,
       Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
@@ -760,7 +762,7 @@ async function handleOrderDownload(request, env, orderId) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
     return new Response('Configuration error', { status: 500, headers: SECURITY_HEADERS });
   }
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&select=ref,type,fulfillment,requiredDate,items,total,hasReferencePhoto,createdAt,id`, {
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&deleted_at=is.null&select=ref,type,fulfillment,requiredDate,items,total,hasReferencePhoto,createdAt,id`, {
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY,
       Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
@@ -1017,13 +1019,19 @@ async function handleWhatsAppOrder(request, url, env) {
 
 const CUSTOMER_STORAGE_LIMIT_BYTES = 1024 * 1024 * 1024; // 1 GB
 const SOFT_DELETE_WINDOW_MS = 30 * 60 * 1000;
+const STORAGE_LIST_PAGE_SIZE = 1000;
+const MAX_STORAGE_LIST_PAGES = 20;
 
 async function verifyAdminJwt(request, env) {
   const authHeader = request.headers.get('Authorization') || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  if (!token || !env.SUPABASE_URL) return null;
+  if (!token || !env.SUPABASE_URL) {
+    return { ok: false, status: 401, message: 'Unauthorized' };
+  }
   const apiKey = env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!apiKey) return null;
+  if (!apiKey) {
+    return { ok: false, status: 500, message: 'Server configuration error' };
+  }
 
   const res = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
     headers: {
@@ -1031,9 +1039,23 @@ async function verifyAdminJwt(request, env) {
       Authorization: `Bearer ${token}`,
     },
   });
-  if (!res.ok) return null;
+  if (!res.ok) {
+    return { ok: false, status: 401, message: 'Unauthorized' };
+  }
   const user = await res.json().catch(() => null);
-  return user && user.id ? user : null;
+  if (!user || !user.id) {
+    return { ok: false, status: 401, message: 'Unauthorized' };
+  }
+  const isVerified = Boolean(user.email_confirmed_at);
+  const isAdmin = !user.is_anonymous && isVerified && user.app_metadata?.role === 'admin';
+  if (!isAdmin) {
+    return { ok: false, status: 403, message: 'Forbidden: admin access required' };
+  }
+  return { ok: true, user };
+}
+
+function isMissingDeletedAtError(status, text) {
+  return status === 400 && /deleted_at|42703/i.test(text || '');
 }
 
 async function purgeExpiredCustomerData(env) {
@@ -1048,7 +1070,11 @@ async function purgeExpiredCustomerData(env) {
     `${env.SUPABASE_URL}/rest/v1/orders?deleted_at=not.is.null&deleted_at=lte.${encodeURIComponent(cutoffIso)}&select=id,referencePhotoPath`,
     { headers }
   );
-  if (!listRes.ok) return;
+  if (!listRes.ok) {
+    const errText = await listRes.text().catch(() => '');
+    console.error(JSON.stringify({ event: 'customer_data.purge.list_failed', status: listRes.status, errText }));
+    return;
+  }
   const expired = await listRes.json().catch(() => []);
   if (!Array.isArray(expired) || expired.length === 0) return;
 
@@ -1057,28 +1083,37 @@ async function purgeExpiredCustomerData(env) {
     .filter((p) => typeof p === 'string' && p.length > 0);
 
   if (photoPaths.length > 0) {
-    await fetch(`${env.SUPABASE_URL}/storage/v1/object/order-photos`, {
+    const delPhotoRes = await fetch(`${env.SUPABASE_URL}/storage/v1/object/${CAKE_PICTURE_BUCKET}`, {
       method: 'DELETE',
       headers: {
         ...headers,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ prefixes: photoPaths }),
-    }).catch(() => {});
+    });
+    if (!delPhotoRes.ok) {
+      const errText = await delPhotoRes.text().catch(() => '');
+      console.error(JSON.stringify({ event: 'customer_data.purge.storage_failed', status: delPhotoRes.status, errText }));
+      return;
+    }
   }
 
-  await fetch(
+  const delOrderRes = await fetch(
     `${env.SUPABASE_URL}/rest/v1/orders?deleted_at=not.is.null&deleted_at=lte.${encodeURIComponent(cutoffIso)}`,
     {
       method: 'DELETE',
       headers,
     }
   );
+  if (!delOrderRes.ok) {
+    const errText = await delOrderRes.text().catch(() => '');
+    console.error(JSON.stringify({ event: 'customer_data.purge.orders_failed', status: delOrderRes.status, errText }));
+  }
 }
 
 async function handleAdminStorageUsage(request, env) {
-  const admin = await verifyAdminJwt(request, env);
-  if (!admin) return errorResponse('Unauthorized', 401);
+  const auth = await verifyAdminJwt(request, env);
+  if (!auth.ok) return errorResponse(auth.message, auth.status);
 
   await purgeExpiredCustomerData(env);
 
@@ -1091,44 +1126,68 @@ async function handleAdminStorageUsage(request, env) {
     `${env.SUPABASE_URL}/rest/v1/orders?deleted_at=is.null&select=id,referencePhotoPath`,
     { headers }
   );
-  const activeOrders = activeRes.ok ? await activeRes.json().catch(() => []) : [];
+  if (!activeRes.ok) {
+    const errText = await activeRes.text().catch(() => '');
+    if (isMissingDeletedAtError(activeRes.status, errText)) {
+      return errorResponse('Database migration 0009_orders_soft_delete.sql is required', 503);
+    }
+    return errorResponse('Failed to query active orders', 503);
+  }
+  const activeOrders = await activeRes.json().catch(() => []);
   const orderCount = Array.isArray(activeOrders) ? activeOrders.length : 0;
 
   let photoBytes = 0;
   let photoCount = 0;
-  const storageRes = await fetch(`${env.SUPABASE_URL}/storage/v1/object/list/order-photos`, {
-    method: 'POST',
-    headers: {
-      ...headers,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ prefix: '', limit: 1000, offset: 0 }),
-  });
-  if (storageRes.ok) {
+  let offset = 0;
+  for (let page = 0; page < MAX_STORAGE_LIST_PAGES; page += 1) {
+    const storageRes = await fetch(`${env.SUPABASE_URL}/storage/v1/object/list/${CAKE_PICTURE_BUCKET}`, {
+      method: 'POST',
+      headers: {
+        ...headers,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        prefix: CAKE_PICTURE_PREFIX,
+        limit: STORAGE_LIST_PAGE_SIZE,
+        offset,
+        sortBy: { column: 'name', order: 'asc' },
+      }),
+    });
+    if (!storageRes.ok) {
+      return errorResponse('Failed to query customer photo storage', 503);
+    }
     const files = await storageRes.json().catch(() => []);
-    if (Array.isArray(files)) {
-      for (const f of files) {
-        const size = Number(f?.metadata?.size || 0);
-        if (size > 0) {
-          photoBytes += size;
-          photoCount += 1;
-        }
+    if (!Array.isArray(files) || files.length === 0) break;
+    for (const f of files) {
+      const size = Number(f?.metadata?.size || 0);
+      if (size > 0) {
+        photoBytes += size;
+        photoCount += 1;
       }
     }
+    if (files.length < STORAGE_LIST_PAGE_SIZE) break;
+    offset += files.length;
   }
 
   const rowBytesEstimate = orderCount * 2048;
   const usedBytes = photoBytes + rowBytesEstimate;
 
   const deletedRes = await fetch(
-    `${env.SUPABASE_URL}/rest/v1/orders?deleted_at=not.is.null&select=id,deleted_at&order=deleted_at.desc&limit=1000`,
+    `${env.SUPABASE_URL}/rest/v1/orders?deleted_at=not.is.null&select=id,deleted_at&order=deleted_at.asc&limit=1000`,
     { headers }
   );
-  const deletedRows = deletedRes.ok ? await deletedRes.json().catch(() => []) : [];
+  if (!deletedRes.ok) {
+    const errText = await deletedRes.text().catch(() => '');
+    if (isMissingDeletedAtError(deletedRes.status, errText)) {
+      return errorResponse('Database migration 0009_orders_soft_delete.sql is required', 503);
+    }
+    return errorResponse('Failed to query soft-deleted orders', 503);
+  }
+  const deletedRows = await deletedRes.json().catch(() => []);
   let pendingDelete = null;
   if (Array.isArray(deletedRows) && deletedRows.length > 0) {
-    const latestDeletedAt = new Date(deletedRows[0].deleted_at).getTime();
-    const expiresAt = new Date(latestDeletedAt + SOFT_DELETE_WINDOW_MS).toISOString();
+    const earliestDeletedAt = new Date(deletedRows[0].deleted_at).getTime();
+    const expiresAt = new Date(earliestDeletedAt + SOFT_DELETE_WINDOW_MS).toISOString();
     pendingDelete = { count: deletedRows.length, expiresAt };
   }
 
@@ -1142,8 +1201,8 @@ async function handleAdminStorageUsage(request, env) {
 }
 
 async function handleAdminCustomerDataDelete(request, env) {
-  const admin = await verifyAdminJwt(request, env);
-  if (!admin) return errorResponse('Unauthorized', 401);
+  const auth = await verifyAdminJwt(request, env);
+  if (!auth.ok) return errorResponse(auth.message, auth.status);
 
   const now = Date.now();
   const deletedAtIso = new Date(now).toISOString();
@@ -1159,7 +1218,13 @@ async function handleAdminCustomerDataDelete(request, env) {
     },
     body: JSON.stringify({ deleted_at: deletedAtIso }),
   });
-  if (!res.ok) return errorResponse('Failed to soft-delete customer orders', 500);
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    if (isMissingDeletedAtError(res.status, errText)) {
+      return errorResponse('Database migration 0009_orders_soft_delete.sql is required', 503);
+    }
+    return errorResponse('Failed to soft-delete customer orders', 500);
+  }
   const updated = await res.json().catch(() => []);
   return jsonResponse({
     deletedCount: Array.isArray(updated) ? updated.length : 0,
@@ -1168,8 +1233,8 @@ async function handleAdminCustomerDataDelete(request, env) {
 }
 
 async function handleAdminCustomerDataRestore(request, env) {
-  const admin = await verifyAdminJwt(request, env);
-  if (!admin) return errorResponse('Unauthorized', 401);
+  const auth = await verifyAdminJwt(request, env);
+  if (!auth.ok) return errorResponse(auth.message, auth.status);
 
   const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?deleted_at=not.is.null`, {
     method: 'PATCH',
@@ -1181,7 +1246,13 @@ async function handleAdminCustomerDataRestore(request, env) {
     },
     body: JSON.stringify({ deleted_at: null }),
   });
-  if (!res.ok) return errorResponse('Failed to restore customer orders', 500);
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    if (isMissingDeletedAtError(res.status, errText)) {
+      return errorResponse('Database migration 0009_orders_soft_delete.sql is required', 503);
+    }
+    return errorResponse('Failed to restore customer orders', 500);
+  }
   const restored = await res.json().catch(() => []);
   return jsonResponse({
     restoredCount: Array.isArray(restored) ? restored.length : 0,
@@ -1189,8 +1260,8 @@ async function handleAdminCustomerDataRestore(request, env) {
 }
 
 async function handleAdminCustomerDataExport(request, env) {
-  const admin = await verifyAdminJwt(request, env);
-  if (!admin) return errorResponse('Unauthorized', 401);
+  const auth = await verifyAdminJwt(request, env);
+  if (!auth.ok) return errorResponse(auth.message, auth.status);
 
   const res = await fetch(
     `${env.SUPABASE_URL}/rest/v1/orders?deleted_at=is.null&select=id,ref,type,customerName,fulfillment,address,requiredDate,items,total,hasReferencePhoto,referencePhotoPath,createdAt&order=createdAt.desc`,
@@ -1201,7 +1272,13 @@ async function handleAdminCustomerDataExport(request, env) {
       },
     }
   );
-  if (!res.ok) return errorResponse('Failed to export customer orders', 500);
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    if (isMissingDeletedAtError(res.status, errText)) {
+      return errorResponse('Database migration 0009_orders_soft_delete.sql is required', 503);
+    }
+    return errorResponse('Failed to export customer orders', 500);
+  }
   const orders = await res.json().catch(() => []);
   return jsonResponse({ orders: Array.isArray(orders) ? orders : [] });
 }

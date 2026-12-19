@@ -9,6 +9,7 @@ interface DashboardViewProps {
   currencySymbol: string;
   onOpenOrders: () => void;
   onOpenProducts: () => void;
+  onOrdersChanged?: () => Promise<void> | void;
 }
 
 export function DashboardView({
@@ -17,6 +18,7 @@ export function DashboardView({
   currencySymbol,
   onOpenOrders,
   onOpenProducts,
+  onOrdersChanged,
 }: DashboardViewProps) {
   const totalProducts = products.length;
   const availableCount = products.filter(
@@ -60,7 +62,7 @@ export function DashboardView({
         ))}
       </div>
 
-      <CustomerStorageCard />
+      <CustomerStorageCard onOrdersChanged={onOrdersChanged} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-8 bg-[#F9F6F1] border border-[#E2D7C8] rounded-xl p-5 space-y-4">

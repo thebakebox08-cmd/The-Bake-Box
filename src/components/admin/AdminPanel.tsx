@@ -232,6 +232,7 @@ export function AdminPanel({
             currencySymbol={storeSettings.currencySymbol}
             onOpenOrders={() => setTab('orders')}
             onOpenProducts={() => setTab('products')}
+            onOrdersChanged={onRefresh}
           />
         )}
 

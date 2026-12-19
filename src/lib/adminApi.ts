@@ -183,6 +183,7 @@ export async function loadOrders(): Promise<Order[]> {
   const { data, error } = await supabase
     .from('orders')
     .select('*')
+    .is('deleted_at', null)
     .gt('expiresAt', nowIso)
     .order('createdAt', { ascending: false })
     .limit(200);

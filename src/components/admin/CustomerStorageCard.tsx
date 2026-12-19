@@ -28,7 +28,11 @@ function formatCountdown(ms: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-export function CustomerStorageCard() {
+interface CustomerStorageCardProps {
+  onOrdersChanged?: () => Promise<void> | void;
+}
+
+export function CustomerStorageCard({ onOrdersChanged }: CustomerStorageCardProps) {
   const [usage, setUsage] = useState<StorageUsage | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<'backup' | 'delete' | 'restore' | null>(null);
@@ -50,7 +54,10 @@ export function CustomerStorageCard() {
       const res = await fetch('/api/admin/storage-usage', {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!res.ok) throw new Error('Failed to load storage usage');
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error || 'Failed to load storage usage');
+      }
       const data = (await res.json()) as StorageUsage;
       setUsage(data);
     } catch (err) {
@@ -75,6 +82,7 @@ export function CustomerStorageCard() {
       if (diff <= 0) {
         setRemainingMs(0);
         void fetchUsage();
+        void onOrdersChanged?.();
       } else {
         setRemainingMs(diff);
       }
@@ -157,9 +165,13 @@ export function CustomerStorageCard() {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!res.ok) throw new Error('Failed to clear customer data');
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error || 'Failed to clear customer data');
+      }
       setConfirmOpen(false);
       await fetchUsage();
+      await onOrdersChanged?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Delete failed');
     } finally {
@@ -177,8 +189,12 @@ export function CustomerStorageCard() {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!res.ok) throw new Error('Failed to restore customer data');
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error || 'Failed to restore customer data');
+      }
       await fetchUsage();
+      await onOrdersChanged?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Restore failed');
     } finally {

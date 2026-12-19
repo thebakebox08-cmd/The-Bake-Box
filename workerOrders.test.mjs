@@ -323,3 +323,306 @@ test('GET /api/orders/:id/whatsapp returns 404 when order not found', async () =
     globalThis.fetch = originalFetch;
   }
 });
+
+const ADMIN_ENV = {
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY: 'publishable-key',
+  SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
+};
+
+const ADMIN_USER = {
+  id: 'admin-user-1',
+  email: 'admin@bakebox.test',
+  email_confirmed_at: '2026-12-01T00:00:00.000Z',
+  is_anonymous: false,
+  app_metadata: { role: 'admin' },
+};
+
+const NON_ADMIN_USER = {
+  id: 'customer-user-1',
+  email: 'customer@bakebox.test',
+  email_confirmed_at: '2026-12-01T00:00:00.000Z',
+  is_anonymous: false,
+  app_metadata: {},
+};
+
+test('GET /api/admin/storage-usage enforces 401 without token, 403 for non-admin, 200 for admin', async () => {
+  const { default: worker } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    if (url.pathname === '/auth/v1/user') {
+      const auth = new Headers(init.headers).get('Authorization') || '';
+      if (auth === 'Bearer non-admin-token') return jsonResponse(NON_ADMIN_USER, 200);
+      if (auth === 'Bearer admin-token') return jsonResponse(ADMIN_USER, 200);
+      return jsonResponse({ message: 'invalid token' }, 401);
+    }
+    if (url.pathname === '/rest/v1/orders' && (init.method || 'GET').toUpperCase() === 'GET') {
+      return jsonResponse([], 200);
+    }
+    if (url.pathname === '/storage/v1/object/list/cake-reference-images') {
+      return jsonResponse([], 200);
+    }
+    return jsonResponse({ message: 'unexpected request' }, 500);
+  };
+
+  try {
+    const noTokenRes = await worker.fetch(
+      new Request('https://bake.test/api/admin/storage-usage', { method: 'GET' }),
+      ADMIN_ENV
+    );
+    assert.equal(noTokenRes.status, 401);
+
+    const nonAdminRes = await worker.fetch(
+      new Request('https://bake.test/api/admin/storage-usage', {
+        method: 'GET',
+        headers: { Authorization: 'Bearer non-admin-token' },
+      }),
+      ADMIN_ENV
+    );
+    assert.equal(nonAdminRes.status, 403);
+
+    const adminRes = await worker.fetch(
+      new Request('https://bake.test/api/admin/storage-usage', {
+        method: 'GET',
+        headers: { Authorization: 'Bearer admin-token' },
+      }),
+      ADMIN_ENV
+    );
+    assert.equal(adminRes.status, 200);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('GET /api/admin/storage-usage lists cake-reference-images under cake-pictures prefix and sums metadata.size', async () => {
+  const { default: worker } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  let capturedListUrl = null;
+  let capturedListBody = null;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    if (url.pathname === '/auth/v1/user') return jsonResponse(ADMIN_USER, 200);
+    if (url.pathname === '/rest/v1/orders') {
+      if (url.searchParams.get('deleted_at') === 'is.null') {
+        return jsonResponse([{ id: '1' }, { id: '2' }], 200);
+      }
+      return jsonResponse([], 200);
+    }
+    if (url.pathname === '/storage/v1/object/list/cake-reference-images') {
+      capturedListUrl = url.pathname;
+      capturedListBody = JSON.parse(String(init.body || '{}'));
+      return jsonResponse(
+        [
+          { name: 'a.jpg', metadata: { size: 15000 } },
+          { name: 'b.png', metadata: { size: 25000 } },
+        ],
+        200
+      );
+    }
+    return jsonResponse({ message: 'unexpected request' }, 500);
+  };
+
+  try {
+    const res = await worker.fetch(
+      new Request('https://bake.test/api/admin/storage-usage', {
+        method: 'GET',
+        headers: { Authorization: 'Bearer admin-token' },
+      }),
+      ADMIN_ENV
+    );
+    assert.equal(res.status, 200);
+    assert.equal(capturedListUrl, '/storage/v1/object/list/cake-reference-images');
+    assert.equal(capturedListBody.prefix, 'cake-pictures');
+    const data = await res.json();
+    assert.equal(data.photoCount, 2);
+    assert.equal(data.orderCount, 2);
+    assert.equal(data.usedBytes, 40000 + 2 * 2048);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('GET /api/admin/storage-usage returns 503 when deleted_at column is missing', async () => {
+  const { default: worker } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    if (url.pathname === '/auth/v1/user') return jsonResponse(ADMIN_USER, 200);
+    if (url.pathname === '/rest/v1/orders') {
+      return jsonResponse(
+        { code: '42703', message: 'column orders.deleted_at does not exist' },
+        400
+      );
+    }
+    return jsonResponse([], 200);
+  };
+
+  try {
+    const res = await worker.fetch(
+      new Request('https://bake.test/api/admin/storage-usage', {
+        method: 'GET',
+        headers: { Authorization: 'Bearer admin-token' },
+      }),
+      ADMIN_ENV
+    );
+    assert.equal(res.status, 503);
+    const text = await res.text();
+    assert.match(text, /0009_orders_soft_delete\.sql/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('DELETE /api/admin/customer-data soft-deletes active rows and returns deletedCount and expiresAt', async () => {
+  const { default: worker } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  let capturedMethod = null;
+  let capturedDeletedAtParam = null;
+  let capturedBody = null;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    if (url.pathname === '/auth/v1/user') return jsonResponse(ADMIN_USER, 200);
+    if (url.pathname === '/rest/v1/orders') {
+      capturedMethod = (init.method || 'GET').toUpperCase();
+      capturedDeletedAtParam = url.searchParams.get('deleted_at');
+      capturedBody = JSON.parse(String(init.body || '{}'));
+      return jsonResponse([{ id: 'a' }, { id: 'b' }, { id: 'c' }], 200);
+    }
+    return jsonResponse({ message: 'unexpected request' }, 500);
+  };
+
+  try {
+    const res = await worker.fetch(
+      new Request('https://bake.test/api/admin/customer-data', {
+        method: 'DELETE',
+        headers: { Authorization: 'Bearer admin-token' },
+      }),
+      ADMIN_ENV
+    );
+    assert.equal(res.status, 200);
+    assert.equal(capturedMethod, 'PATCH');
+    assert.equal(capturedDeletedAtParam, 'is.null');
+    assert.ok(capturedBody.deleted_at, 'must set deleted_at timestamp');
+    const data = await res.json();
+    assert.equal(data.deletedCount, 3);
+    assert.ok(Date.parse(data.expiresAt) > Date.now());
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('POST /api/admin/customer-data/restore restores soft-deleted rows', async () => {
+  const { default: worker } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  let capturedMethod = null;
+  let capturedDeletedAtParam = null;
+  let capturedBody = null;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    if (url.pathname === '/auth/v1/user') return jsonResponse(ADMIN_USER, 200);
+    if (url.pathname === '/rest/v1/orders') {
+      capturedMethod = (init.method || 'GET').toUpperCase();
+      capturedDeletedAtParam = url.searchParams.get('deleted_at');
+      capturedBody = JSON.parse(String(init.body || '{}'));
+      return jsonResponse([{ id: 'a' }, { id: 'b' }], 200);
+    }
+    return jsonResponse({ message: 'unexpected request' }, 500);
+  };
+
+  try {
+    const res = await worker.fetch(
+      new Request('https://bake.test/api/admin/customer-data/restore', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer admin-token' },
+      }),
+      ADMIN_ENV
+    );
+    assert.equal(res.status, 200);
+    assert.equal(capturedMethod, 'PATCH');
+    assert.equal(capturedDeletedAtParam, 'not.is.null');
+    assert.equal(capturedBody.deleted_at, null);
+    const data = await res.json();
+    assert.equal(data.restoredCount, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('GET /api/orders/:id, /api/orders/:id/photo, and /b/:ref filter deleted_at=is.null', async () => {
+  const { default: worker } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  const ORDER_ID = '44444444-4444-4444-8444-444444444444';
+  const queries = [];
+  globalThis.fetch = async (input) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    if (url.pathname === '/rest/v1/orders') {
+      queries.push(url.searchParams.get('deleted_at'));
+      return jsonResponse([], 200);
+    }
+    return jsonResponse({ message: 'unexpected request' }, 500);
+  };
+
+  try {
+    await worker.fetch(
+      new Request(`https://bake.test/api/orders/${ORDER_ID}`, { method: 'GET' }),
+      ADMIN_ENV
+    );
+    await worker.fetch(
+      new Request(`https://bake.test/api/orders/${ORDER_ID}/photo`, { method: 'GET' }),
+      ADMIN_ENV
+    );
+    await worker.fetch(
+      new Request('https://bake.test/b/BB-TEST99', { method: 'GET' }),
+      ADMIN_ENV
+    );
+    assert.deepEqual(queries, ['is.null', 'is.null', 'is.null']);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('scheduled */10 purgeExpiredCustomerData deletes photos from cake-reference-images before deleting expired rows', async () => {
+  const { default: worker } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    const method = (init.method || 'GET').toUpperCase();
+    calls.push({ method, path: url.pathname, body: init.body ? JSON.parse(String(init.body)) : null });
+    if (url.pathname === '/rest/v1/orders' && method === 'GET') {
+      return jsonResponse(
+        [{ id: 'expired-1', referencePhotoPath: 'cake-pictures/expired-1.jpg' }],
+        200
+      );
+    }
+    if (url.pathname === '/storage/v1/object/cake-reference-images' && method === 'DELETE') {
+      return jsonResponse([{ name: 'cake-pictures/expired-1.jpg' }], 200);
+    }
+    if (url.pathname === '/rest/v1/orders' && method === 'DELETE') {
+      return new Response(null, { status: 204 });
+    }
+    return jsonResponse({ message: 'unexpected request' }, 500);
+  };
+
+  try {
+    const pending = [];
+    await worker.scheduled(
+      { cron: '*/10 * * * *' },
+      ADMIN_ENV,
+      { waitUntil: (p) => pending.push(p) }
+    );
+    await Promise.all(pending);
+
+    assert.equal(calls.length, 3);
+    assert.equal(calls[0].method, 'GET');
+    assert.equal(calls[0].path, '/rest/v1/orders');
+    assert.equal(calls[1].method, 'DELETE');
+    assert.equal(calls[1].path, '/storage/v1/object/cake-reference-images');
+    assert.deepEqual(calls[1].body, { prefixes: ['cake-pictures/expired-1.jpg'] });
+    assert.equal(calls[2].method, 'DELETE');
+    assert.equal(calls[2].path, '/rest/v1/orders');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

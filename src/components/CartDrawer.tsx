@@ -334,6 +334,10 @@ export function CartDrawer({
                       initialLng={deliveryLng}
                       fallbackLat={settings.baker_lat}
                       fallbackLng={settings.baker_lng}
+                      distanceKm={hasBakerLocation ? deliveryDistanceKm : undefined}
+                      deliveryFee={hasBakerLocation ? activeDeliveryFee : undefined}
+                      calculating={calcBusy}
+                      estimated={deliveryEstimated}
                       onChange={(loc) => {
                         setDeliveryLat(loc.lat);
                         setDeliveryLng(loc.lng);
@@ -341,7 +345,6 @@ export function CartDrawer({
                           setAddress(loc.address);
                         }
                       }}
-                      heightClass="h-44"
                     />
                     {!hasBakerLocation && (
                       <p className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1.5">

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { StoreSettings } from '../../types/bakery';
 import { BLUEPRINT_LIMITS } from '../../types/bakery';
+import { normalizeWhatsAppNumber } from '../../lib/orders';
 import { getAdminStoreSettings, saveStoreSettings } from '../../lib/adminApi';
 import { normalizeInstagram, normalizeFacebook } from '../../lib/socialLinks';
 import { BakeryImage } from '../Brand';
@@ -72,9 +73,9 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
       facebook = '';
     }
 
-    const whatsapp = adminWhatsapp.replace(/\D/g, '').slice(0, BLUEPRINT_LIMITS.whatsappNumberMax);
-    if (whatsapp.length < 7) {
-      setError('Enter a WhatsApp number with country code (at least 7 digits).');
+    const whatsapp = normalizeWhatsAppNumber(adminWhatsapp);
+    if (!whatsapp) {
+      setError('Enter a valid 10-digit mobile number (e.g. 9876543210).');
       return;
     }
     if (!draft.storeHours.trim()) {
@@ -153,7 +154,7 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label htmlFor="settings-whatsapp" className={labelClass}>
-              WhatsApp Number (country code, no symbols)
+              WhatsApp Number (10-digit mobile number)
             </label>
             <input
               id="settings-whatsapp"
@@ -161,7 +162,7 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
               value={adminWhatsapp}
               onChange={(event) => setAdminWhatsapp(event.target.value)}
               maxLength={BLUEPRINT_LIMITS.whatsappNumberMax}
-              placeholder="Digits with country code"
+              placeholder="10-digit mobile number (e.g. 9876543210)"
               className={fieldClass}
             />
             <p className="text-[11px] text-[#8C6D58] mt-1">

@@ -12,6 +12,7 @@ import {
 import type { Order, StoreSettings } from '../../types/bakery';
 import { ORDER_STATUSES } from '../../types/bakery';
 import { formatCurrency } from '../../bakeBoxLogic';
+import { normalizeWhatsAppNumber } from '../../lib/orders';
 import { setOrderStatus } from '../../lib/adminApi';
 import { getStatusStyle } from './adminUtils';
 
@@ -23,7 +24,7 @@ interface OrdersViewProps {
 }
 
 function customerChatUrl(order: Order, bakeryName: string): string {
-  const digits = order.customerPhone.replace(/\D/g, '');
+  const digits = normalizeWhatsAppNumber(order.customerPhone) ?? order.customerPhone.replace(/\D/g, '');
   const text = `Hi ${order.customerName}, this is ${bakeryName} about your recent order.`;
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }

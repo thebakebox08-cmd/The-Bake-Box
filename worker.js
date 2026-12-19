@@ -294,8 +294,9 @@ function sanitizeOrder(input) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
 
   const customerName = cleanOrderText(raw.customerName, 120);
-  const customerPhone = cleanOrderText(raw.customerPhone, 30);
-  if (!customerName || customerPhone.replace(/\D/g, '').length < 7) return null;
+  const rawCustomerPhone = cleanOrderText(raw.customerPhone, 30);
+  const customerPhone = normalizeWhatsAppNumber(rawCustomerPhone);
+  if (!customerName || !customerPhone) return null;
 
   if (!Array.isArray(raw.items) || raw.items.length === 0) return null;
 

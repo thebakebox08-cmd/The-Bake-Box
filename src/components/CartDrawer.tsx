@@ -236,7 +236,7 @@ export function CartDrawer({
                   onChange={(event) => setCustomerPhone(event.target.value)}
                   maxLength={30}
                   autoComplete="tel"
-                  placeholder="Phone / WhatsApp Number *"
+                  placeholder="10-digit mobile number (e.g. 9876543210) *"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
                 />
 

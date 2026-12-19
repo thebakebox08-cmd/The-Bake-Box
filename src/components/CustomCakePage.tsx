@@ -597,7 +597,7 @@ export function CustomCakePage({
                   onChange={(e) => setCustomerPhone(e.target.value)}
                   disabled={isSending}
                   className={FIELD}
-                  placeholder="+91 98765 43210"
+                  placeholder="10-digit mobile number (e.g. 9876543210)"
                 />
               </div>
             </div>

@@ -21,6 +21,8 @@ export interface ThermalReceiptProps {
   requiredDate?: string;
   hasReferencePhoto?: boolean;
   referencePhotoUrl?: string;
+  delivery_distance_km?: number | null;
+  delivery_fee?: number;
   className?: string;
 }
 
@@ -64,6 +66,8 @@ export function ThermalReceipt({
   requiredDate,
   hasReferencePhoto,
   referencePhotoUrl,
+  delivery_distance_km,
+  delivery_fee = 0,
   className = '',
 }: ThermalReceiptProps): ReactNode {
   const [photoFailed, setPhotoFailed] = useState(false);
@@ -128,6 +132,17 @@ export function ThermalReceipt({
             </div>
           ))}
         </div>
+
+        {fulfillment === 'Home Delivery' && delivery_fee > 0 && (
+          <div className="mt-3 flex items-baseline justify-between gap-4 border-t border-dashed border-[#888888] pt-2.5 text-[11px] font-bold text-[#111111]">
+            <span className="uppercase tracking-[0.06em]">
+              Delivery Fee{typeof delivery_distance_km === 'number' ? ` (${delivery_distance_km.toFixed(1)} km)` : ''}
+            </span>
+            <span className="whitespace-nowrap tabular-nums">
+              {formatCurrency(delivery_fee)}
+            </span>
+          </div>
+        )}
 
         <div className="mt-4 flex items-baseline justify-between gap-4 border-y-2 border-double border-[#111111] py-2.5">
           <span className="text-xs font-bold uppercase tracking-[0.18em] text-[#111111]">

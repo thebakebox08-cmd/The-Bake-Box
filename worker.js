@@ -329,7 +329,6 @@ function sanitizeOrder(input) {
   if (items.length === 0) return null;
 
   const computedTotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-  const total = Math.min(MAX_ORDER_TOTAL, Math.max(0, computedTotal));
 
   const rawRef = cleanOrderText(raw.ref, 32);
   const ref = /^[A-Za-z0-9-]{4,32}$/.test(rawRef)
@@ -339,6 +338,24 @@ function sanitizeOrder(input) {
   const fulfillment = raw.fulfillment === 'Home Delivery' ? 'Home Delivery' : 'Store Pickup';
   const address = cleanOrderText(raw.address, 500);
   if (fulfillment === 'Home Delivery' && !address) return null;
+
+  const delivery_lat =
+    fulfillment === 'Home Delivery' && typeof raw.delivery_lat === 'number' && Number.isFinite(raw.delivery_lat)
+      ? raw.delivery_lat
+      : null;
+  const delivery_lng =
+    fulfillment === 'Home Delivery' && typeof raw.delivery_lng === 'number' && Number.isFinite(raw.delivery_lng)
+      ? raw.delivery_lng
+      : null;
+  const delivery_distance_km =
+    fulfillment === 'Home Delivery' && typeof raw.delivery_distance_km === 'number' && Number.isFinite(raw.delivery_distance_km) && raw.delivery_distance_km >= 0
+      ? Number(raw.delivery_distance_km.toFixed(2))
+      : null;
+  const delivery_fee =
+    fulfillment === 'Home Delivery'
+      ? Math.min(10000, Math.max(0, Math.round(Number(raw.delivery_fee) || 0)))
+      : 0;
+  const total = Math.min(MAX_ORDER_TOTAL, Math.max(0, computedTotal + delivery_fee));
 
   return {
     ref,
@@ -351,6 +368,10 @@ function sanitizeOrder(input) {
     notes: cleanOrderText(raw.notes, 1000),
     items,
     total,
+    delivery_lat,
+    delivery_lng,
+    delivery_distance_km,
+    delivery_fee,
   };
 }
 
@@ -544,6 +565,16 @@ async function handleOrderCreate(request, env, maybeId) {
         ? row.hasReferencePhoto
         : hasReferencePhoto,
     referencePhotoPath: photoPath,
+    delivery_lat: typeof row.delivery_lat === 'number' ? row.delivery_lat : sanitized.delivery_lat,
+    delivery_lng: typeof row.delivery_lng === 'number' ? row.delivery_lng : sanitized.delivery_lng,
+    delivery_distance_km:
+      typeof row.delivery_distance_km === 'number'
+        ? row.delivery_distance_km
+        : sanitized.delivery_distance_km,
+    delivery_fee:
+      Number.isFinite(Number(row.delivery_fee)) && Number(row.delivery_fee) > 0
+        ? Number(row.delivery_fee)
+        : sanitized.delivery_fee,
   });
   return jsonResponse(receipt, 201);
 }
@@ -555,7 +586,7 @@ async function handleOrderRead(request, env, orderId) {
   if (!env.SUPABASE_SERVICE_ROLE_KEY) {
     return errorResponse('Service key missing', 500);
   }
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&deleted_at=is.null&select=ref,type,customerName,fulfillment,address,requiredDate,items,total,hasReferencePhoto,referencePhotoPath,createdAt,id`, {
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&deleted_at=is.null&select=ref,type,customerName,fulfillment,address,requiredDate,items,total,hasReferencePhoto,referencePhotoPath,delivery_lat,delivery_lng,delivery_distance_km,delivery_fee,createdAt,id`, {
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY,
       Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,

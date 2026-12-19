@@ -5,6 +5,7 @@ import { normalizeWhatsAppNumber } from '../../lib/orders';
 import { getAdminStoreSettings, saveStoreSettings } from '../../lib/adminApi';
 import { normalizeInstagram, normalizeFacebook } from '../../lib/socialLinks';
 import { BakeryImage } from '../Brand';
+import { LocationPicker } from '../LocationPicker';
 
 const HERO_CHOICES = [
   { label: 'Hero chocolate truffle', value: '/src/assets/images/hero_chocolate_truffle_1796994986907.webp' },
@@ -106,6 +107,13 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
         facebookUrl: facebook,
         orderCompletedMessage: (draft.orderCompletedMessage ?? '').trim(),
         orderCompletedDeliveryMessage: (draft.orderCompletedDeliveryMessage ?? '').trim(),
+        baker_lat: typeof draft.baker_lat === 'number' ? draft.baker_lat : null,
+        baker_lng: typeof draft.baker_lng === 'number' ? draft.baker_lng : null,
+        baker_address: (draft.baker_address ?? '').trim(),
+        delivery_base_fare: Math.max(0, Number(draft.delivery_base_fare) || 0),
+        delivery_per_km_rate: Math.max(0, Number(draft.delivery_per_km_rate) || 0),
+        delivery_free_km: Math.max(0, Number(draft.delivery_free_km) || 0),
+        delivery_buffer_fee: Math.max(0, Number(draft.delivery_buffer_fee) || 0),
       });
       await onRefresh();
       showToast('Website & WhatsApp settings saved');
@@ -214,6 +222,68 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
             <p className="text-[11px] text-[#8C6D58] mt-1">
               Placeholders: <code>{'{name}'}</code>, <code>{'{bakery}'}</code>, <code>{'{items}'}</code>. Leave blank to use the default delivery message.
             </p>
+          </div>
+          <div className="sm:col-span-2 border-t border-[#E5DACB] pt-4 space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#6E4A3A]">
+              Baker Location & Delivery Rates
+            </h3>
+            <LocationPicker
+              initialLat={draft.baker_lat}
+              initialLng={draft.baker_lng}
+              onChange={(loc) => {
+                update('baker_lat', loc.lat);
+                update('baker_lng', loc.lng);
+                if (loc.address) update('baker_address', loc.address);
+              }}
+              heightClass="h-56"
+            />
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <label htmlFor="settings-deliv-base" className={labelClass}>Base Fare (₹)</label>
+                <input
+                  id="settings-deliv-base"
+                  type="number"
+                  min={0}
+                  value={draft.delivery_base_fare ?? 20}
+                  onChange={(e) => update('delivery_base_fare', Number(e.target.value))}
+                  className={fieldClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="settings-deliv-km" className={labelClass}>Per KM Rate (₹)</label>
+                <input
+                  id="settings-deliv-km"
+                  type="number"
+                  min={0}
+                  value={draft.delivery_per_km_rate ?? 10}
+                  onChange={(e) => update('delivery_per_km_rate', Number(e.target.value))}
+                  className={fieldClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="settings-deliv-free" className={labelClass}>Free KM</label>
+                <input
+                  id="settings-deliv-free"
+                  type="number"
+                  min={0}
+                  step="0.5"
+                  value={draft.delivery_free_km ?? 0}
+                  onChange={(e) => update('delivery_free_km', Number(e.target.value))}
+                  className={fieldClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="settings-deliv-buffer" className={labelClass}>Buffer Fee (₹)</label>
+                <input
+                  id="settings-deliv-buffer"
+                  type="number"
+                  min={0}
+                  value={draft.delivery_buffer_fee ?? 10}
+                  onChange={(e) => update('delivery_buffer_fee', Number(e.target.value))}
+                  className={fieldClass}
+                />
+              </div>
+            </div>
           </div>
           <div>
             <label htmlFor="settings-name" className={labelClass}>

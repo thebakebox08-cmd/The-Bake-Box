@@ -64,6 +64,13 @@ export interface StoreSettings {
   orderCompletedMessage?: string;
   /** Optional WhatsApp template used in /admin -> Orders notify button (home delivery). */
   orderCompletedDeliveryMessage?: string;
+  baker_lat?: number | null;
+  baker_lng?: number | null;
+  baker_address?: string;
+  delivery_base_fare?: number;
+  delivery_per_km_rate?: number;
+  delivery_free_km?: number;
+  delivery_buffer_fee?: number;
   updatedAt?: unknown;
 }
 
@@ -135,6 +142,10 @@ export interface CheckoutDetails {
   address: string;
   requiredDate: string;
   notes: string;
+  delivery_lat?: number | null;
+  delivery_lng?: number | null;
+  delivery_distance_km?: number | null;
+  delivery_fee?: number;
 }
 
 export interface OrderPayload extends CheckoutDetails {
@@ -144,6 +155,10 @@ export interface OrderPayload extends CheckoutDetails {
   total: number;
   hasReferencePhoto?: boolean;
   uploadSessionId?: string;
+  delivery_lat?: number | null;
+  delivery_lng?: number | null;
+  delivery_distance_km?: number | null;
+  delivery_fee?: number;
 }
 
 export interface ReceiptOrderItem {

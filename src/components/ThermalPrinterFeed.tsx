@@ -302,6 +302,8 @@ export function ThermalPrinterFeed({
               requiredDate={order.requiredDate}
               hasReferencePhoto={order.hasReferencePhoto}
               referencePhotoUrl={order.referencePhotoUrl}
+              delivery_distance_km={order.delivery_distance_km}
+              delivery_fee={order.delivery_fee}
             />
           </div>
         </div>

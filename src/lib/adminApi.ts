@@ -34,6 +34,13 @@ export const PUBLIC_STORE_COLUMNS = [
   'offerText',
   'instagramUrl',
   'facebookUrl',
+  'baker_lat',
+  'baker_lng',
+  'baker_address',
+  'delivery_base_fare',
+  'delivery_per_km_rate',
+  'delivery_free_km',
+  'delivery_buffer_fee',
 ].join(', ');
 
 const LEGACY_STORE_COLUMNS = 'storeHours, storeLocation, currencySymbol, updatedAt';

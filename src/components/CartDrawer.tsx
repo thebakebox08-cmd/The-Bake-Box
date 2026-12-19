@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MessageCircle, Minus, Plus, ShoppingBag, Store, Trash2, Truck, X } from 'lucide-react';
 import type { CartItem, CheckoutDetails, StoreSettings } from '../types/bakery';
 import { cartTotal, todayIso, validateCheckout } from '../bakeBoxLogic';
+import { calculateDeliveryFee, fetchRoadDistanceKm } from '../lib/delivery';
+import { LocationPicker } from './LocationPicker';
 import { BakeryImage, formatINR } from './Brand';
 
 interface CartDrawerProps {
@@ -31,10 +33,67 @@ export function CartDrawer({
   const [requiredDate, setRequiredDate] = useState(todayIso);
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
+  const [deliveryLat, setDeliveryLat] = useState<number | null>(null);
+  const [deliveryLng, setDeliveryLng] = useState<number | null>(null);
+  const [deliveryDistanceKm, setDeliveryDistanceKm] = useState<number | null>(null);
+  const [deliveryEstimated, setDeliveryEstimated] = useState(false);
+  const [deliveryFee, setDeliveryFee] = useState(0);
+  const [calcBusy, setCalcBusy] = useState(false);
+
+  const hasBakerLocation =
+    typeof settings.baker_lat === 'number' &&
+    Number.isFinite(settings.baker_lat) &&
+    typeof settings.baker_lng === 'number' &&
+    Number.isFinite(settings.baker_lng);
+
+  useEffect(() => {
+    if (fulfillment !== 'Home Delivery' || deliveryLat === null || deliveryLng === null) {
+      setDeliveryDistanceKm(null);
+      setDeliveryEstimated(false);
+      setDeliveryFee(0);
+      return;
+    }
+    if (!hasBakerLocation) {
+      setDeliveryDistanceKm(null);
+      setDeliveryEstimated(false);
+      setDeliveryFee(0);
+      return;
+    }
+    let active = true;
+    setCalcBusy(true);
+    void fetchRoadDistanceKm(
+      settings.baker_lat as number,
+      settings.baker_lng as number,
+      deliveryLat,
+      deliveryLng
+    ).then((result) => {
+      if (!active) return;
+      setDeliveryDistanceKm(result.distanceKm);
+      setDeliveryEstimated(result.estimated);
+      setDeliveryFee(calculateDeliveryFee(result.distanceKm, settings));
+      setCalcBusy(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [
+    fulfillment,
+    deliveryLat,
+    deliveryLng,
+    hasBakerLocation,
+    settings.baker_lat,
+    settings.baker_lng,
+    settings.delivery_base_fare,
+    settings.delivery_per_km_rate,
+    settings.delivery_free_km,
+    settings.delivery_buffer_fee,
+  ]);
 
   if (!open) return null;
 
-  const total = cartTotal(cart);
+  const subtotal = cartTotal(cart);
+  const activeDeliveryFee = fulfillment === 'Home Delivery' ? deliveryFee : 0;
+  const total = subtotal + activeDeliveryFee;
 
   const handleCheckout = (event: React.FormEvent) => {
     event.preventDefault();
@@ -50,6 +109,10 @@ export function CartDrawer({
           : `Store Pickup — ${settings.address}`,
       requiredDate,
       notes: notes.trim(),
+      delivery_lat: fulfillment === 'Home Delivery' ? deliveryLat : null,
+      delivery_lng: fulfillment === 'Home Delivery' ? deliveryLng : null,
+      delivery_distance_km: fulfillment === 'Home Delivery' ? deliveryDistanceKm : null,
+      delivery_fee: activeDeliveryFee,
     };
 
     const message = validateCheckout(details, { hasItems: cart.length > 0 });
@@ -63,6 +126,10 @@ export function CartDrawer({
     setCustomerPhone('');
     setAddress('');
     setNotes('');
+    setDeliveryLat(null);
+    setDeliveryLng(null);
+    setDeliveryDistanceKm(null);
+    setDeliveryFee(0);
   };
 
   return (
@@ -262,13 +329,43 @@ export function CartDrawer({
                     <label className="sr-only" htmlFor="cart-address">
                       Delivery address
                     </label>
+                    <LocationPicker
+                      initialLat={deliveryLat}
+                      initialLng={deliveryLng}
+                      fallbackLat={settings.baker_lat}
+                      fallbackLng={settings.baker_lng}
+                      onChange={(loc) => {
+                        setDeliveryLat(loc.lat);
+                        setDeliveryLng(loc.lng);
+                        if (loc.address && !address.trim()) {
+                          setAddress(loc.address);
+                        }
+                      }}
+                      heightClass="h-44"
+                    />
+                    {!hasBakerLocation && (
+                      <p className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1.5">
+                        Delivery fee will be confirmed on WhatsApp.
+                      </p>
+                    )}
+                    {hasBakerLocation && deliveryDistanceKm !== null && (
+                      <div className="flex items-center justify-between border border-[#DFD3C3] bg-white px-3 py-2 text-xs">
+                        <span className="text-[#5C4A3E]">
+                          Road Distance: <strong>{deliveryDistanceKm.toFixed(1)} km</strong>
+                          {deliveryEstimated ? ' (estimated)' : ''}
+                        </span>
+                        <span className="font-bold text-[#3D1F16] tabular-nums">
+                          {calcBusy ? '…' : formatINR(activeDeliveryFee, currencySymbol)}
+                        </span>
+                      </div>
+                    )}
                     <textarea
                       id="cart-address"
                       rows={2}
                       value={address}
                       onChange={(event) => setAddress(event.target.value)}
                       maxLength={500}
-                      placeholder="Complete Delivery Address & Landmark *"
+                      placeholder="Flat / House No., Building & Landmark *"
                       className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
                     />
                   </>
@@ -301,7 +398,17 @@ export function CartDrawer({
         </div>
 
         {cart.length > 0 && (
-          <div className="p-5 border-t border-[#E2D7C8] bg-[#EFE8DE] space-y-3">
+          <div className="p-5 border-t border-[#E2D7C8] bg-[#EFE8DE] space-y-2.5">
+            {fulfillment === 'Home Delivery' && activeDeliveryFee > 0 && (
+              <div className="flex items-center justify-between text-xs text-[#5C4A3E]">
+                <span>
+                  Delivery Fee{deliveryDistanceKm !== null ? ` (${deliveryDistanceKm.toFixed(1)} km)` : ''}
+                </span>
+                <span className="font-bold tabular-nums">
+                  {formatINR(activeDeliveryFee, currencySymbol)}
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-[#5C4A3E]">
                 Total Amount

@@ -27,6 +27,11 @@ export interface ReceiptOrder {
   hasReferencePhoto: boolean;
   /** Same-origin URL for the uploaded custom cake reference photo. */
   referencePhotoUrl?: string;
+  /** Optional delivery coordinates and fee metadata (Home Delivery only). */
+  delivery_lat?: number | null;
+  delivery_lng?: number | null;
+  delivery_distance_km?: number | null;
+  delivery_fee?: number;
 }
 
 export interface ReceiptOrderItem {
@@ -153,6 +158,10 @@ export function receiptOrderFromResponse(raw: unknown): ReceiptOrder {
     total,
     hasReferencePhoto: row.hasReferencePhoto === true || Boolean(referencePhotoUrl),
     referencePhotoUrl,
+    delivery_lat: typeof row.delivery_lat === 'number' && Number.isFinite(row.delivery_lat) ? row.delivery_lat : null,
+    delivery_lng: typeof row.delivery_lng === 'number' && Number.isFinite(row.delivery_lng) ? row.delivery_lng : null,
+    delivery_distance_km: typeof row.delivery_distance_km === 'number' && Number.isFinite(row.delivery_distance_km) ? row.delivery_distance_km : null,
+    delivery_fee: Number.isFinite(Number(row.delivery_fee)) && Number(row.delivery_fee) > 0 ? Number(row.delivery_fee) : 0,
   };
 }
 

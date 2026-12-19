@@ -20,6 +20,7 @@ import {
   isDeliveryFulfillment,
   normalizeWhatsAppNumber,
 } from '../../lib/orders';
+import { googleMapsLink } from '../../lib/delivery';
 import { setOrderStatus } from '../../lib/adminApi';
 import { getStatusStyle } from './adminUtils';
 
@@ -211,6 +212,25 @@ export function OrdersView({ orders, settings, onRefresh, showToast }: OrdersVie
                     <strong>{selectedOrder.fulfillment}:</strong> {selectedOrder.address}
                   </span>
                 </p>
+                {typeof selectedOrder.delivery_lat === 'number' &&
+                  typeof selectedOrder.delivery_lng === 'number' && (
+                    <p className="text-[#6B5E55] flex flex-wrap items-center gap-2 text-xs">
+                      <a
+                        href={googleMapsLink(selectedOrder.delivery_lat, selectedOrder.delivery_lng)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-bold text-[#6E4A3A] underline"
+                      >
+                        Open in Google Maps
+                      </a>
+                      {typeof selectedOrder.delivery_distance_km === 'number' && (
+                        <span>· {selectedOrder.delivery_distance_km.toFixed(1)} km</span>
+                      )}
+                      {Number(selectedOrder.delivery_fee) > 0 && (
+                        <span>· Delivery Fee: ₹{Math.round(Number(selectedOrder.delivery_fee))}</span>
+                      )}
+                    </p>
+                  )}
                 {selectedOrder.requiredDate && (
                   <p className="text-[#6B5E55] flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-[#6E4A3A]" aria-hidden="true" />

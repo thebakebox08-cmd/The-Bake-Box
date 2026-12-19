@@ -46,6 +46,13 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   facebookUrl: 'https://facebook.com',
   orderCompletedMessage: '',
   orderCompletedDeliveryMessage: '',
+  baker_lat: null,
+  baker_lng: null,
+  baker_address: '',
+  delivery_base_fare: 20,
+  delivery_per_km_rate: 10,
+  delivery_free_km: 0,
+  delivery_buffer_fee: 10,
 };
 
 export const DEFAULT_CATEGORIES: Category[] = [

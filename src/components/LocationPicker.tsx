@@ -104,6 +104,8 @@ export function LocationPicker({
   const [searching, setSearching] = useState(false);
   const [confirmedFlash, setConfirmedFlash] = useState(false);
   const [landmark, setLandmark] = useState('');
+  const watchIdRef = useRef<number | null>(null);
+  const gpsTimerRef = useRef<number | null>(null);
 
   onChangeRef.current = onChange;
 
@@ -246,6 +248,14 @@ export function LocationPicker({
     const t2 = window.setTimeout(() => map.resize(), 380);
 
     return () => {
+      if (watchIdRef.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+      if (gpsTimerRef.current !== null) {
+        window.clearTimeout(gpsTimerRef.current);
+        gpsTimerRef.current = null;
+      }
       if (geocodeTimerRef.current) window.clearTimeout(geocodeTimerRef.current);
       if (searchTimerRef.current) window.clearTimeout(searchTimerRef.current);
       geocodeAbortRef.current?.abort();
@@ -334,6 +344,17 @@ export function LocationPicker({
     commitCoordsAndGeocode(latitude, longitude);
   };
 
+  const stopGpsWatch = () => {
+    if (watchIdRef.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    if (gpsTimerRef.current !== null) {
+      window.clearTimeout(gpsTimerRef.current);
+      gpsTimerRef.current = null;
+    }
+  };
+
   const handleUseCurrentLocation = () => {
     setGpsError('');
     if (typeof window !== 'undefined' && !window.isSecureContext) {
@@ -345,69 +366,59 @@ export function LocationPicker({
       return;
     }
 
+    stopGpsWatch();
     setLocating(true);
+
+    let bestPos: GeolocationPosition | null = null;
     let settled = false;
-    const hardTimeout = window.setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      setLocating(false);
-      setGpsError('Could not detect your location in time. Drag the map to place your pin.');
-    }, 18000);
 
-    const finishSuccess = (pos: GeolocationPosition) => {
+    const finalize = (errorMsg?: string) => {
       if (settled) return;
       settled = true;
-      window.clearTimeout(hardTimeout);
-      applyGpsPosition(pos);
+      stopGpsWatch();
+      setLocating(false);
+      if (bestPos) {
+        applyGpsPosition(bestPos);
+        const accuracy = bestPos.coords.accuracy;
+        if (Number.isFinite(accuracy) && accuracy > 150) {
+          setGpsError(
+            `Approximate location detected (~${Math.round(accuracy)}m). Drag the pin to your exact spot.`
+          );
+        }
+      } else {
+        setGpsError(
+          errorMsg || 'Could not detect your location in time. Drag the map to place your pin.'
+        );
+      }
     };
 
-    const finishError = (msg: string) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(hardTimeout);
-      setLocating(false);
-      setGpsError(msg);
-    };
+    gpsTimerRef.current = window.setTimeout(() => {
+      finalize();
+    }, 7000);
 
-    navigator.geolocation.getCurrentPosition(
-      finishSuccess,
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        if (settled) return;
+        const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : Infinity;
+        const bestAcc =
+          bestPos && Number.isFinite(bestPos.coords.accuracy) ? bestPos.coords.accuracy : Infinity;
+        if (!bestPos || acc < bestAcc) {
+          bestPos = pos;
+          applyGpsPosition(pos);
+        }
+        if (acc <= 35) {
+          finalize();
+        }
+      },
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
-          finishError('Location permission denied. Allow location access or drag the map manually.');
-          return;
+          bestPos = null;
+          finalize('Location permission denied. Allow location access or drag the map manually.');
+        } else if (err.code === err.POSITION_UNAVAILABLE && !bestPos) {
+          finalize('GPS position unavailable right now. Please drag the map to place your pin.');
         }
-        // Stage 2 fallback for TIMEOUT (3) or POSITION_UNAVAILABLE (2)
-        navigator.geolocation.getCurrentPosition(
-          finishSuccess,
-          (fallbackErr) => {
-            if (fallbackErr.code === fallbackErr.PERMISSION_DENIED) {
-              finishError('Location permission denied. Allow location access or drag the map manually.');
-            } else if (userCoordsRef.current && mapRef.current) {
-              settled = true;
-              window.clearTimeout(hardTimeout);
-              const { lat, lng } = userCoordsRef.current;
-              setLocating(false);
-              setGpsError('');
-              updateUserLocationDot(lat, lng);
-              suppressMoveEndRef.current = true;
-              mapRef.current.flyTo({
-                center: [lng, lat],
-                zoom: 14,
-                speed: 1.5,
-                curve: 1.2,
-                essential: true,
-              });
-              commitCoordsAndGeocode(lat, lng);
-            } else if (fallbackErr.code === fallbackErr.POSITION_UNAVAILABLE) {
-              finishError('GPS position unavailable right now. Please drag the map to place your pin.');
-            } else {
-              finishError('Location request timed out. Please try again or drag the map manually.');
-            }
-          },
-          { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
-        );
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 7000, maximumAge: 0 }
     );
   };
 

@@ -21,8 +21,12 @@ export interface ThermalReceiptProps {
   requiredDate?: string;
   hasReferencePhoto?: boolean;
   referencePhotoUrl?: string;
+  delivery_lat?: number | null;
+  delivery_lng?: number | null;
   delivery_distance_km?: number | null;
+  deliveryDistanceKm?: number | null;
   delivery_fee?: number;
+  deliveryFee?: number;
   className?: string;
 }
 
@@ -66,10 +70,44 @@ export function ThermalReceipt({
   requiredDate,
   hasReferencePhoto,
   referencePhotoUrl,
+  delivery_lat,
+  delivery_lng,
   delivery_distance_km,
-  delivery_fee = 0,
+  deliveryDistanceKm,
+  delivery_fee,
+  deliveryFee,
   className = '',
 }: ThermalReceiptProps): ReactNode {
+  const [copiedLocation, setCopiedLocation] = useState(false);
+  const hasDeliveryCoords =
+    typeof delivery_lat === 'number' &&
+    Number.isFinite(delivery_lat) &&
+    typeof delivery_lng === 'number' &&
+    Number.isFinite(delivery_lng);
+  const mapsLocationUrl = hasDeliveryCoords
+    ? `https://maps.google.com/?q=${delivery_lat.toFixed(6)},${delivery_lng.toFixed(6)}`
+    : '';
+  const handleCopyLocation = async () => {
+    if (!mapsLocationUrl) return;
+    try {
+      await navigator.clipboard.writeText(mapsLocationUrl);
+      setCopiedLocation(true);
+      window.setTimeout(() => setCopiedLocation(false), 1500);
+    } catch {
+      window.prompt('Copy location URL:', mapsLocationUrl);
+    }
+  };
+  const effectiveDeliveryFee = Math.max(
+    0,
+    Math.round(Number(delivery_fee ?? deliveryFee ?? 0) || 0)
+  );
+  const rawDistance =
+    typeof delivery_distance_km === 'number'
+      ? delivery_distance_km
+      : typeof deliveryDistanceKm === 'number'
+        ? deliveryDistanceKm
+        : null;
+  const isDelivery = /delivery/i.test(fulfillment ?? '');
   const [photoFailed, setPhotoFailed] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
@@ -78,6 +116,18 @@ export function ThermalReceipt({
     setLightboxOpen(false);
   }, [referencePhotoUrl]);
 
+  const itemsSubtotal = items.reduce(
+    (sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0),
+    0
+  );
+  const displayDeliveryFee =
+    effectiveDeliveryFee > 0
+      ? effectiveDeliveryFee
+      : isDelivery && total > itemsSubtotal
+        ? Math.round(total - itemsSubtotal)
+        : 0;
+  const displaySubtotal =
+    displayDeliveryFee > 0 ? Math.max(0, total - displayDeliveryFee) : itemsSubtotal;
   const showPhoto = Boolean(referencePhotoUrl) && !photoFailed;
 
   return (
@@ -92,10 +142,16 @@ export function ThermalReceipt({
           <p className="mt-1 text-[9px] font-bold uppercase tracking-[0.2em] text-[#444444]">
             Artisan Bakes &amp; Celebration Cakes
           </p>
-          <div className="mt-3 space-y-0.5 text-[10px] leading-relaxed text-[#333333]">
-            <p className="break-words">
-              ORDER <span className="font-bold text-[#111111]">{ref}</span>
-            </p>
+          <div className="mt-3 space-y-1 text-[10px] leading-relaxed text-[#333333]">
+            {hasDeliveryCoords ? (
+              <button
+                type="button"
+                onClick={handleCopyLocation}
+                className="inline-flex items-center justify-center rounded-md border border-[#111111] bg-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#111111] transition hover:bg-[#111111] hover:text-[#F9F6F1]"
+              >
+                {copiedLocation ? 'Copied!' : 'Copy Location'}
+              </button>
+            ) : null}
             <p className="tabular-nums">{formatReceiptTimestamp(createdAt)}</p>
           </div>
         </div>
@@ -106,12 +162,14 @@ export function ThermalReceipt({
           {items.map((item, index) => (
             <div key={`${item.name}-${index}`} className="space-y-0.5">
               <div className="flex items-start justify-between gap-3">
-                <p className="min-w-0 break-words text-[12px] font-bold leading-snug text-[#111111]">
-                  <span className="mr-1.5 text-[10px] font-semibold text-[#555555]">
+                <div className="flex min-w-0 flex-1 items-start gap-2">
+                  <span className="w-5 shrink-0 pt-[1px] text-[10px] font-semibold tabular-nums text-[#555555]">
                     {String(index + 1).padStart(2, '0')}
                   </span>
-                  {item.name}
-                </p>
+                  <p className="min-w-0 flex-1 break-words text-[12px] font-bold leading-snug text-[#111111]">
+                    {item.name}
+                  </p>
+                </div>
                 <p className="shrink-0 whitespace-nowrap text-xs font-bold tabular-nums text-[#111111]">
                   {formatCurrency(item.quantity * item.unitPrice)}
                 </p>
@@ -133,14 +191,22 @@ export function ThermalReceipt({
           ))}
         </div>
 
-        {fulfillment === 'Home Delivery' && delivery_fee > 0 && (
-          <div className="mt-3 flex items-baseline justify-between gap-4 border-t border-dashed border-[#888888] pt-2.5 text-[11px] font-bold text-[#111111]">
-            <span className="uppercase tracking-[0.06em]">
-              Delivery Fee{typeof delivery_distance_km === 'number' ? ` (${delivery_distance_km.toFixed(1)} km)` : ''}
-            </span>
-            <span className="whitespace-nowrap tabular-nums">
-              {formatCurrency(delivery_fee)}
-            </span>
+        {displayDeliveryFee > 0 && (
+          <div className="mt-3 space-y-1.5 border-t border-dashed border-[#888888] pt-2.5 text-[11px] font-bold text-[#111111]">
+            <div className="flex items-baseline justify-between gap-4">
+              <span className="uppercase tracking-[0.06em]">Subtotal</span>
+              <span className="whitespace-nowrap tabular-nums">
+                {formatCurrency(displaySubtotal)}
+              </span>
+            </div>
+            <div className="flex items-baseline justify-between gap-4">
+              <span className="uppercase tracking-[0.06em]">
+                Delivery Fee{typeof rawDistance === 'number' ? ` (${rawDistance.toFixed(1)} km)` : ''}
+              </span>
+              <span className="whitespace-nowrap tabular-nums">
+                {formatCurrency(displayDeliveryFee)}
+              </span>
+            </div>
           </div>
         )}
 
@@ -158,7 +224,7 @@ export function ThermalReceipt({
             {customerName && (
               <div className="flex items-start justify-between gap-3">
                 <span className="shrink-0 uppercase">Customer</span>
-                <span className="min-w-0 break-words text-right font-bold text-[#111111]">
+                <span className="min-w-0 break-words text-right font-bold capitalize text-[#111111]">
                   {customerName}
                 </span>
               </div>

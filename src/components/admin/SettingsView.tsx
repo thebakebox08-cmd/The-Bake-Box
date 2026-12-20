@@ -28,7 +28,10 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    setDraft(settings);
+    setDraft((prev) => ({
+      ...settings,
+      ...prev,
+    }));
   }, [settings]);
 
   useEffect(() => {
@@ -115,6 +118,7 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
         delivery_free_km: Math.max(0, Number(draft.delivery_free_km) || 0),
         delivery_buffer_fee: Math.max(0, Number(draft.delivery_buffer_fee) || 0),
       });
+      setAdminWhatsapp(whatsapp);
       await onRefresh();
       showToast('Website & WhatsApp settings saved');
     } catch (saveError) {

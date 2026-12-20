@@ -737,7 +737,10 @@ function StorefrontApp() {
           <CustomCakePage
             customizations={studioSettings}
             settings={storeSettings}
-            onAddToCart={handleAddToCart}
+            onAddToCart={(item) => {
+              handleAddToCart(item);
+              setCartOpen(true);
+            }}
             onSendOrder={handleCustomCakeOrder}
           />
         )}
@@ -793,7 +796,15 @@ function StorefrontApp() {
       />
 
       <ItemCustomizationSheet
-        item={selectedItem}
+        item={
+          selectedItem
+            ? {
+                ...selectedItem,
+                egglessEnabled: selectedItem.egglessEnabled && studioSettings.egglessEnabled,
+                egglessPrice: studioSettings.egglessPrice,
+              }
+            : null
+        }
         currencySymbol={storeSettings.currencySymbol}
         onClose={() => setSelectedItem(null)}
         onAdd={handleAddToCart}

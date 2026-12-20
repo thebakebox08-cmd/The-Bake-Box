@@ -26,16 +26,18 @@ export function PricingView({
   showToast,
 }: PricingViewProps) {
   const [draft, setDraft] = useState<CustomStudioSettings>(customizations);
+  const [dirty, setDirty] = useState(false);
   const [activeGroup, setActiveGroup] = useState<OptionGroup | 'eggless'>('cakeFlavours');
   const [newName, setNewName] = useState('');
   const [newPrice, setNewPrice] = useState('0');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    setDraft(customizations);
-  }, [customizations]);
+    if (!dirty) setDraft(customizations);
+  }, [customizations, dirty]);
 
   const updateOptions = (group: OptionGroup, options: PricedOption[]) => {
+    setDirty(true);
     setDraft((prev) => ({ ...prev, [group]: options }));
   };
 
@@ -65,6 +67,7 @@ export function PricingView({
         egglessEnabled: draft.egglessEnabled,
         egglessPrice: Math.max(0, Number(draft.egglessPrice) || 0),
       });
+      setDirty(false);
       await onRefresh();
       showToast('Custom cake pricing saved');
     } catch (error) {
@@ -127,9 +130,10 @@ export function PricingView({
             <input
               type="checkbox"
               checked={draft.egglessEnabled}
-              onChange={(event) =>
-                setDraft((prev) => ({ ...prev, egglessEnabled: event.target.checked }))
-              }
+              onChange={(event) => {
+                setDirty(true);
+                setDraft((prev) => ({ ...prev, egglessEnabled: event.target.checked }));
+              }}
               aria-label="Offer eggless preparation"
               className="w-5 h-5 accent-[#6E4A3A]"
             />
@@ -147,9 +151,10 @@ export function PricingView({
               type="number"
               min="0"
               value={draft.egglessPrice}
-              onChange={(event) =>
-                setDraft((prev) => ({ ...prev, egglessPrice: Number(event.target.value) || 0 }))
-              }
+              onChange={(event) => {
+                setDirty(true);
+                setDraft((prev) => ({ ...prev, egglessPrice: Number(event.target.value) || 0 }));
+              }}
               className="w-full px-4 py-2 rounded-xl bg-white border border-[#DFD3C3] text-sm tabular-nums"
             />
           </div>

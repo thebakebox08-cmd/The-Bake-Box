@@ -256,10 +256,36 @@ export function buildOrderPayload(params: {
     customDetails: item.customDetails,
   }));
 
-  const total = Math.min(
-    BLUEPRINT_LIMITS.maxOrderTotal,
-    items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
-  );
+  const fulfillment =
+    params.details.fulfillment === 'Home Delivery' ? 'Home Delivery' : 'Store Pickup';
+  const delivery_lat =
+    fulfillment === 'Home Delivery' &&
+    typeof params.details.delivery_lat === 'number' &&
+    Number.isFinite(params.details.delivery_lat)
+      ? params.details.delivery_lat
+      : null;
+  const delivery_lng =
+    fulfillment === 'Home Delivery' &&
+    typeof params.details.delivery_lng === 'number' &&
+    Number.isFinite(params.details.delivery_lng)
+      ? params.details.delivery_lng
+      : null;
+  const delivery_distance_km =
+    fulfillment === 'Home Delivery' &&
+    typeof params.details.delivery_distance_km === 'number' &&
+    Number.isFinite(params.details.delivery_distance_km) &&
+    params.details.delivery_distance_km >= 0
+      ? Number(params.details.delivery_distance_km.toFixed(2))
+      : null;
+  const delivery_fee =
+    fulfillment === 'Home Delivery' &&
+    Number.isFinite(Number(params.details.delivery_fee)) &&
+    Number(params.details.delivery_fee) > 0
+      ? Math.round(Number(params.details.delivery_fee))
+      : 0;
+
+  const subtotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+  const total = Math.min(BLUEPRINT_LIMITS.maxOrderTotal, subtotal + delivery_fee);
 
   const hasCustom = items.some((item) => Boolean(item.customDetails));
 
@@ -270,13 +296,16 @@ export function buildOrderPayload(params: {
       (hasCustom ? 'Custom & Storefront' : 'Storefront Order'),
     customerName: params.details.customerName.trim().slice(0, BLUEPRINT_LIMITS.maxCustomerName),
     customerPhone: params.details.customerPhone.trim().slice(0, BLUEPRINT_LIMITS.maxCustomerPhone),
-    fulfillment:
-      params.details.fulfillment === 'Home Delivery' ? 'Home Delivery' : 'Store Pickup',
+    fulfillment,
     address: params.details.address.trim().slice(0, BLUEPRINT_LIMITS.maxAddress),
     requiredDate: params.details.requiredDate.slice(0, 20),
     notes: params.details.notes.trim().slice(0, BLUEPRINT_LIMITS.maxOrderNotes),
     items,
     total,
+    delivery_lat,
+    delivery_lng,
+    delivery_distance_km,
+    delivery_fee,
     hasReferencePhoto: params.hasReferencePhoto,
     uploadSessionId: params.uploadSessionId,
   };
@@ -329,6 +358,10 @@ export function buildCartOrderMessage(
   });
 
   if (order.notes) lines.push('--------------------------------', `*Special Notes:* ${order.notes}`);
+
+  if (order.fulfillment === 'Home Delivery' && (order.delivery_fee ?? 0) > 0) {
+    lines.push('--------------------------------', `*Delivery Fee:* ${money(order.delivery_fee ?? 0)}`);
+  }
 
   lines.push(
     '--------------------------------',

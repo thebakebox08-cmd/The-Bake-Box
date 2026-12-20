@@ -42,6 +42,34 @@ export function haversineKm(
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const CACHE_MAX_ENTRIES = 100;
+
+interface CacheEntry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+function getCached<T>(map: Map<string, CacheEntry<T>>, key: string): T | undefined {
+  const entry = map.get(key);
+  if (!entry) return undefined;
+  if (Date.now() > entry.expiresAt) {
+    map.delete(key);
+    return undefined;
+  }
+  return entry.value;
+}
+
+function setCached<T>(map: Map<string, CacheEntry<T>>, key: string, value: T): void {
+  if (map.size >= CACHE_MAX_ENTRIES) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, { value, expiresAt: Date.now() + CACHE_TTL_MS });
+}
+
+const distanceCache = new Map<string, CacheEntry<RoadDistanceResult>>();
+
 export async function fetchRoadDistanceKm(
   bakerLat: number,
   bakerLng: number,
@@ -49,23 +77,32 @@ export async function fetchRoadDistanceKm(
   custLng: number,
   timeoutMs = 5000
 ): Promise<RoadDistanceResult> {
+  const cacheKey = `${bakerLat.toFixed(4)},${bakerLng.toFixed(4)}->${custLat.toFixed(4)},${custLng.toFixed(4)}`;
+  const cached = getCached(distanceCache, cacheKey);
+  if (cached && !cached.estimated) return cached;
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const url = `https://router.project-osrm.org/route/v1/driving/${bakerLng},${bakerLat};${custLng},${custLat}?overview=false`;
+    const url = `https://router.project-osrm.org/route/v1/driving/${bakerLng},${bakerLat};${custLng},${custLat}?overview=false&alternatives=true`;
     const res = await fetch(url, { signal: controller.signal });
     if (!res.ok) throw new Error(`OSRM status ${res.status}`);
     const data = (await res.json()) as {
       routes?: Array<{ distance?: number }>;
     };
-    const meters = data?.routes?.[0]?.distance;
-    if (typeof meters !== 'number' || !Number.isFinite(meters) || meters < 0) {
+    const validMeters = (Array.isArray(data?.routes) ? data.routes : [])
+      .map((r) => r?.distance)
+      .filter((m): m is number => typeof m === 'number' && Number.isFinite(m) && m >= 0);
+    if (validMeters.length === 0) {
       throw new Error('OSRM distance missing');
     }
-    return {
-      distanceKm: Number((meters / 1000).toFixed(2)),
+    const shortestMeters = Math.min(...validMeters);
+    const result: RoadDistanceResult = {
+      distanceKm: Number((shortestMeters / 1000).toFixed(2)),
       estimated: false,
     };
+    setCached(distanceCache, cacheKey, result);
+    return result;
   } catch {
     const straight = haversineKm(bakerLat, bakerLng, custLat, custLng);
     return {
@@ -77,8 +114,8 @@ export async function fetchRoadDistanceKm(
   }
 }
 
-const reverseCache = new Map<string, string>();
-const searchCache = new Map<string, AddressSuggestion[]>();
+const reverseCache = new Map<string, CacheEntry<string>>();
+const searchCache = new Map<string, CacheEntry<AddressSuggestion[]>>();
 
 export async function fetchEdgeGeo(): Promise<{ lat: number; lng: number; city: string } | null> {
   try {
@@ -94,6 +131,29 @@ export async function fetchEdgeGeo(): Promise<{ lat: number; lng: number; city: 
   }
 }
 
+function formatNominatimReverse(addr?: Record<string, string>, fallback?: string): string {
+  if (!addr || typeof addr !== 'object') return (fallback || '').trim();
+  const title = (
+    addr.road ||
+    addr.neighbourhood ||
+    addr.suburb ||
+    addr.residential ||
+    addr.village ||
+    addr.town ||
+    addr.city_district ||
+    ''
+  ).trim();
+  const area = (addr.suburb || addr.neighbourhood || addr.city_district || addr.residential || '').trim();
+  const city = (addr.city || addr.town || addr.village || addr.state_district || '').trim();
+  const state = (addr.state || '').trim();
+  const postcode = (addr.postcode || '').trim();
+  const parts = [title, area, city, state, postcode].filter(
+    (v): v is string => typeof v === 'string' && v.length > 0
+  );
+  const formatted = Array.from(new Set(parts)).join(', ');
+  return formatted || (fallback || '').trim();
+}
+
 function formatPhotonReverse(feature: {
   properties?: {
     name?: string;
@@ -106,8 +166,11 @@ function formatPhotonReverse(feature: {
   };
 }): string {
   const p = feature?.properties ?? {};
-  const parts = [p.name, p.street, p.locality, p.district, p.city, p.state, p.postcode]
+  const parts = [p.street, p.locality, p.district, p.city, p.state, p.postcode]
     .filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+  if (parts.length === 0 && typeof p.name === 'string' && p.name.trim()) {
+    return p.name.trim();
+  }
   return Array.from(new Set(parts)).join(', ');
 }
 
@@ -117,20 +180,30 @@ export async function reverseGeocode(
   signal?: AbortSignal
 ): Promise<string> {
   const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
-  const cached = reverseCache.get(key);
+  const cached = getCached(reverseCache, key);
   if (cached) return cached;
 
-  // Primary: proxied Photon /reverse (edge-cached 300s)
+  // Primary: proxied Nominatim /reverse (Photon fallback on Worker, edge-cached 300s)
   try {
     const res = await fetch(
       `/api/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`,
       { headers: { Accept: 'application/json' }, signal }
     );
     if (res.ok) {
-      const data = (await res.json()) as { features?: Array<{ properties?: Record<string, string> }> };
-      const addr = data.features?.[0] ? formatPhotonReverse(data.features[0]) : '';
+      const data = (await res.json()) as {
+        source?: string;
+        address?: Record<string, string>;
+        display_name?: string;
+        features?: Array<{ properties?: Record<string, string> }>;
+      };
+      const addr =
+        data.address || data.source === 'nominatim'
+          ? formatNominatimReverse(data.address, data.display_name)
+          : data.features?.[0]
+            ? formatPhotonReverse(data.features[0])
+            : '';
       if (addr) {
-        reverseCache.set(key, addr);
+        setCached(reverseCache, key, addr);
         return addr;
       }
     }
@@ -138,19 +211,22 @@ export async function reverseGeocode(
     if ((err as { name?: string })?.name === 'AbortError') return '';
   }
 
-  // Fallback: Nominatim /reverse
+  // Fallback: direct Nominatim /reverse
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
       lat
-    )}&lon=${encodeURIComponent(lng)}`;
+    )}&lon=${encodeURIComponent(lng)}&zoom=18&addressdetails=1&accept-language=en`;
     const res = await fetch(url, {
       headers: { Accept: 'application/json' },
       signal,
     });
     if (!res.ok) return '';
-    const data = (await res.json()) as { display_name?: string };
-    const addr = typeof data?.display_name === 'string' ? data.display_name : '';
-    if (addr) reverseCache.set(key, addr);
+    const data = (await res.json()) as {
+      address?: Record<string, string>;
+      display_name?: string;
+    };
+    const addr = formatNominatimReverse(data?.address, data?.display_name);
+    if (addr) setCached(reverseCache, key, addr);
     return addr;
   } catch {
     return '';
@@ -163,6 +239,7 @@ export interface AddressSuggestion {
   title: string;
   subtitle: string;
   displayName: string;
+  distanceKm?: number;
 }
 
 function parsePhotonFeatures(
@@ -210,13 +287,14 @@ function dedupeAndSortSuggestions(
   const unique: AddressSuggestion[] = [];
   for (const item of items) {
     const dup = unique.some((u) => haversineKm(u.lat, u.lng, item.lat, item.lng) < 0.05);
-    if (!dup) unique.push(item);
+    if (!dup) {
+      unique.push({
+        ...item,
+        distanceKm: haversineKm(biasLat, biasLng, item.lat, item.lng),
+      });
+    }
   }
-  unique.sort(
-    (a, b) =>
-      haversineKm(biasLat, biasLng, a.lat, a.lng) -
-      haversineKm(biasLat, biasLng, b.lat, b.lng)
-  );
+  unique.sort((a, b) => (a.distanceKm ?? 0) - (b.distanceKm ?? 0));
   return unique.slice(0, 6);
 }
 
@@ -230,7 +308,7 @@ export async function searchAddresses(
   if (trimmed.length < 2) return [];
 
   const cacheKey = `${trimmed.toLowerCase()}|${biasLat.toFixed(2)},${biasLng.toFixed(2)}`;
-  const cached = searchCache.get(cacheKey);
+  const cached = getCached(searchCache, cacheKey);
   if (cached) return cached;
 
   // Primary: proxied Photon (zoom=14, location_bias_scale=0.1, edge-cached 300s)
@@ -245,11 +323,9 @@ export async function searchAddresses(
     if (res.ok) {
       const data = (await res.json()) as { features?: Parameters<typeof parsePhotonFeatures>[0] };
       const parsed = parsePhotonFeatures(data.features ?? []);
-      if (parsed.length > 0) {
-        const sorted = dedupeAndSortSuggestions(parsed, biasLat, biasLng);
-        searchCache.set(cacheKey, sorted);
-        return sorted;
-      }
+      const sorted = dedupeAndSortSuggestions(parsed, biasLat, biasLng);
+      setCached(searchCache, cacheKey, sorted);
+      return sorted;
     }
   } catch (err) {
     if ((err as { name?: string })?.name === 'AbortError') return [];
@@ -269,11 +345,9 @@ export async function searchAddresses(
     if (res.ok) {
       const data = (await res.json()) as { features?: Parameters<typeof parsePhotonFeatures>[0] };
       const parsed = parsePhotonFeatures(data.features ?? []);
-      if (parsed.length > 0) {
-        const sorted = dedupeAndSortSuggestions(parsed, biasLat, biasLng);
-        searchCache.set(cacheKey, sorted);
-        return sorted;
-      }
+      const sorted = dedupeAndSortSuggestions(parsed, biasLat, biasLng);
+      setCached(searchCache, cacheKey, sorted);
+      return sorted;
     }
   } catch (err) {
     if ((err as { name?: string })?.name === 'AbortError') return [];
@@ -307,7 +381,7 @@ export async function searchAddresses(
       })
       .filter((x): x is AddressSuggestion => Boolean(x));
     const sorted = dedupeAndSortSuggestions(parsed, biasLat, biasLng);
-    if (sorted.length > 0) searchCache.set(cacheKey, sorted);
+    if (sorted.length > 0) setCached(searchCache, cacheKey, sorted);
     return sorted;
   } catch {
     return [];

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { MessageCircle, Minus, Plus, ShoppingBag, Store, Trash2, Truck, X } from 'lucide-react';
 import type { CartItem, CheckoutDetails, StoreSettings } from '../types/bakery';
 import { cartTotal, todayIso, validateCheckout } from '../bakeBoxLogic';
-import { calculateDeliveryFee, fetchRoadDistanceKm, splitAddress } from '../lib/delivery';
+import { calculateDeliveryFee, DEFAULT_MAP_CENTER, fetchRoadDistanceKm, splitAddress } from '../lib/delivery';
 import { LocationPicker } from './LocationPicker';
 import { BakeryImage, formatINR } from './Brand';
 
@@ -42,11 +42,15 @@ export function CartDrawer({
   const [locationConfirmed, setLocationConfirmed] = useState(false);
   const [confirmedAddress, setConfirmedAddress] = useState('');
 
-  const hasBakerLocation =
-    typeof settings.baker_lat === 'number' &&
-    Number.isFinite(settings.baker_lat) &&
-    typeof settings.baker_lng === 'number' &&
-    Number.isFinite(settings.baker_lng);
+  const hasBakerLocation = true;
+  const bakerLat =
+    typeof settings.baker_lat === 'number' && Number.isFinite(settings.baker_lat)
+      ? settings.baker_lat
+      : DEFAULT_MAP_CENTER.lat;
+  const bakerLng =
+    typeof settings.baker_lng === 'number' && Number.isFinite(settings.baker_lng)
+      ? settings.baker_lng
+      : DEFAULT_MAP_CENTER.lng;
 
   useEffect(() => {
     if (fulfillment !== 'Home Delivery' || deliveryLat === null || deliveryLng === null) {
@@ -55,17 +59,11 @@ export function CartDrawer({
       setDeliveryFee(0);
       return;
     }
-    if (!hasBakerLocation) {
-      setDeliveryDistanceKm(null);
-      setDeliveryEstimated(false);
-      setDeliveryFee(0);
-      return;
-    }
     let active = true;
     setCalcBusy(true);
     void fetchRoadDistanceKm(
-      settings.baker_lat as number,
-      settings.baker_lng as number,
+      bakerLat,
+      bakerLng,
       deliveryLat,
       deliveryLng
     ).then((result) => {
@@ -82,9 +80,8 @@ export function CartDrawer({
     fulfillment,
     deliveryLat,
     deliveryLng,
-    hasBakerLocation,
-    settings.baker_lat,
-    settings.baker_lng,
+    bakerLat,
+    bakerLng,
     settings.delivery_base_fare,
     settings.delivery_per_km_rate,
     settings.delivery_free_km,
@@ -124,6 +121,10 @@ export function CartDrawer({
     }
     if (fulfillment === 'Home Delivery' && !locationConfirmed) {
       setError('Please tap "Confirm Location" on the map before placing your delivery order.');
+      return;
+    }
+    if (fulfillment === 'Home Delivery' && calcBusy) {
+      setError('Calculating delivery fee — please wait a moment and try again.');
       return;
     }
 
@@ -344,7 +345,7 @@ export function CartDrawer({
                         fallbackLat={settings.baker_lat}
                         fallbackLng={settings.baker_lng}
                         distanceKm={hasBakerLocation ? deliveryDistanceKm : undefined}
-                        deliveryFee={hasBakerLocation ? activeDeliveryFee : undefined}
+                        deliveryFee={activeDeliveryFee}
                         calculating={calcBusy}
                         estimated={deliveryEstimated}
                         showConfirmButton={true}
@@ -360,7 +361,7 @@ export function CartDrawer({
                           setDeliveryLat(loc.lat);
                           setDeliveryLng(loc.lng);
                           setConfirmedAddress(loc.address);
-                          if (loc.address && !address.trim()) {
+                          if (loc.address) {
                             setAddress(loc.address);
                           }
                           setLocationConfirmed(true);

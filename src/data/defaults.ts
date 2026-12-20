@@ -135,7 +135,7 @@ export const DEFAULT_CUSTOM_STUDIO_SETTINGS: CustomStudioSettings = {
     { id: 'tp-6', name: 'Pistachio & Rose Petal Crown', price: 150, active: true },
   ],
   egglessEnabled: true,
-  egglessPrice: 100,
+  egglessPrice: 50,
 };
 
 export const STARTER_PRODUCTS: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>[] = [
@@ -151,7 +151,7 @@ export const STARTER_PRODUCTS: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>[]
     isAvailable: true,
     isFeatured: true,
     egglessEnabled: true,
-    egglessPrice: 50,
+    egglessPrice: 0,
     sizes: [
       { label: '500g', price: 780 },
       { label: '1 kg', price: 1350 },

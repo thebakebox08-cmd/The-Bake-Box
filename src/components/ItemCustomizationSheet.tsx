@@ -202,11 +202,11 @@ export function ItemCustomizationSheet({
                 <VegIndicator eggless />
                 <span className="text-xs font-bold text-[#3D1F16]">
                   100% Eggless
-                  {item.egglessPrice > 0 && (
-                    <span className="block text-[11px] font-normal text-[#6B5E55]">
-                      +{formatCurrency(item.egglessPrice, currencySymbol)}
-                    </span>
-                  )}
+                  <span className="block text-[11px] font-normal text-[#6B5E55]">
+                    {item.egglessPrice > 0
+                      ? `+${formatCurrency(item.egglessPrice, currencySymbol)}`
+                      : 'Included'}
+                  </span>
                 </span>
               </span>
               <input

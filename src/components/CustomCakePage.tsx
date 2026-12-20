@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PhotoCropModal } from './PhotoCropModal';
+import { LocationPicker } from './LocationPicker';
+import { calculateDeliveryFee, DEFAULT_MAP_CENTER, fetchRoadDistanceKm } from '../lib/delivery';
 import {
   AlertCircle,
   Check,
@@ -96,6 +98,53 @@ export function CustomCakePage({
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [fulfillment, setFulfillment] = useState('Store Pickup');
+  const [deliveryLat, setDeliveryLat] = useState<number | null>(null);
+  const [deliveryLng, setDeliveryLng] = useState<number | null>(null);
+  const [deliveryDistanceKm, setDeliveryDistanceKm] = useState<number | null>(null);
+  const [deliveryEstimated, setDeliveryEstimated] = useState(false);
+  const [deliveryFee, setDeliveryFee] = useState(0);
+  const [calcBusy, setCalcBusy] = useState(false);
+  const [locationConfirmed, setLocationConfirmed] = useState(false);
+
+  const bakerLat =
+    typeof settings.baker_lat === 'number' && Number.isFinite(settings.baker_lat)
+      ? settings.baker_lat
+      : DEFAULT_MAP_CENTER.lat;
+  const bakerLng =
+    typeof settings.baker_lng === 'number' && Number.isFinite(settings.baker_lng)
+      ? settings.baker_lng
+      : DEFAULT_MAP_CENTER.lng;
+
+  useEffect(() => {
+    if (fulfillment !== 'Home Delivery' || deliveryLat === null || deliveryLng === null) {
+      setDeliveryDistanceKm(null);
+      setDeliveryEstimated(false);
+      setDeliveryFee(0);
+      return;
+    }
+    let active = true;
+    setCalcBusy(true);
+    void fetchRoadDistanceKm(bakerLat, bakerLng, deliveryLat, deliveryLng).then((result) => {
+      if (!active) return;
+      setDeliveryDistanceKm(result.distanceKm);
+      setDeliveryEstimated(result.estimated);
+      setDeliveryFee(calculateDeliveryFee(result.distanceKm, settings));
+      setCalcBusy(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [
+    fulfillment,
+    deliveryLat,
+    deliveryLng,
+    bakerLat,
+    bakerLng,
+    settings.delivery_base_fare,
+    settings.delivery_per_km_rate,
+    settings.delivery_free_km,
+    settings.delivery_buffer_fee,
+  ]);
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [formError, setFormError] = useState('');
 
@@ -192,6 +241,8 @@ export function CustomCakePage({
   const egglessAddon =
     customizations.egglessEnabled && isEggless ? customizations.egglessPrice || 0 : 0;
   const totalPrice = weightPrice + flavourAddon + toppingsTotal + egglessAddon;
+  const activeDeliveryFee = fulfillment === 'Home Delivery' ? deliveryFee : 0;
+  const grandTotal = totalPrice + activeDeliveryFee;
 
   const minDate = minimumOrderDate(customizations.minNoticeDays);
 
@@ -239,11 +290,23 @@ export function CustomCakePage({
           : `Store Pickup — ${settings.address}`,
       requiredDate,
       notes: cakeMessage.trim() ? `Message on cake: "${cakeMessage.trim()}"` : '',
+      delivery_lat: fulfillment === 'Home Delivery' ? deliveryLat : null,
+      delivery_lng: fulfillment === 'Home Delivery' ? deliveryLng : null,
+      delivery_distance_km: fulfillment === 'Home Delivery' ? deliveryDistanceKm : null,
+      delivery_fee: activeDeliveryFee,
     };
 
     const error = validateCheckout(details, { minDate, hasItems: true });
     if (error) {
       setFormError(error);
+      return;
+    }
+    if (fulfillment === 'Home Delivery' && !locationConfirmed) {
+      setFormError('Please tap "Confirm Location" on the map before placing your delivery order.');
+      return;
+    }
+    if (fulfillment === 'Home Delivery' && calcBusy) {
+      setFormError('Calculating delivery fee — please wait a moment and try again.');
       return;
     }
 
@@ -288,6 +351,11 @@ export function CustomCakePage({
     setFormError('');
     setPictureError('');
     setPictureStatus('');
+    setDeliveryLat(null);
+    setDeliveryLng(null);
+    setDeliveryDistanceKm(null);
+    setDeliveryFee(0);
+    setLocationConfirmed(false);
     
     setPicturePreview('');
     setPictureFile(null);
@@ -645,17 +713,69 @@ export function CustomCakePage({
             </div>
 
             {fulfillment === 'Home Delivery' && (
-              <div className="space-y-1.5">
-                <label htmlFor="custom-delivery-address" className={LABEL}>Delivery Address</label>
-                <textarea
-                  id="custom-delivery-address"
-                  rows={3}
-                  value={deliveryAddress}
-                  onChange={(e) => setDeliveryAddress(e.target.value)}
-                  disabled={isSending}
-                  className={`${FIELD} resize-y`}
-                  placeholder="House / Flat, Street, Landmark, City, Pin Code"
-                />
+              <div className="space-y-3">
+                {!locationConfirmed ? (
+                  <LocationPicker
+                    initialLat={deliveryLat}
+                    initialLng={deliveryLng}
+                    fallbackLat={bakerLat}
+                    fallbackLng={bakerLng}
+                    distanceKm={deliveryDistanceKm}
+                    deliveryFee={activeDeliveryFee}
+                    calculating={calcBusy}
+                    estimated={deliveryEstimated}
+                    showConfirmButton={true}
+                    heightClass="h-80 sm:h-96"
+                    onChange={(loc) => {
+                      setDeliveryLat(loc.lat);
+                      setDeliveryLng(loc.lng);
+                      if (loc.address && !deliveryAddress.trim()) {
+                        setDeliveryAddress(loc.address);
+                      }
+                    }}
+                    onConfirm={(loc) => {
+                      setDeliveryLat(loc.lat);
+                      setDeliveryLng(loc.lng);
+                      if (loc.address) setDeliveryAddress(loc.address);
+                      setLocationConfirmed(true);
+                      setFormError('');
+                    }}
+                  />
+                ) : (
+                  <div className="rounded-xl border border-[#DFD3C3] bg-white p-3 space-y-2">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-[#442116]">
+                          Pinned Delivery Location
+                        </p>
+                        {deliveryAddress && (
+                          <p className="mt-0.5 line-clamp-2 text-[11px] text-[#6B5E55]">
+                            {deliveryAddress}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setLocationConfirmed(false)}
+                        className="shrink-0 rounded-lg border border-[#442116] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#442116] hover:bg-[#EFE8DE]"
+                      >
+                        Change
+                      </button>
+                    </div>
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <label htmlFor="custom-delivery-address" className={LABEL}>Delivery Address</label>
+                  <textarea
+                    id="custom-delivery-address"
+                    rows={2}
+                    value={deliveryAddress}
+                    onChange={(e) => setDeliveryAddress(e.target.value)}
+                    disabled={isSending}
+                    className={`${FIELD} resize-y`}
+                    placeholder="House / Flat, Street, Landmark, City, Pin Code"
+                  />
+                </div>
               </div>
             )}
           </section>
@@ -859,12 +979,32 @@ export function CustomCakePage({
                 </div>
               </div>
 
+              {fulfillment === 'Home Delivery' && activeDeliveryFee > 0 && (
+                <div className="space-y-1 border-t border-[#E2D7C8] pt-3 text-xs text-[#6B5E55]">
+                  <div className="flex items-baseline justify-between gap-4">
+                    <span>Subtotal</span>
+                    <span className="tabular-nums font-medium text-[#3D1F16]">
+                      {formatINR(totalPrice, currencySymbol)}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-4">
+                    <span>
+                      Delivery Fee
+                      {typeof deliveryDistanceKm === 'number' ? ` (${deliveryDistanceKm.toFixed(1)} km)` : ''}
+                    </span>
+                    <span className="tabular-nums font-medium text-[#3D1F16]">
+                      {calcBusy ? '…' : formatINR(activeDeliveryFee, currencySymbol)}
+                    </span>
+                  </div>
+                </div>
+              )}
+
               <div className="flex items-baseline justify-between gap-4 border-t border-[#E2D7C8] pt-4">
                 <span className="font-heading text-sm font-bold uppercase tracking-[0.08em] text-[#3D1F16]">
                   Estimated Total
                 </span>
                 <span className="font-heading text-2xl font-extrabold tabular-nums text-[#3D1F16]">
-                  {formatINR(totalPrice, currencySymbol)}
+                  {formatINR(grandTotal, currencySymbol)}
                 </span>
               </div>
 
@@ -879,32 +1019,17 @@ export function CustomCakePage({
               )}
 
               <button
-                type="submit"
-                form="custom-cake-form"
-                disabled={isSending}
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#6E4A3A] px-5 py-3.5 text-xs font-bold uppercase tracking-[0.1em] text-[#F9F6F1] shadow-sm transition-colors hover:bg-[#4A251B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isSending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                )}
-                <span>{isSending ? 'Saving…' : 'Confirm Order'}</span>
-              </button>
-
-              <button
                 type="button"
                 onClick={handleAddToCart}
                 disabled={isSending}
-                className="flex min-h-11 w-full items-center justify-center rounded-full border border-[#6E4A3A] px-5 py-3 text-xs font-bold uppercase tracking-[0.1em] text-[#4A251B] transition-colors hover:bg-[#EFE8DE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#6E4A3A] px-5 py-3.5 text-xs font-bold uppercase tracking-[0.1em] text-[#F9F6F1] shadow-sm transition-colors hover:bg-[#4A251B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Add Custom Cake to Box
+                <span>Add Custom Cake to Box &amp; Checkout</span>
               </button>
 
               <p className="text-center text-[11px] leading-relaxed text-[#8C6D58]">
-                Earliest date:{' '}
-                <span className="font-semibold tabular-nums">{minDate || todayIso()}</span> · Orders are
-                confirmed on WhatsApp.
+                Delivery, landmark pin &amp; final bill are confirmed in your box · Earliest date:{' '}
+                <span className="font-semibold tabular-nums">{minDate || todayIso()}</span>
               </p>
             </div>
           )}

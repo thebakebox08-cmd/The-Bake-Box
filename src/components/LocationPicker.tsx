@@ -4,7 +4,6 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { Check, Crosshair, Loader2, MapPin, Search, X } from 'lucide-react';
 import {
   DEFAULT_MAP_CENTER,
-  haversineKm,
   parseLocationInput,
   resolveShortMapUrl,
   reverseGeocode,
@@ -387,26 +386,7 @@ export function LocationPicker({
     setLocating(true);
 
     let bestPos: GeolocationPosition | null = null;
-    let sawRejectedFix = false;
     let settled = false;
-
-    const hasBakeryOrigin =
-      typeof fallbackLat === 'number' &&
-      Number.isFinite(fallbackLat) &&
-      typeof fallbackLng === 'number' &&
-      Number.isFinite(fallbackLng);
-
-    const isFixValid = (pos: GeolocationPosition): boolean => {
-      const acc = pos.coords.accuracy;
-      if (!Number.isFinite(acc) || acc > 1000) return false;
-      if (
-        hasBakeryOrigin &&
-        haversineKm(fallbackLat, fallbackLng, pos.coords.latitude, pos.coords.longitude) > 50
-      ) {
-        return false;
-      }
-      return true;
-    };
 
     const finalize = (errorMsg?: string) => {
       if (settled) return;
@@ -418,13 +398,9 @@ export function LocationPicker({
         const accuracy = bestPos.coords.accuracy;
         if (Number.isFinite(accuracy) && accuracy > 150) {
           setGpsError(
-            `Approximate location detected (~${Math.round(accuracy)}m). Drag the pin to your exact spot.`
+            `Approximate location detected (~${Math.round(accuracy)}m). Drag the pin to your exact spot or paste a Google Maps link.`
           );
         }
-      } else if (sawRejectedFix) {
-        setGpsError(
-          'Could not get an exact GPS lock on this device. Please drag the pin to your location or paste a Google Maps link.'
-        );
       } else {
         setGpsError(
           errorMsg ||
@@ -440,11 +416,7 @@ export function LocationPicker({
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
         if (settled) return;
-        if (!isFixValid(pos)) {
-          sawRejectedFix = true;
-          return;
-        }
-        const acc = pos.coords.accuracy;
+        const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : Infinity;
         const bestAcc =
           bestPos && Number.isFinite(bestPos.coords.accuracy) ? bestPos.coords.accuracy : Infinity;
         if (!bestPos || acc < bestAcc) {

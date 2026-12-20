@@ -221,6 +221,9 @@ export default {
     if (url.pathname === '/api/reverse' && request.method === 'GET') {
       return handleGeoReverse(url);
     }
+    if (url.pathname === '/api/resolve-map-url' && request.method === 'GET') {
+      return handleResolveMapUrl(url);
+    }
 
     if (url.pathname === '/api/admin/storage-usage' && request.method === 'GET') {
       return handleAdminStorageUsage(request, env);
@@ -1526,5 +1529,45 @@ async function handleGeoReverse(url) {
     });
   } catch {
     return errorResponse('Reverse geocode unavailable', 502);
+  }
+}
+
+async function handleResolveMapUrl(url) {
+  const target = (url.searchParams.get('url') || '').trim();
+  let parsed;
+  try {
+    parsed = new URL(target);
+  } catch {
+    return errorResponse('Invalid URL', 400);
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (parsed.protocol !== 'https:' || (host !== 'maps.app.goo.gl' && host !== 'goo.gl')) {
+    return errorResponse('Unsupported map URL host', 400);
+  }
+  try {
+    const res = await fetch(parsed.toString(), {
+      method: 'GET',
+      redirect: 'follow',
+      headers: { 'User-Agent': 'TheBakeBox/1.0' },
+    });
+    const finalUrl = res.url || '';
+    const patterns = [
+      /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,
+      /[?&](?:q|ll|query|center)=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,
+      /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+    ];
+    for (const re of patterns) {
+      const m = finalUrl.match(re);
+      if (m) {
+        const lat = Number(m[1]);
+        const lng = Number(m[2]);
+        if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+          return jsonResponse({ lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) });
+        }
+      }
+    }
+    return errorResponse('Could not extract coordinates from map link', 422);
+  } catch {
+    return errorResponse('Could not resolve map link', 502);
   }
 }

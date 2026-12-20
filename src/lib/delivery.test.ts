@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateDeliveryFee, googleMapsLink, haversineKm } from './delivery';
+import { calculateDeliveryFee, googleMapsLink, haversineKm, parseLocationInput } from './delivery';
 
 test('calculateDeliveryFee applies base fare, free km, per-km rate, rounding, and buffer', () => {
   assert.equal(
@@ -41,4 +41,26 @@ test('googleMapsLink formats lat/lng URL cleanly', () => {
 
 test('haversineKm returns 0 for identical coordinates', () => {
   assert.equal(haversineKm(27.4728, 94.912, 27.4728, 94.912), 0);
+});
+
+test('parseLocationInput extracts raw coords, full Google Maps URLs, and short links', () => {
+  assert.deepEqual(parseLocationInput('27.4728, 94.9120'), {
+    kind: 'coords',
+    lat: 27.4728,
+    lng: 94.912,
+  });
+  assert.deepEqual(
+    parseLocationInput('https://www.google.com/maps/place/Test/@27.4728,94.912,17z'),
+    { kind: 'coords', lat: 27.4728, lng: 94.912 }
+  );
+  assert.deepEqual(parseLocationInput('https://maps.google.com/?q=27.4728,94.912'), {
+    kind: 'coords',
+    lat: 27.4728,
+    lng: 94.912,
+  });
+  assert.deepEqual(parseLocationInput('https://maps.app.goo.gl/abc123XYZ'), {
+    kind: 'short-url',
+    url: 'https://maps.app.goo.gl/abc123XYZ',
+  });
+  assert.equal(parseLocationInput('Dibrugarh Assam'), null);
 });

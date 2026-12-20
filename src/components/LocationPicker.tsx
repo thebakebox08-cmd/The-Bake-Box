@@ -4,7 +4,9 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { Check, Crosshair, Loader2, MapPin, Search, X } from 'lucide-react';
 import {
   DEFAULT_MAP_CENTER,
-  fetchEdgeGeo,
+  haversineKm,
+  parseLocationInput,
+  resolveShortMapUrl,
   reverseGeocode,
   searchAddresses,
   splitAddress,
@@ -169,40 +171,6 @@ export function LocationPicker({
     });
     mapRef.current = map;
 
-    const hasInitialPin =
-      typeof initialLat === 'number' &&
-      Number.isFinite(initialLat) &&
-      typeof initialLng === 'number' &&
-      Number.isFinite(initialLng);
-    void fetchEdgeGeo().then((geo) => {
-      if (!geo || userCoordsRef.current) return;
-      userCoordsRef.current = { lat: geo.lat, lng: geo.lng };
-    });
-    if (!hasInitialPin && typeof navigator !== 'undefined' && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const { latitude, longitude } = pos.coords;
-          userCoordsRef.current = { lat: latitude, lng: longitude };
-          hasExactGpsRef.current = true;
-          if (!mapRef.current) return;
-          updateUserLocationDot(latitude, longitude);
-          suppressMoveEndRef.current = true;
-          mapRef.current.flyTo({
-            center: [longitude, latitude],
-            zoom: 16,
-            speed: 1.5,
-            curve: 1.2,
-            essential: true,
-          });
-          commitCoordsAndGeocode(latitude, longitude);
-        },
-        () => {
-          // Silently keep fallback center if permission isn't already granted
-        },
-        { enableHighAccuracy: false, timeout: 3000, maximumAge: 120000 }
-      );
-    }
-
     let styleReady = false;
     const switchToRasterFallback = () => {
       if (usedFallbackStyleRef.current) return;
@@ -279,6 +247,55 @@ export function LocationPicker({
     if (trimmed.length < 2) {
       setSuggestions([]);
       setSearching(false);
+      return;
+    }
+
+    const parsed = parseLocationInput(trimmed);
+    if (parsed?.kind === 'coords') {
+      setSuggestions([]);
+      setSearching(false);
+      setGpsError('');
+      const map = mapRef.current;
+      if (map) {
+        suppressMoveEndRef.current = true;
+        map.flyTo({
+          center: [parsed.lng, parsed.lat],
+          zoom: 17,
+          speed: 1.5,
+          curve: 1.2,
+          essential: true,
+        });
+      }
+      commitCoordsAndGeocode(parsed.lat, parsed.lng);
+      return;
+    }
+
+    if (parsed?.kind === 'short-url') {
+      setSuggestions([]);
+      setSearching(true);
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
+      void resolveShortMapUrl(parsed.url, controller.signal).then((resolved) => {
+        if (controller.signal.aborted) return;
+        setSearching(false);
+        if (!resolved) {
+          setGpsError('Could not read coordinates from that Google Maps link.');
+          return;
+        }
+        setGpsError('');
+        const map = mapRef.current;
+        if (map) {
+          suppressMoveEndRef.current = true;
+          map.flyTo({
+            center: [resolved.lng, resolved.lat],
+            zoom: 17,
+            speed: 1.5,
+            curve: 1.2,
+            essential: true,
+          });
+        }
+        commitCoordsAndGeocode(resolved.lat, resolved.lng);
+      });
       return;
     }
 
@@ -370,7 +387,26 @@ export function LocationPicker({
     setLocating(true);
 
     let bestPos: GeolocationPosition | null = null;
+    let sawRejectedFix = false;
     let settled = false;
+
+    const hasBakeryOrigin =
+      typeof fallbackLat === 'number' &&
+      Number.isFinite(fallbackLat) &&
+      typeof fallbackLng === 'number' &&
+      Number.isFinite(fallbackLng);
+
+    const isFixValid = (pos: GeolocationPosition): boolean => {
+      const acc = pos.coords.accuracy;
+      if (!Number.isFinite(acc) || acc > 1000) return false;
+      if (
+        hasBakeryOrigin &&
+        haversineKm(fallbackLat, fallbackLng, pos.coords.latitude, pos.coords.longitude) > 50
+      ) {
+        return false;
+      }
+      return true;
+    };
 
     const finalize = (errorMsg?: string) => {
       if (settled) return;
@@ -385,9 +421,14 @@ export function LocationPicker({
             `Approximate location detected (~${Math.round(accuracy)}m). Drag the pin to your exact spot.`
           );
         }
+      } else if (sawRejectedFix) {
+        setGpsError(
+          'Could not get an exact GPS lock on this device. Please drag the pin to your location or paste a Google Maps link.'
+        );
       } else {
         setGpsError(
-          errorMsg || 'Could not detect your location in time. Drag the map to place your pin.'
+          errorMsg ||
+            'Could not get an exact GPS lock on this device. Please drag the pin to your location or paste a Google Maps link.'
         );
       }
     };
@@ -399,7 +440,11 @@ export function LocationPicker({
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
         if (settled) return;
-        const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : Infinity;
+        if (!isFixValid(pos)) {
+          sawRejectedFix = true;
+          return;
+        }
+        const acc = pos.coords.accuracy;
         const bestAcc =
           bestPos && Number.isFinite(bestPos.coords.accuracy) ? bestPos.coords.accuracy : Infinity;
         if (!bestPos || acc < bestAcc) {

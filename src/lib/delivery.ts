@@ -399,6 +399,67 @@ export function splitAddress(raw: string): { title: string; subtitle: string } {
   return { title: parts[0], subtitle: parts.slice(1).join(', ') };
 }
 
+export type ParsedLocationInput =
+  | { kind: 'coords'; lat: number; lng: number }
+  | { kind: 'short-url'; url: string }
+  | null;
+
+function validLatLng(lat: number, lng: number): { lat: number; lng: number } | null {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+}
+
+export function parseLocationInput(raw: string): ParsedLocationInput {
+  const input = raw.trim();
+  if (!input) return null;
+
+  // 1. Raw "lat, lng" or "lat lng"
+  const rawMatch = input.match(/^(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)$/);
+  if (rawMatch) {
+    const coords = validLatLng(Number(rawMatch[1]), Number(rawMatch[2]));
+    if (coords) return { kind: 'coords', ...coords };
+  }
+
+  // 2. Short Google Maps share links
+  if (/^https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps)\/\S+/i.test(input)) {
+    return { kind: 'short-url', url: input };
+  }
+
+  // 3. Full Google Maps URLs (@lat,lng | ?q=lat,lng | ?ll=lat,lng | !3dlat!4dlng)
+  const patterns = [
+    /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,
+    /[?&](?:q|ll|query|center)=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,
+    /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+  ];
+  for (const re of patterns) {
+    const m = input.match(re);
+    if (m) {
+      const coords = validLatLng(Number(m[1]), Number(m[2]));
+      if (coords) return { kind: 'coords', ...coords };
+    }
+  }
+
+  return null;
+}
+
+export async function resolveShortMapUrl(
+  url: string,
+  signal?: AbortSignal
+): Promise<{ lat: number; lng: number } | null> {
+  try {
+    const res = await fetch(`/api/resolve-map-url?url=${encodeURIComponent(url)}`, {
+      headers: { Accept: 'application/json' },
+      signal,
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { lat?: unknown; lng?: unknown };
+    return validLatLng(Number(data.lat), Number(data.lng));
+  } catch {
+    return null;
+  }
+}
+
 export function googleMapsLink(lat: number, lng: number): string {
   return `https://www.google.com/maps?q=${lat},${lng}`;
 }

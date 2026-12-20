@@ -1,124 +1,113 @@
-# THE BAKE BOX — Artisanal Bakery Storefront & Baker Admin
+# THE BAKE BOX
 
-Full-stack storefront and admin portal for **THE BAKE BOX**, an artisanal bakery in Dibrugarh, Assam. Built with React, TypeScript, Vite, Tailwind CSS, Supabase, and Cloudflare Workers.
+Storefront and baker admin portal for **THE BAKE BOX**, an artisanal bakery in Dibrugarh, Assam. Customers browse the menu, build custom cakes, pick a delivery pin on an Ola Maps + MapLibre map, and send orders to WhatsApp. Orders are captured in Supabase, with printable thermal receipts and an admin portal for day-to-day operations.
 
-## Features
+**Live site:** https://the-bake-box.thebakebox08.workers.dev
 
-- **Homepage**: Hero section with hero cake, "Why Choose Us" category carousel, weekend offer strip, popular bakes, and craft section.
-- **Menu Page**: Category-filtered product grid (Signature Cakes, Dessert Boxes, Fresh Pastries), search, eggless filter, and "No matching bakes found" empty state.
-- **Product Cards**: Add-to-cart with size, flavour, eggless, and add-on selection; live price calculation; out-of-stock states.
-- **Custom Cake Studio**: Bespoke cake builder with size, flavour, toppings, eggless option, cake message, and live total calculation.
-- **Order Checkout**: Store pickup / local delivery, customer details, preferred date, notes, and WhatsApp order handoff.
-- **WhatsApp Ordering**: Server-side order capture via Cloudflare Worker; order stored in Supabase `orders` table (72-hour expiry, auto-purged by cron).
-- **Baker Admin Portal**: Role-based admin access (`app_metadata.role = "admin"`) with tabs: Dashboard, Products & Menu, Cake Pricing, Orders, Website Settings.
-- **Admin CRUD**: Create, edit, delete products and categories; toggle stock/visibility; upload product images to Supabase Storage; edit custom cake pricing (flavours, sizes, toppings, eggless); edit store settings including WhatsApp number, Instagram, Facebook.
-- **SEO**: Schema.org Bakery + Organization JSON-LD, OpenGraph/Twitter cards, canonical URL, sitemap.xml, robots.txt, Prerender SPA snapshot.
-- **Accessibility**: Focus-visible focus rings, 36×36 tap targets, ARIA labels, semantic HTML, reduced-motion support.
+## Key Features
+
+- **Storefront**: Home (`/`), Menu (`/menu`), Custom Cake Studio (`/custom`), and About/Contact (`/info`).
+- **Menu & cart**: Category filters, search, eggless filter, product customization (size, flavour, eggless, toppings), live pricing, and stock states.
+- **Custom Cake Studio**: Size, flavour, toppings, eggless option, cake message, reference photo upload (JPEG/PNG/WebP up to 5 MB), and live total.
+- **Delivery map**: Ola Maps vector tiles styled and proxied through the Worker, rendered with MapLibre GL JS. Includes address search, Google Maps/Plus Code/lat-lng paste, GPS accuracy chip, reverse geocoding, and driving-distance/fee lookup.
+- **WhatsApp order handoff**: Server-side order capture at `/api/whatsapp-order`, then handoff to `wa.me` with the current store WhatsApp number.
+- **Thermal receipts**: On-screen thermal receipt with printer feed animation, PNG export/copy, `/bill/:orderId` and `/b/:orderRef` standalone bill pages, copyable delivery address/coordinates, and optional reference photo.
+- **Admin portal (`/admin`)**: Supabase Auth with `app_metadata.role = "admin"`. Dashboard, product CRUD with image upload, cake pricing, order management (status, soft delete, customer data export/delete), and store settings.
+- **Retention & cleanup**: Cron triggers keep Supabase awake, purge orders and customer data after 72 hours, and expire cake pictures after 24 hours.
+- **SEO & accessibility**: JSON-LD (`Bakery`/`Organization`), OpenGraph/Twitter meta, sitemap, robots, `llms.txt`, prerendered HTML, focus states, ARIA labels, and reduced-motion support.
 
 ## Tech Stack
 
-- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4, Lucide React, Motion
-- **Backend**: Cloudflare Workers (`worker.js`) — WhatsApp order endpoint, Supabase keepalive cron, order purge cron
-- **Database & Auth**: Supabase (PostgREST + Auth), Row Level Security on all tables
-- **Image Storage**: Supabase Storage (`product-images` bucket)
-- **Testing**: `tsx`, `node:test` via `bakeBoxLogic.test.ts`
-- **Deployment**: Cloudflare Workers via Wrangler
+| Layer | Technology |
+| --- | --- |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, Lucide React, Motion |
+| Maps | Ola Maps (vector tiles, places, reverse geocode, directions) via MapLibre GL JS |
+| Edge / hosting | Cloudflare Workers + Workers Assets (`wrangler.jsonc`, `worker.js`) |
+| Database & auth | Supabase Postgres, PostgREST, Supabase Auth, Row Level Security |
+| Storage | Supabase Storage (`product-images`, private `cake-reference-images`) |
+| PDF/image & export | `modern-screenshot`, browser Clipboard API |
+| Tests | `tsx` + `node:test` (`src/*.test.ts`, `src/lib/*.test.ts`, `worker*.test.mjs`) |
+| Deploy | Wrangler |
 
-## Prerequisites
+### Architecture
 
-- Node.js 22+
-- A Supabase project with the `products`, `categories`, `orders`, `settings_store`, and `settings_customstudio` tables (see `supabase/migrations/`)
-- A Supabase service role key (for the Worker's server-side operations)
-- A Cloudflare account for Wrangler deployment
+- `worker.js` serves the built SPA from the `ASSETS` binding, enforces security headers and HTTPS, and exposes Worker API routes under `/api/*` (orders, WhatsApp handoff, cake-picture upload/send, Ola Maps style/proxy, geocoding, routing/distance, map URL resolution, admin storage/customer-data tools).
+- Static assets are built with `npm run build` (Vite + `prerender.js`) and deployed with `npx wrangler deploy`.
+- Ola Maps requests are proxied through the Worker so `OLA_MAPS_API_KEY` never reaches the browser.
+- Admin routes verify the Supabase JWT and require the `admin` role claim.
 
-## Environment Setup
+## Environment Variables
 
-1. Copy `.env.example` to `.env`:
-   ```bash
-   cp .env.example .env
-   ```
-2. Fill in your environment variables in `.env`:
-   - `VITE_PUBLIC_SUPABASE_URL`: Your Supabase project URL
-   - `VITE_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: Your Supabase anon/public key
-3. Set the Supabase service role key as a Cloudflare Worker secret:
-   ```bash
-   npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
-   ```
+### Client (`.env`, copy from `.env.example`)
 
-## Database Migration
+| Variable | Purpose |
+| --- | --- |
+| `VITE_PUBLIC_SUPABASE_URL` | Supabase project URL |
+| `VITE_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable/anon key |
+| `VITE_PRERENDER` | Optional; set to `true` only for the prerender step |
 
-Run `supabase/migrations/0004_site_content_and_orders.sql` in the Supabase SQL Editor to create the `categories` and `orders` tables, add columns to `settings_store` and `settings_customstudio`, rename legacy product categories, and configure Row Level Security policies.
+### Worker bindings & secrets
+
+Configured in `wrangler.jsonc` or via `npx wrangler secret put`:
+
+- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` — Worker vars in `wrangler.jsonc`
+- `SUPABASE_SERVICE_ROLE_KEY` — secret; server-side Supabase operations
+- `OLA_MAPS_API_KEY` — secret; Ola Maps style, tiles proxy, search, reverse geocode, directions
+- `SITE_URL` — optional canonical site origin
 
 ## Local Development
 
-Install dependencies and start the development server on port `3000`:
+Requires Node.js 22+.
 
 ```bash
 npm install
-npm run dev
+cp .env.example .env
+npm run dev        # Express dev server on http://localhost:3000
 ```
 
-Open `http://localhost:3000`.
-
-## Testing & Verification
-
-Run unit tests and TypeScript checks:
+Other scripts:
 
 ```bash
-npx tsx --test src/bakeBoxLogic.test.ts
-npx tsc --noEmit
-```
-
-## Production Build & Deploy
-
-Build the frontend (including prerendered static HTML snapshot) and deploy to Cloudflare Workers:
-
-```bash
-npm run build
+npm run lint       # tsc --noEmit
+npm test           # tsx --test src/*.test.ts src/lib/*.test.ts
+node --test workerCakePicture.test.mjs workerOrders.test.mjs
+npm run build      # vite build + prerender static HTML
 npx wrangler deploy
+```
+
+## Project Structure
+
+```text
+worker.js                     # Cloudflare Worker: API routes, Ola proxy, orders, crons, SPA routing
+workerCakePicture.js          # Cake picture upload/handoff/cleanup helpers
+workerCakePicture.test.mjs    # Worker cake-picture tests
+workerOrders.test.mjs         # Worker order tests
+wrangler.jsonc                # Workers config, assets, vars, cron triggers
+prerender.js                  # Static HTML snapshot for SEO
+src/
+  App.tsx                     # App shell, routes, cart, auth, storefront
+  index.css                   # Tailwind theme, map control styling, receipt animations
+  supabase.ts                 # Supabase client
+  bakeBoxLogic.ts             # Cart, order payload, WhatsApp message, admin helpers
+  components/
+    HomePage.tsx, MenuPage.tsx, CustomCakePage.tsx, AboutContactPage.tsx
+    LocationPicker.tsx        # MapLibre + Ola Maps picker (search, paste, GPS, pins)
+    CartDrawer.tsx, OrderConfirmation.tsx, ItemCustomizationSheet.tsx
+    ThermalReceipt.tsx, ThermalPrinterFeed.tsx, ReceiptPrinterModal.tsx
+    RequestWhatsAppButton.tsx, ProductCard.tsx, CategoryShelf.tsx
+    admin/                    # /admin views: dashboard, products, pricing, orders, settings
+  lib/                        # delivery, orders, receipt, cake picture, admin API, zip export, printer sound
+  data/defaults.ts            # Default store settings and seed data
+  types/bakery.ts             # Shared TypeScript types
+supabase/migrations/          # SQL migrations 0001–0012 (schema, RLS, storage, delivery rates)
+public/                       # robots.txt, sitemap.xml, llms.txt, manifest, icons
+docs/superpowers/plans/       # Historical implementation plan
 ```
 
 ## Security
 
-- All database access is protected by Row Level Security policies keyed on `auth.metadata.role = 'admin'`.
-- The Supabase service role key is stored as a Cloudflare Worker secret (never in the repo).
-- The WhatsApp order endpoint validates and sanitizes all input server-side; prices are recomputed from trusted product data, never trusted from the client.
-- Anonymous users can only read public display settings; write access is admin-only.
-- Order data is retained for 72 hours and purged automatically by a Worker cron.
-
-## Project Structure
-
-```
-src/
-  App.tsx                  # App shell, routing, cart state, auth state
-  supabase.ts              # Supabase client configuration
-  bakeBoxLogic.ts          # Business logic: cart, order payload, WhatsApp messages, admin auth
-  types/bakery.ts          # TypeScript type definitions
-  lib/adminApi.ts          # Supabase CRUD operations (admin-gated)
-  lib/resizeImage.ts       # Image compression and upload to Supabase Storage
-  lib/socialLinks.ts       # Instagram/Facebook URL normalization
-  components/              # React components
-    HomePage.tsx           # Hero, Why Choose Us, offer strip, popular bakes
-    MenuPage.tsx           # Category-filtered product grid, search
-    ProductCard.tsx        # Product card with add-to-cart
-    ItemCustomizationSheet.tsx # Per-item customization sheet
-    CustomCakePage.tsx     # Custom cake builder
-    CartDrawer.tsx         # Cart drawer with checkout form
-    OrderConfirmation.tsx  # Order confirmation dialog
-    RequestWhatsAppButton.tsx # WhatsApp inquiry button
-    AboutContactPage.tsx   # About, contact, hours, location
-    CraftAndFooter.tsx     # Craft section, FAQ, footer
-    admin/                 # Admin panel (auth-gated)
-      AdminPanel.tsx       # Admin shell with tab routing
-      AdminLogin.tsx       # Admin login (Supabase Auth)
-      DashboardView.tsx    # Dashboard KPIs and recent orders
-      ProductsView.tsx     # Product CRUD
-      PricingView.tsx      # Custom cake pricing editor
-      OrdersView.tsx       # Order management
-      SettingsView.tsx     # Website settings editor
-  data/defaults.ts         # Default store settings and seed data
-```
-
-## License
-
-MIT
+- Row Level Security protects all Supabase tables; admin writes require `auth.jwt() -> app_metadata ->> role = 'admin'`.
+- Service role and Ola Maps API keys stay server-side in Cloudflare Worker secrets.
+- Order endpoints validate and bound inputs; totals are recomputed from trusted product data.
+- Worker responses include CSP, `X-Frame-Options`, `X-Content-Type-Options`, and referrer/permissions policies.
+- Orders/customer data are purged after 72 hours; cake pictures expire after 24 hours.

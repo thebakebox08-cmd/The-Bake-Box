@@ -67,8 +67,8 @@ export function PricingView({
         egglessEnabled: draft.egglessEnabled,
         egglessPrice: Math.max(0, Number(draft.egglessPrice) || 0),
       });
-      setDirty(false);
       await onRefresh();
+      setDirty(false);
       showToast('Custom cake pricing saved');
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not save the pricing.');

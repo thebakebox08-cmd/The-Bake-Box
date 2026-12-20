@@ -80,8 +80,12 @@ export async function getAdminStoreSettings(): Promise<StoreSettings | null> {
 }
 
 export async function saveStoreSettings(patch: Partial<StoreSettings>): Promise<void> {
-  const payload = { ...patch, updatedAt: new Date().toISOString() };
-  const { error } = await supabase.from('settings_store').update(payload).eq('id', 1);
+  const payload = { id: 1, ...patch, updatedAt: new Date().toISOString() };
+  const { error } = await supabase
+    .from('settings_store')
+    .upsert(payload, { onConflict: 'id' })
+    .select('id')
+    .single();
   if (error) throw error;
 }
 
@@ -98,8 +102,12 @@ export async function loadStudioSettings(): Promise<CustomStudioSettings | null>
 export async function saveStudioSettings(
   patch: Partial<CustomStudioSettings>
 ): Promise<void> {
-  const payload = { ...patch, updatedAt: new Date().toISOString() };
-  const { error } = await supabase.from('settings_customstudio').update(payload).eq('id', 1);
+  const payload = { id: 1, ...patch, updatedAt: new Date().toISOString() };
+  const { error } = await supabase
+    .from('settings_customstudio')
+    .upsert(payload, { onConflict: 'id' })
+    .select('id')
+    .single();
   if (error) throw error;
 }
 

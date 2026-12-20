@@ -600,7 +600,7 @@ export function LocationPicker({
                   <p className="mt-1 font-mono text-[10px] text-[#6E4A3A]">
                     {coords.lat.toFixed(6)}, {coords.lng.toFixed(6)}{' '}
                     <a
-                      href={`https://maps.google.com/?q=${coords.lat.toFixed(6)},${coords.lng.toFixed(6)}`}
+                      href={`https://www.google.com/maps/search/?api=1&query=${coords.lat.toFixed(6)},${coords.lng.toFixed(6)}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="font-sans font-semibold underline hover:text-[#442116]"

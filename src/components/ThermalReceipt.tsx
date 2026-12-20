@@ -84,17 +84,20 @@ export function ThermalReceipt({
     Number.isFinite(delivery_lat) &&
     typeof delivery_lng === 'number' &&
     Number.isFinite(delivery_lng);
+  const coordsText = hasDeliveryCoords
+    ? `${delivery_lat.toFixed(6)}, ${delivery_lng.toFixed(6)}`
+    : '';
   const mapsLocationUrl = hasDeliveryCoords
-    ? `https://maps.google.com/?q=${delivery_lat.toFixed(6)},${delivery_lng.toFixed(6)}`
+    ? `https://www.google.com/maps/search/?api=1&query=${delivery_lat.toFixed(6)},${delivery_lng.toFixed(6)}`
     : '';
   const handleCopyLocation = async () => {
-    if (!mapsLocationUrl) return;
+    if (!coordsText) return;
     try {
-      await navigator.clipboard.writeText(mapsLocationUrl);
+      await navigator.clipboard.writeText(coordsText);
       setCopiedLocation(true);
       window.setTimeout(() => setCopiedLocation(false), 1500);
     } catch {
-      window.prompt('Copy location URL:', mapsLocationUrl);
+      window.prompt('Copy coordinates:', coordsText);
     }
   };
   const effectiveDeliveryFee = Math.max(
@@ -144,13 +147,23 @@ export function ThermalReceipt({
           </p>
           <div className="mt-3 space-y-1 text-[10px] leading-relaxed text-[#333333]">
             {hasDeliveryCoords ? (
-              <button
-                type="button"
-                onClick={handleCopyLocation}
-                className="inline-flex items-center justify-center rounded-md border border-[#111111] bg-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#111111] transition hover:bg-[#111111] hover:text-[#F9F6F1]"
-              >
-                {copiedLocation ? 'Copied!' : 'Copy Location'}
-              </button>
+              <div className="flex items-center justify-center gap-2" data-screenshot-ignore="true">
+                <button
+                  type="button"
+                  onClick={handleCopyLocation}
+                  className="inline-flex items-center justify-center rounded-md border border-[#111111] bg-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#111111] transition hover:bg-[#111111] hover:text-[#F9F6F1]"
+                >
+                  {copiedLocation ? 'Copied!' : 'Copy Location'}
+                </button>
+                <a
+                  href={mapsLocationUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center rounded-md border border-[#888888] bg-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#333333] transition hover:border-[#111111] hover:text-[#111111]"
+                >
+                  Open Map
+                </a>
+              </div>
             ) : null}
             <p className="tabular-nums">{formatReceiptTimestamp(createdAt)}</p>
           </div>

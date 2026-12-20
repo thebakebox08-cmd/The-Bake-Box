@@ -79,25 +79,16 @@ export function ThermalReceipt({
   className = '',
 }: ThermalReceiptProps): ReactNode {
   const [copiedLocation, setCopiedLocation] = useState(false);
-  const hasDeliveryCoords =
-    typeof delivery_lat === 'number' &&
-    Number.isFinite(delivery_lat) &&
-    typeof delivery_lng === 'number' &&
-    Number.isFinite(delivery_lng);
-  const coordsText = hasDeliveryCoords
-    ? `${delivery_lat.toFixed(6)}, ${delivery_lng.toFixed(6)}`
-    : '';
-  const mapsLocationUrl = hasDeliveryCoords
-    ? `https://www.google.com/maps/search/?api=1&query=${delivery_lat.toFixed(6)},${delivery_lng.toFixed(6)}`
-    : '';
+  const isDelivery = /delivery/i.test(fulfillment ?? '');
+  const copyableAddress = isDelivery && typeof address === 'string' ? address.trim() : '';
   const handleCopyLocation = async () => {
-    if (!coordsText) return;
+    if (!copyableAddress) return;
     try {
-      await navigator.clipboard.writeText(coordsText);
+      await navigator.clipboard.writeText(copyableAddress);
       setCopiedLocation(true);
       window.setTimeout(() => setCopiedLocation(false), 1500);
     } catch {
-      window.prompt('Copy coordinates:', coordsText);
+      window.prompt('Copy address:', copyableAddress);
     }
   };
   const effectiveDeliveryFee = Math.max(
@@ -110,7 +101,6 @@ export function ThermalReceipt({
       : typeof deliveryDistanceKm === 'number'
         ? deliveryDistanceKm
         : null;
-  const isDelivery = /delivery/i.test(fulfillment ?? '');
   const [photoFailed, setPhotoFailed] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
@@ -146,8 +136,8 @@ export function ThermalReceipt({
             Artisan Bakes &amp; Celebration Cakes
           </p>
           <div className="mt-3 space-y-1 text-[10px] leading-relaxed text-[#333333]">
-            {hasDeliveryCoords ? (
-              <div className="flex items-center justify-center gap-2" data-screenshot-ignore="true">
+            {copyableAddress ? (
+              <div className="flex items-center justify-center" data-screenshot-ignore="true">
                 <button
                   type="button"
                   onClick={handleCopyLocation}
@@ -155,14 +145,6 @@ export function ThermalReceipt({
                 >
                   {copiedLocation ? 'Copied!' : 'Copy Location'}
                 </button>
-                <a
-                  href={mapsLocationUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center rounded-md border border-[#888888] bg-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#333333] transition hover:border-[#111111] hover:text-[#111111]"
-                >
-                  Open Map
-                </a>
               </div>
             ) : null}
             <p className="tabular-nums">{formatReceiptTimestamp(createdAt)}</p>

@@ -340,6 +340,7 @@ export function CartDrawer({
                     </label>
                     {!locationConfirmed ? (
                       <LocationPicker
+                        showSearch={true}
                         initialLat={deliveryLat}
                         initialLng={deliveryLng}
                         fallbackLat={settings.baker_lat}

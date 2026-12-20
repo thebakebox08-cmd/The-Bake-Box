@@ -84,6 +84,30 @@ export async function fetchRoadDistanceKm(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
+    // Primary: server-side Ola Maps Directions (shortest route)
+    try {
+      const apiRes = await fetch(
+        `/api/distance?originLat=${encodeURIComponent(bakerLat)}&originLng=${encodeURIComponent(
+          bakerLng
+        )}&destLat=${encodeURIComponent(custLat)}&destLng=${encodeURIComponent(custLng)}`,
+        { headers: { Accept: 'application/json' }, signal: controller.signal }
+      );
+      if (apiRes.ok) {
+        const apiData = (await apiRes.json()) as { distanceKm?: unknown; estimated?: boolean };
+        const km = Number(apiData?.distanceKm);
+        if (Number.isFinite(km) && km >= 0 && !apiData?.estimated) {
+          const result: RoadDistanceResult = {
+            distanceKm: Number(km.toFixed(2)),
+            estimated: false,
+          };
+          setCached(distanceCache, cacheKey, result);
+          return result;
+        }
+      }
+    } catch {
+      // Fall through to OSRM
+    }
+
     const url = `https://router.project-osrm.org/route/v1/driving/${bakerLng},${bakerLat};${custLng},${custLat}?overview=false&alternatives=true`;
     const res = await fetch(url, { signal: controller.signal });
     if (!res.ok) throw new Error(`OSRM status ${res.status}`);
@@ -417,7 +441,86 @@ function validLatLng(lat: number, lng: number): { lat: number; lng: number } | n
   return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
 }
 
-export function parseLocationInput(raw: string): ParsedLocationInput {
+const OLC_ALPHABET = '23456789CFGHJMPQRVWX';
+const OLC_PAIR_RESOLUTIONS = [20.0, 1.0, 0.05, 0.0025, 0.000125];
+
+function decodePlusCode(
+  raw: string,
+  refLat = DEFAULT_MAP_CENTER.lat,
+  refLng = DEFAULT_MAP_CENTER.lng
+): { lat: number; lng: number } | null {
+  const token = raw.trim().split(/\s+/)[0]?.toUpperCase() ?? '';
+  if (!token.includes('+')) return null;
+  const plusIdx = token.indexOf('+');
+  if (plusIdx < 2 || plusIdx > 8 || plusIdx % 2 !== 0) return null;
+
+  let code = token;
+  if (plusIdx < 8) {
+    // Recover short code relative to (refLat, refLng)
+    const padLen = 8 - plusIdx;
+    const latVal = Math.min(90, Math.max(-90, refLat)) + 90;
+    const lngVal = Math.min(180, Math.max(-180, refLng)) + 180;
+    let latRem = latVal;
+    let lngRem = lngVal;
+    let prefix = '';
+    for (let i = 0; i < padLen / 2; i++) {
+      const res = OLC_PAIR_RESOLUTIONS[i];
+      const latDigit = Math.min(19, Math.floor(latRem / res));
+      const lngDigit = Math.min(19, Math.floor(lngRem / res));
+      prefix += OLC_ALPHABET[latDigit] + OLC_ALPHABET[lngDigit];
+      latRem -= latDigit * res;
+      lngRem -= lngDigit * res;
+    }
+    code = prefix + token;
+  }
+
+  const clean = code.replace('+', '');
+  if (clean.length < 8 || clean.length > 15) return null;
+  for (const ch of clean) {
+    if (!OLC_ALPHABET.includes(ch)) return null;
+  }
+
+  let latLo = -90;
+  let lngLo = -180;
+  let latRes = 20;
+  let lngRes = 20;
+
+  const pairCount = Math.min(5, Math.floor(clean.length / 2));
+  for (let i = 0; i < pairCount; i++) {
+    const res = OLC_PAIR_RESOLUTIONS[i];
+    latLo += OLC_ALPHABET.indexOf(clean[i * 2]) * res;
+    lngLo += OLC_ALPHABET.indexOf(clean[i * 2 + 1]) * res;
+    latRes = res;
+    lngRes = res;
+  }
+
+  for (let i = 10; i < clean.length; i++) {
+    const val = OLC_ALPHABET.indexOf(clean[i]);
+    latRes /= 5;
+    lngRes /= 4;
+    latLo += Math.floor(val / 4) * latRes;
+    lngLo += (val % 4) * lngRes;
+  }
+
+  let lat = latLo + latRes / 2;
+  let lng = lngLo + lngRes / 2;
+
+  if (plusIdx < 8) {
+    const range = OLC_PAIR_RESOLUTIONS[Math.floor((8 - plusIdx) / 2) - 1] ?? 1;
+    if (lat - refLat > range / 2) lat -= range;
+    else if (lat - refLat < -range / 2) lat += range;
+    if (lng - refLng > range / 2) lng -= range;
+    else if (lng - refLng < -range / 2) lng += range;
+  }
+
+  return validLatLng(lat, lng);
+}
+
+export function parseLocationInput(
+  raw: string,
+  refLat = DEFAULT_MAP_CENTER.lat,
+  refLng = DEFAULT_MAP_CENTER.lng
+): ParsedLocationInput {
   const input = raw.trim();
   if (!input) return null;
 
@@ -427,6 +530,10 @@ export function parseLocationInput(raw: string): ParsedLocationInput {
     const coords = validLatLng(Number(rawMatch[1]), Number(rawMatch[2]));
     if (coords) return { kind: 'coords', ...coords };
   }
+
+  // 2. Google Plus Codes (full e.g. 7MVPFW86+4R or short e.g. FW86+4R Dibrugarh)
+  const plusCoords = decodePlusCode(input, refLat, refLng);
+  if (plusCoords) return { kind: 'coords', ...plusCoords };
 
   // 2. Short Google Maps share links
   if (/^https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps)\/\S+/i.test(input)) {

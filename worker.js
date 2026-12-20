@@ -48,7 +48,7 @@ const SECURITY_HEADERS = {
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Permissions-Policy': 'geolocation=(self)',
   'Content-Security-Policy':
-    "default-src 'none'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https: https://tiles.openfreemap.org https://tile.openstreetmap.org; connect-src 'self' blob: https://*.supabase.co wss://*.supabase.co https://*.storage.supabase.com https://tiles.openfreemap.org https://tile.openstreetmap.org https://router.project-osrm.org https://nominatim.openstreetmap.org https://photon.komoot.io; worker-src 'self' blob:; child-src 'self' blob:; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self' https://wa.me https://api.whatsapp.com https://web.whatsapp.com; upgrade-insecure-requests",
+    "default-src 'none'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https: https://api.olamaps.io https://tiles.openfreemap.org https://tile.openstreetmap.org; connect-src 'self' blob: https://*.supabase.co wss://*.supabase.co https://*.storage.supabase.com https://api.olamaps.io https://tiles.openfreemap.org https://tile.openstreetmap.org https://router.project-osrm.org https://nominatim.openstreetmap.org https://photon.komoot.io; worker-src 'self' blob:; child-src 'self' blob:; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self' https://wa.me https://api.whatsapp.com https://web.whatsapp.com; upgrade-insecure-requests",
 };
 
 function escapeHtml(value) {
@@ -216,10 +216,19 @@ export default {
       });
     }
     if (url.pathname === '/api/search' && request.method === 'GET') {
-      return handleGeoSearch(url);
+      return handleGeoSearch(url, env);
     }
     if (url.pathname === '/api/reverse' && request.method === 'GET') {
-      return handleGeoReverse(url);
+      return handleGeoReverse(url, env);
+    }
+    if (url.pathname === '/api/distance' && request.method === 'GET') {
+      return handleDistance(url, env);
+    }
+    if (url.pathname === '/api/ola-style.json' && request.method === 'GET') {
+      return handleOlaStyle(env);
+    }
+    if (url.pathname.startsWith('/api/ola-proxy/') && request.method === 'GET') {
+      return handleOlaProxy(url, env);
     }
     if (url.pathname === '/api/resolve-map-url' && request.method === 'GET') {
       return handleResolveMapUrl(url);
@@ -1352,12 +1361,68 @@ async function handleAdminCustomerDataExport(request, env) {
   return jsonResponse({ orders: Array.isArray(orders) ? orders : [] });
 }
 
-async function handleGeoSearch(url) {
+async function handleGeoSearch(url, env) {
   const q = (url.searchParams.get('q') || '').trim();
   const latParam = url.searchParams.get('lat');
   const lonParam = url.searchParams.get('lon');
   const parsedLat = latParam !== null && latParam.trim() !== '' ? Number(latParam) : NaN;
   const parsedLon = lonParam !== null && lonParam.trim() !== '' ? Number(lonParam) : NaN;
+
+  // Primary: Ola Maps Places Autocomplete (server-side API key)
+  if (env?.OLA_MAPS_API_KEY && q.length >= 2) {
+    try {
+      const anchorLat = Number.isFinite(parsedLat) ? parsedLat : 27.4728;
+      const anchorLon = Number.isFinite(parsedLon) ? parsedLon : 94.912;
+      const olaUrl = `https://api.olamaps.io/places/v1/autocomplete?input=${encodeURIComponent(
+        q
+      )}&location=${encodeURIComponent(`${anchorLat},${anchorLon}`)}&radius=50000&api_key=${encodeURIComponent(
+        env.OLA_MAPS_API_KEY
+      )}`;
+      const olaRes = await fetch(olaUrl, {
+        headers: { Accept: 'application/json', 'X-Request-Id': crypto.randomUUID() },
+        cf: { cacheTtl: 300, cacheEverything: true },
+      });
+      if (olaRes.ok) {
+        const olaData = await olaRes.json().catch(() => null);
+        const preds = Array.isArray(olaData?.predictions) ? olaData.predictions : [];
+        const features = preds
+          .map((p) => {
+            const loc = p?.geometry?.location;
+            const pLat = Number(loc?.lat);
+            const pLng = Number(loc?.lng);
+            if (!Number.isFinite(pLat) || !Number.isFinite(pLng)) return null;
+            const mainText = p?.structured_formatting?.main_text || p?.description?.split(',')[0] || '';
+            const secondaryText = p?.structured_formatting?.secondary_text || '';
+            return {
+              type: 'Feature',
+              geometry: { type: 'Point', coordinates: [pLng, pLat] },
+              properties: {
+                countrycode: 'IN',
+                name: mainText,
+                street: secondaryText,
+                locality: '',
+                district: '',
+                city: '',
+                state: '',
+              },
+            };
+          })
+          .filter(Boolean);
+        if (features.length > 0) {
+          return new Response(JSON.stringify({ type: 'FeatureCollection', features: features.slice(0, 6) }), {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'public, max-age=300',
+              ...SECURITY_HEADERS,
+            },
+          });
+        }
+      }
+    } catch {
+      // Fall through to Photon/Nominatim
+    }
+  }
   const lat = Number.isFinite(parsedLat) ? parsedLat : 27.4728;
   const lon = Number.isFinite(parsedLon) ? parsedLon : 94.912;
   if (q.length < 2) return jsonResponse({ features: [] });
@@ -1466,11 +1531,57 @@ async function handleGeoSearch(url) {
   }
 }
 
-async function handleGeoReverse(url) {
+async function handleGeoReverse(url, env) {
   const lat = Number(url.searchParams.get('lat'));
   const lon = Number(url.searchParams.get('lon'));
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
     return errorResponse('Invalid coordinates', 400);
+  }
+
+  // Primary: Ola Maps Reverse Geocode
+  if (env?.OLA_MAPS_API_KEY) {
+    try {
+      const olaUrl = `https://api.olamaps.io/places/v1/reverse-geocode?latlng=${encodeURIComponent(
+        `${lat},${lon}`
+      )}&api_key=${encodeURIComponent(env.OLA_MAPS_API_KEY)}`;
+      const olaRes = await fetch(olaUrl, {
+        headers: { Accept: 'application/json', 'X-Request-Id': crypto.randomUUID() },
+        cf: { cacheTtl: 300, cacheEverything: true },
+      });
+      if (olaRes.ok) {
+        const olaData = await olaRes.json().catch(() => null);
+        const first = Array.isArray(olaData?.results) ? olaData.results[0] : null;
+        if (first) {
+          const comps = Array.isArray(first.address_components) ? first.address_components : [];
+          const pick = (...types) =>
+            comps.find((c) => Array.isArray(c.types) && types.some((t) => c.types.includes(t)))?.long_name || '';
+          const road = pick('route', 'street_address', 'premise');
+          const suburb = pick('sublocality_level_1', 'sublocality', 'neighborhood');
+          const city = pick('locality', 'administrative_area_level_2');
+          const state = pick('administrative_area_level_1');
+          const cleanDisplay = typeof first.formatted_address === 'string'
+            ? first.formatted_address.replace(/,?\s*\b\d{6}\b/g, '').replace(/\s{2,}/g, ' ').replace(/,\s*$/, '').trim()
+            : [road, suburb, city, state].filter(Boolean).join(', ');
+          return new Response(
+            JSON.stringify({
+              source: 'ola',
+              address: { road, suburb, city, state, postcode: '' },
+              display_name: cleanDisplay,
+            }),
+            {
+              status: 200,
+              headers: {
+                'Content-Type': 'application/json; charset=utf-8',
+                'Cache-Control': 'public, max-age=300',
+                ...SECURITY_HEADERS,
+              },
+            }
+          );
+        }
+      }
+    } catch {
+      // Fall through to Nominatim/Photon
+    }
   }
 
   const headers = { Accept: 'application/json', 'User-Agent': 'TheBakeBox/1.0' };
@@ -1578,5 +1689,143 @@ async function handleResolveMapUrl(url) {
     return errorResponse('Could not extract coordinates from map link', 422);
   } catch {
     return errorResponse('Could not resolve map link', 502);
+  }
+}
+
+async function handleDistance(url, env) {
+  const originLat = Number(url.searchParams.get('originLat'));
+  const originLng = Number(url.searchParams.get('originLng'));
+  const destLat = Number(url.searchParams.get('destLat'));
+  const destLng = Number(url.searchParams.get('destLng'));
+  if (
+    !Number.isFinite(originLat) ||
+    !Number.isFinite(originLng) ||
+    !Number.isFinite(destLat) ||
+    !Number.isFinite(destLng)
+  ) {
+    return errorResponse('Invalid coordinates', 400);
+  }
+
+  if (env?.OLA_MAPS_API_KEY) {
+    try {
+      const olaUrl = `https://api.olamaps.io/routing/v1/directions/basic?origin=${encodeURIComponent(
+        `${originLat},${originLng}`
+      )}&destination=${encodeURIComponent(`${destLat},${destLng}`)}&alternatives=true&api_key=${encodeURIComponent(
+        env.OLA_MAPS_API_KEY
+      )}`;
+      const res = await fetch(olaUrl, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'X-Request-Id': crypto.randomUUID() },
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        const routes = Array.isArray(data?.routes) ? data.routes : [];
+        const distancesMeters = routes
+          .map((r) => {
+            const legs = Array.isArray(r?.legs) ? r.legs : [];
+            const sum = legs.reduce((acc, l) => acc + (Number(l?.distance) || 0), 0);
+            return sum > 0 ? sum : null;
+          })
+          .filter((m) => typeof m === 'number' && Number.isFinite(m));
+        if (distancesMeters.length > 0) {
+          const shortestMeters = Math.min(...distancesMeters);
+          return new Response(
+            JSON.stringify({
+              distanceKm: Number((shortestMeters / 1000).toFixed(2)),
+              estimated: false,
+              source: 'ola',
+            }),
+            {
+              status: 200,
+              headers: {
+                'Content-Type': 'application/json; charset=utf-8',
+                'Cache-Control': 'public, max-age=300',
+                ...SECURITY_HEADERS,
+              },
+            }
+          );
+        }
+      }
+    } catch {
+      // Fall through
+    }
+  }
+
+  return errorResponse('Ola routing unavailable', 502);
+}
+
+function rewriteOlaUrls(text) {
+  return text.replace(/https:\/\/api\.olamaps\.io\//g, '/api/ola-proxy/');
+}
+
+async function handleOlaStyle(env) {
+  if (!env?.OLA_MAPS_API_KEY) {
+    return errorResponse('Ola Maps not configured', 503);
+  }
+  try {
+    const styleUrl = `https://api.olamaps.io/tiles/vector/v1/styles/default-light-standard/style.json?api_key=${encodeURIComponent(
+      env.OLA_MAPS_API_KEY
+    )}`;
+    const res = await fetch(styleUrl, {
+      headers: { Accept: 'application/json', 'X-Request-Id': crypto.randomUUID() },
+      cf: { cacheTtl: 3600, cacheEverything: true },
+    });
+    if (!res.ok) return errorResponse('Ola style unavailable', 502);
+    const rawText = await res.text();
+    const rewritten = rewriteOlaUrls(rawText);
+    return new Response(rewritten, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600',
+        ...SECURITY_HEADERS,
+      },
+    });
+  } catch {
+    return errorResponse('Ola style unavailable', 502);
+  }
+}
+
+async function handleOlaProxy(url, env) {
+  if (!env?.OLA_MAPS_API_KEY) {
+    return errorResponse('Ola Maps not configured', 503);
+  }
+  const upstreamPath = url.pathname.slice('/api/ola-proxy/'.length);
+  if (!upstreamPath || upstreamPath.includes('..')) {
+    return errorResponse('Invalid proxy path', 400);
+  }
+  const upstream = new URL(`https://api.olamaps.io/${upstreamPath}`);
+  url.searchParams.forEach((v, k) => {
+    if (k.toLowerCase() !== 'api_key') upstream.searchParams.set(k, v);
+  });
+  upstream.searchParams.set('api_key', env.OLA_MAPS_API_KEY);
+
+  try {
+    const res = await fetch(upstream.toString(), {
+      headers: { 'X-Request-Id': crypto.randomUUID() },
+      cf: { cacheTtl: 3600, cacheEverything: true },
+    });
+    const contentType = res.headers.get('Content-Type') || 'application/octet-stream';
+    if (contentType.includes('application/json')) {
+      const bodyText = rewriteOlaUrls(await res.text());
+      return new Response(bodyText, {
+        status: res.status,
+        headers: {
+          'Content-Type': contentType,
+          'Cache-Control': 'public, max-age=3600',
+          ...SECURITY_HEADERS,
+        },
+      });
+    }
+    return new Response(res.body, {
+      status: res.status,
+      headers: {
+        'Content-Type': contentType,
+        'Cache-Control': 'public, max-age=3600',
+        ...SECURITY_HEADERS,
+      },
+    });
+  } catch {
+    return errorResponse('Ola proxy unavailable', 502);
   }
 }

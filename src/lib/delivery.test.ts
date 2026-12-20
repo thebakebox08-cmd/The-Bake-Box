@@ -62,5 +62,17 @@ test('parseLocationInput extracts raw coords, full Google Maps URLs, and short l
     kind: 'short-url',
     url: 'https://maps.app.goo.gl/abc123XYZ',
   });
+  const fullPlus = parseLocationInput('7MVPFW86+4R');
+  assert.equal(fullPlus?.kind, 'coords');
+  if (fullPlus?.kind === 'coords') {
+    assert.ok(Math.abs(fullPlus.lat - 27.4653) < 0.01);
+    assert.ok(Math.abs(fullPlus.lng - 94.912) < 0.01);
+  }
+  const shortPlus = parseLocationInput('FW86+4R Dibrugarh');
+  assert.equal(shortPlus?.kind, 'coords');
+  if (shortPlus?.kind === 'coords') {
+    assert.ok(Math.abs(shortPlus.lat - 27.4653) < 0.01);
+    assert.ok(Math.abs(shortPlus.lng - 94.912) < 0.01);
+  }
   assert.equal(parseLocationInput('Dibrugarh Assam'), null);
 });

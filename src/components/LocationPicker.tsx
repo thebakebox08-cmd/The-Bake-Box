@@ -12,7 +12,8 @@ import {
   type AddressSuggestion,
 } from '../lib/delivery';
 
-const STYLE_PRIMARY = 'https://tiles.openfreemap.org/styles/liberty';
+const STYLE_PRIMARY = '/api/ola-style.json';
+const STYLE_OPENFREEMAP = 'https://tiles.openfreemap.org/styles/liberty';
 const STYLE_OSM_RASTER: maplibregl.StyleSpecification = {
   version: 8,
   sources: {
@@ -45,6 +46,8 @@ interface LocationPickerProps {
   pinLabel?: string;
   pinSublabel?: string;
   showConfirmButton?: boolean;
+  showSearch?: boolean;
+  searchPlaceholder?: string;
   onConfirm?: (loc: PickedLocation) => void;
   onChange: (loc: PickedLocation) => void;
   heightClass?: string;
@@ -63,6 +66,8 @@ export function LocationPicker({
   pinLabel = 'Order will be delivered here',
   pinSublabel = 'Move the pin to adjust',
   showConfirmButton = true,
+  showSearch = false,
+  searchPlaceholder = 'Search restaurant, landmark, or street in Dibrugarh',
   onConfirm,
   onChange,
   heightClass = 'h-[420px] sm:h-[480px]',
@@ -171,10 +176,18 @@ export function LocationPicker({
     mapRef.current = map;
 
     let styleReady = false;
-    const switchToRasterFallback = () => {
-      if (usedFallbackStyleRef.current) return;
-      usedFallbackStyleRef.current = true;
-      map.setStyle(STYLE_OSM_RASTER);
+    let styleTier = 0;
+    const switchToFallbackStyle = () => {
+      if (styleTier === 0) {
+        styleTier = 1;
+        map.setStyle(STYLE_OPENFREEMAP);
+        return;
+      }
+      if (styleTier === 1 && !usedFallbackStyleRef.current) {
+        styleTier = 2;
+        usedFallbackStyleRef.current = true;
+        map.setStyle(STYLE_OSM_RASTER);
+      }
     };
 
     map.on('load', () => {
@@ -183,12 +196,12 @@ export function LocationPicker({
 
     map.on('error', (event) => {
       console.warn('MapLibre error:', event?.error);
-      if (!styleReady) switchToRasterFallback();
+      if (!styleReady) switchToFallbackStyle();
     });
 
     const fallbackTimer = window.setTimeout(() => {
       if (!styleReady && !map.isStyleLoaded()) {
-        switchToRasterFallback();
+        switchToFallbackStyle();
       }
     }, 5000);
 
@@ -249,7 +262,12 @@ export function LocationPicker({
       return;
     }
 
-    const parsed = parseLocationInput(trimmed);
+    const centerRef = mapRef.current?.getCenter();
+    const parsed = parseLocationInput(
+      trimmed,
+      centerRef ? centerRef.lat : coords.lat,
+      centerRef ? centerRef.lng : coords.lng
+    );
     if (parsed?.kind === 'coords') {
       setSuggestions([]);
       setSearching(false);
@@ -455,18 +473,19 @@ export function LocationPicker({
 
   return (
     <div className="overflow-hidden rounded-2xl border border-[#E2D7C8] bg-[#F9F6F1] shadow-sm">
-      {/* Search & Google Maps URL / coordinate paste bar */}
-      <div className="relative border-b border-[#E2D7C8] bg-white px-3 py-2">
-        <div className="flex items-center gap-2">
-          <Search className="h-4 w-4 shrink-0 text-[#8C6D58]" aria-hidden="true" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search area or paste Google Maps link / coordinates"
-            aria-label="Search location or paste Google Maps link"
-            className="w-full bg-transparent text-xs text-[#442116] placeholder:text-[#9A8B7E] focus:outline-none"
-          />
+      {/* Search & Google Maps / Plus Code paste bar (Admin only) */}
+      {showSearch && (
+        <div className="relative border-b border-[#E2D7C8] bg-white px-3 py-2">
+          <div className="flex items-center gap-2">
+            <Search className="h-4 w-4 shrink-0 text-[#8C6D58]" aria-hidden="true" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={searchPlaceholder}
+              aria-label="Search location or paste Plus Code or Google Maps link"
+              className="w-full bg-transparent text-xs text-[#442116] placeholder:text-[#9A8B7E] focus:outline-none"
+            />
           {searching && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#8C6D58]" aria-hidden="true" />}
           {query && (
             <button
@@ -512,7 +531,8 @@ export function LocationPicker({
             ))}
           </ul>
         )}
-      </div>
+        </div>
+      )}
 
       <div className={`relative w-full overflow-hidden bg-[#EFE8DE] ${heightClass}`}>
         <div ref={containerRef} className="h-full w-full" />

@@ -232,6 +232,8 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
               Baker Location & Delivery Rates
             </h3>
             <LocationPicker
+              showSearch={true}
+              searchPlaceholder="Paste Plus Code, coordinates (lat, lng), or Google Maps link"
               initialLat={draft.baker_lat}
               initialLng={draft.baker_lng}
               onChange={(loc) => {

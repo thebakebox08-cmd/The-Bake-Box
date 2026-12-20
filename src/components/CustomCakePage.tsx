@@ -716,6 +716,7 @@ export function CustomCakePage({
               <div className="space-y-3">
                 {!locationConfirmed ? (
                   <LocationPicker
+                    showSearch={true}
                     initialLat={deliveryLat}
                     initialLng={deliveryLng}
                     fallbackLat={bakerLat}

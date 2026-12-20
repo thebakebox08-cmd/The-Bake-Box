@@ -458,6 +458,11 @@ export function LocationPicker({
   };
 
   const handleConfirm = () => {
+    if (showConfirmButton && !landmark.trim()) {
+      setGpsError('Please enter your House No., Flat, or Landmark so our rider can find you.');
+      return;
+    }
+    setGpsError('');
     const fullAddress = landmark.trim()
       ? addressPreview
         ? `${landmark.trim()}, ${addressPreview}`
@@ -617,17 +622,6 @@ export function LocationPicker({
                       {split.subtitle}
                     </p>
                   )}
-                  <p className="mt-1 font-mono text-[10px] text-[#6E4A3A]">
-                    {coords.lat.toFixed(6)}, {coords.lng.toFixed(6)}{' '}
-                    <a
-                      href={`https://www.google.com/maps/search/?api=1&query=${coords.lat.toFixed(6)},${coords.lng.toFixed(6)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-sans font-semibold underline hover:text-[#442116]"
-                    >
-                      Google Maps
-                    </a>
-                  </p>
                 </>
               );
             })()}
@@ -651,7 +645,7 @@ export function LocationPicker({
           type="text"
           value={landmark}
           onChange={(e) => setLandmark(e.target.value)}
-          placeholder="House No. / Flat / Landmark (optional)"
+          placeholder={showConfirmButton ? 'House No. / Flat / Landmark (required)' : 'House No. / Flat / Landmark (optional)'}
           aria-label="House number or landmark"
           className="w-full rounded-lg border border-[#DFD3C3] bg-white px-3 py-2 text-xs text-[#442116] placeholder:text-[#9A8B7E] focus:border-[#6E4A3A] focus:outline-none"
         />

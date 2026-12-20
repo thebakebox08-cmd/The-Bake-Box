@@ -228,11 +228,13 @@ export async function reverseGeocode(
         features?: Array<{ properties?: Record<string, string> }>;
       };
       const addr =
-        data.address || data.source === 'nominatim'
-          ? formatNominatimReverse(data.address, data.display_name)
-          : data.features?.[0]
-            ? formatPhotonReverse(data.features[0])
-            : '';
+        data.source === 'ola' && data.display_name
+          ? stripPostcode(data.display_name).replace(/,\s*India$/i, '').trim()
+          : data.address || data.source === 'nominatim'
+            ? formatNominatimReverse(data.address, data.display_name)
+            : data.features?.[0]
+              ? formatPhotonReverse(data.features[0])
+              : '';
       if (addr) {
         setCached(reverseCache, key, addr);
         return addr;

@@ -146,8 +146,7 @@ function formatNominatimReverse(addr?: Record<string, string>, fallback?: string
   const area = (addr.suburb || addr.neighbourhood || addr.city_district || addr.residential || '').trim();
   const city = (addr.city || addr.town || addr.village || addr.state_district || '').trim();
   const state = (addr.state || '').trim();
-  const postcode = (addr.postcode || '').trim();
-  const parts = [title, area, city, state, postcode].filter(
+  const parts = [title, area, city, state].filter(
     (v): v is string => typeof v === 'string' && v.length > 0
   );
   const formatted = Array.from(new Set(parts)).join(', ');
@@ -166,7 +165,7 @@ function formatPhotonReverse(feature: {
   };
 }): string {
   const p = feature?.properties ?? {};
-  const parts = [p.street, p.locality, p.district, p.city, p.state, p.postcode]
+  const parts = [p.street, p.locality, p.district, p.city, p.state]
     .filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
   if (parts.length === 0 && typeof p.name === 'string' && p.name.trim()) {
     return p.name.trim();

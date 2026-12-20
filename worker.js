@@ -128,7 +128,7 @@ export default {
     const url = new URL(request.url);
 
     // Force HTTPS at the edge, independent of zone-level settings.
-    if (url.protocol === 'http:') {
+    if (url.protocol === 'http:' && url.hostname !== 'localhost' && url.hostname !== '127.0.0.1') {
       url.protocol = 'https:';
       return Response.redirect(url.toString(), 308);
     }
@@ -459,6 +459,10 @@ function safeOrderRows(rows) {
     total: Number(r.total || 0),
     hasReferencePhoto: Boolean(r.hasReferencePhoto || photoPath),
     ...(photoPath && r.id ? { referencePhotoUrl: `/api/orders/${r.id}/photo` } : {}),
+    delivery_lat: typeof r.delivery_lat === 'number' && Number.isFinite(r.delivery_lat) ? r.delivery_lat : null,
+    delivery_lng: typeof r.delivery_lng === 'number' && Number.isFinite(r.delivery_lng) ? r.delivery_lng : null,
+    delivery_distance_km: typeof r.delivery_distance_km === 'number' && Number.isFinite(r.delivery_distance_km) ? r.delivery_distance_km : null,
+    delivery_fee: Number.isFinite(Number(r.delivery_fee)) && Number(r.delivery_fee) > 0 ? Number(r.delivery_fee) : 0,
   };
 }
 
@@ -1514,9 +1518,8 @@ async function handleGeoReverse(url) {
       city_district: p.district || '',
       city: p.city || '',
       state: p.state || '',
-      postcode: p.postcode || '',
     };
-    const display_name = [p.street, p.locality, p.district, p.city, p.state, p.postcode]
+    const display_name = [p.street, p.locality, p.district, p.city, p.state]
       .filter(Boolean)
       .join(', ') || p.name || '';
     return new Response(JSON.stringify({ source: 'photon', address, display_name }), {

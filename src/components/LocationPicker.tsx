@@ -483,6 +483,65 @@ export function LocationPicker({
 
   return (
     <div className="overflow-hidden rounded-2xl border border-[#E2D7C8] bg-[#F9F6F1] shadow-sm">
+      {/* Search & Google Maps URL / coordinate paste bar */}
+      <div className="relative border-b border-[#E2D7C8] bg-white px-3 py-2">
+        <div className="flex items-center gap-2">
+          <Search className="h-4 w-4 shrink-0 text-[#8C6D58]" aria-hidden="true" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search area or paste Google Maps link / coordinates"
+            aria-label="Search location or paste Google Maps link"
+            className="w-full bg-transparent text-xs text-[#442116] placeholder:text-[#9A8B7E] focus:outline-none"
+          />
+          {searching && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#8C6D58]" aria-hidden="true" />}
+          {query && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setSuggestions([]);
+              }}
+              aria-label="Clear search"
+              className="rounded p-0.5 text-[#8C6D58] hover:bg-[#EFE8DE] hover:text-[#442116]"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        {suggestions.length > 0 && (
+          <ul
+            role="listbox"
+            aria-label="Address suggestions"
+            className="absolute left-0 right-0 top-full z-30 max-h-52 overflow-y-auto border-b border-t border-[#E2D7C8] bg-white shadow-lg"
+          >
+            {suggestions.map((item, idx) => (
+              <li key={`${item.lat}-${item.lng}-${idx}`}>
+                <button
+                  type="button"
+                  onClick={() => handleSelectSuggestion(item)}
+                  className="flex w-full items-start justify-between gap-2 px-3 py-2 text-left text-xs transition hover:bg-[#F9F6F1]"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold text-[#442116]">{item.title}</span>
+                    {item.subtitle && (
+                      <span className="block truncate text-[11px] text-[#6B5E55]">{item.subtitle}</span>
+                    )}
+                  </span>
+                  {typeof item.distanceKm === 'number' && (
+                    <span className="shrink-0 text-[10px] font-medium tabular-nums text-[#8C6D58]">
+                      {item.distanceKm.toFixed(1)} km
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
       <div className={`relative w-full overflow-hidden bg-[#EFE8DE] ${heightClass}`}>
         <div ref={containerRef} className="h-full w-full" />
 

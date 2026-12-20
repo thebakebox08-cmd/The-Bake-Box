@@ -55,6 +55,56 @@ h4,
   outline-offset: 2px;
 }
 
+/* Location picker map controls: warm cream surfaces to match storefront UI */
+.location-map .maplibregl-map {
+  font-family: var(--font-sans);
+}
+
+.location-map .maplibregl-ctrl-group {
+  overflow: hidden;
+  border: 1px solid rgba(226, 215, 200, 0.95);
+  border-radius: 9999px;
+  background: rgba(249, 246, 241, 0.96);
+  box-shadow: 0 4px 14px rgba(68, 33, 22, 0.16);
+  backdrop-filter: blur(4px);
+}
+
+.location-map .maplibregl-ctrl-group button {
+  width: 30px;
+  height: 30px;
+}
+
+.location-map .maplibregl-ctrl-group button + button {
+  border-top-color: rgba(226, 215, 200, 0.85);
+}
+
+.location-map .maplibregl-ctrl-group button:hover {
+  background-color: rgba(239, 232, 222, 0.9);
+}
+
+.location-map .maplibregl-ctrl-bottom-right {
+  margin-bottom: 46px;
+}
+
+.location-map .maplibregl-ctrl-attrib {
+  margin: 0 6px 4px 0;
+  border-radius: 9999px;
+  background: rgba(249, 246, 241, 0.9);
+  box-shadow: 0 2px 8px rgba(68, 33, 22, 0.12);
+  color: #6b5e55;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  backdrop-filter: blur(4px);
+}
+
+.location-map .maplibregl-ctrl-attrib a {
+  color: #5c4a3e;
+}
+
+.location-map .maplibregl-ctrl-attrib-button {
+  background-color: rgba(249, 246, 241, 0.95);
+}
+
 /* Receipt printer: CSS serrated paper edge and stepped thermal feed */
 .receipt-viewport {
   height: var(--receipt-height, auto);

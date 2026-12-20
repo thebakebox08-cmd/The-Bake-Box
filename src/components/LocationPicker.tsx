@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { Check, Crosshair, Loader2, MapPin, Search, X } from 'lucide-react';
 import {
@@ -13,6 +14,7 @@ import {
 } from '../lib/delivery';
 
 const STYLE_PRIMARY = '/api/ola-style.json';
+const MAP_ZOOM = 14.8;
 
 export interface PickedLocation {
   lat: number;
@@ -65,6 +67,7 @@ export function LocationPicker({
   const onChangeRef = useRef(onChange);
   const geocodeTimerRef = useRef<number | null>(null);
   const geocodeAbortRef = useRef<AbortController | null>(null);
+  const geocodeSeqRef = useRef(0);
   const suppressMoveEndRef = useRef(false);
   const searchAbortRef = useRef<AbortController | null>(null);
   const searchTimerRef = useRef<number | null>(null);
@@ -76,6 +79,7 @@ export function LocationPicker({
   const [locating, setLocating] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
   const [gpsError, setGpsError] = useState('');
+  const [gpsHint, setGpsHint] = useState('');
   const [addressPreview, setAddressPreview] = useState('');
   const [coords, setCoords] = useState<{ lat: number; lng: number }>({
     lat:
@@ -124,8 +128,8 @@ export function LocationPicker({
     const fixedLng = Number(lng.toFixed(6));
     setCoords({ lat: fixedLat, lng: fixedLng });
 
+    const geocodeSeq = ++geocodeSeqRef.current;
     if (geocodeTimerRef.current) window.clearTimeout(geocodeTimerRef.current);
-    geocodeAbortRef.current?.abort();
 
     if (presetAddress) {
       setAddressPreview(presetAddress);
@@ -139,7 +143,7 @@ export function LocationPicker({
       const controller = new AbortController();
       geocodeAbortRef.current = controller;
       const addr = await reverseGeocode(fixedLat, fixedLng, controller.signal);
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || geocodeSeq !== geocodeSeqRef.current) return;
       setAddressPreview(addr);
       setGeocoding(false);
       onChangeRef.current({ lat: fixedLat, lng: fixedLng, address: addr });
@@ -150,16 +154,18 @@ export function LocationPicker({
     const el = containerRef.current;
     if (!el || mapRef.current) return;
 
+    maplibregl.setWorkerUrl(new URL(maplibreWorkerUrl, window.location.href).href);
     const map = new maplibregl.Map({
       container: el,
       style: `${window.location.origin}${STYLE_PRIMARY}`,
       center: [coords.lng, coords.lat],
-      zoom: 15,
+      zoom: MAP_ZOOM,
       fadeDuration: 150,
       pitchWithRotate: false,
       dragRotate: false,
       attributionControl: { compact: true },
     });
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     mapRef.current = map;
 
     map.on('error', (event) => {
@@ -169,6 +175,7 @@ export function LocationPicker({
     map.on('movestart', () => {
       setDragging(true);
       setGpsError('');
+      setGpsHint('');
     });
 
     map.on('moveend', () => {
@@ -199,6 +206,7 @@ export function LocationPicker({
       }
       if (geocodeTimerRef.current) window.clearTimeout(geocodeTimerRef.current);
       if (searchTimerRef.current) window.clearTimeout(searchTimerRef.current);
+      geocodeSeqRef.current += 1;
       geocodeAbortRef.current?.abort();
       searchAbortRef.current?.abort();
       userMarkerRef.current?.remove();
@@ -232,6 +240,7 @@ export function LocationPicker({
       setSuggestions([]);
       setSearching(false);
       setGpsError('');
+      setGpsHint('');
       const map = mapRef.current;
       if (map) {
         suppressMoveEndRef.current = true;
@@ -260,6 +269,7 @@ export function LocationPicker({
           return;
         }
         setGpsError('');
+        setGpsHint('');
         const map = mapRef.current;
         if (map) {
           suppressMoveEndRef.current = true;
@@ -303,6 +313,7 @@ export function LocationPicker({
     setSuggestions([]);
     setQuery(item.title);
     setGpsError('');
+    setGpsHint('');
     const map = mapRef.current;
     if (map) {
       suppressMoveEndRef.current = true;
@@ -323,13 +334,14 @@ export function LocationPicker({
     hasExactGpsRef.current = true;
     setLocating(false);
     setGpsError('');
+    setGpsHint('');
     updateUserLocationDot(latitude, longitude);
     const map = mapRef.current;
     if (map) {
       suppressMoveEndRef.current = true;
       map.flyTo({
         center: [longitude, latitude],
-        zoom: 17,
+        zoom: MAP_ZOOM,
         speed: 1.5,
         curve: 1.2,
         essential: true,
@@ -351,6 +363,7 @@ export function LocationPicker({
 
   const handleUseCurrentLocation = () => {
     setGpsError('');
+    setGpsHint('');
     if (typeof window !== 'undefined' && !window.isSecureContext) {
       setGpsError('GPS requires a secure HTTPS connection. Drag the map to place your pin.');
       return;
@@ -375,9 +388,7 @@ export function LocationPicker({
         applyGpsPosition(bestPos);
         const accuracy = bestPos.coords.accuracy;
         if (Number.isFinite(accuracy) && accuracy > 100) {
-          setGpsError(
-            `Approximate location detected (~${Math.round(accuracy)}m). Search your location or drag the pin to your exact spot.`
-          );
+          setGpsHint(`Approx. location ~${Math.round(accuracy)}m · drag pin to refine`);
         }
       } else {
         setGpsError(
@@ -424,6 +435,7 @@ export function LocationPicker({
       return;
     }
     setGpsError('');
+    setGpsHint('');
     const fullAddress = cleanLandmark
       ? addressPreview
         ? `${cleanLandmark}, ${addressPreview}`
@@ -441,8 +453,8 @@ export function LocationPicker({
     <div className="overflow-hidden rounded-2xl border border-[#E2D7C8] bg-[#F9F6F1] shadow-sm">
       {/* Search & Google Maps / Plus Code paste bar (Admin only) */}
       {showSearch && (
-        <div className="relative border-b border-[#E2D7C8] bg-white px-3 py-2">
-          <div className="flex items-center gap-2">
+        <div className="relative border-b border-[#E2D7C8] bg-white px-3 py-2.5">
+          <div className="flex items-center gap-2 rounded-full border border-[#E2D7C8] bg-[#F9F6F1] px-3 py-2 transition focus-within:border-[#6E4A3A] focus-within:bg-white">
             <Search className="h-4 w-4 shrink-0 text-[#8C6D58]" aria-hidden="true" />
             <input
               type="text"
@@ -461,7 +473,7 @@ export function LocationPicker({
                 setSuggestions([]);
               }}
               aria-label="Clear search"
-              className="rounded p-0.5 text-[#8C6D58] hover:bg-[#EFE8DE] hover:text-[#442116]"
+              className="rounded-full p-0.5 text-[#8C6D58] transition hover:bg-[#EFE8DE] hover:text-[#442116]"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -501,10 +513,21 @@ export function LocationPicker({
       )}
 
       <div className={`relative w-full overflow-hidden bg-[#EFE8DE] ${heightClass}`}>
-        <div ref={containerRef} className="h-full w-full" />
+        <div ref={containerRef} className="location-map h-full w-full" />
+
+        {gpsHint && (
+          <div
+            role="status"
+            className="pointer-events-none absolute left-2.5 top-2.5 z-20 inline-flex max-w-[calc(100%-4.75rem)] items-center gap-1.5 rounded-full border border-[#E2D7C8]/90 bg-[#F9F6F1]/95 px-2.5 py-1 text-[10px] font-semibold text-[#5C4A3E] shadow-md backdrop-blur-sm"
+          >
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#8C6D58]" aria-hidden="true" />
+            <span className="truncate">{gpsHint}</span>
+          </div>
+        )}
 
         {/* Fixed center Espresso drop pin + speech bubble */}
-        <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center">
+        <div className="pointer-events-none absolute inset-0 z-10">
+          <div className="absolute bottom-1/2 left-1/2 flex -translate-x-1/2 translate-y-[3px] flex-col items-center">
           <div
             className={`relative mb-2 rounded-lg bg-[#442116] px-3 py-1.5 text-center text-[#F9F6F1] shadow-lg transition-opacity duration-150 ${
               dragging ? 'opacity-0' : 'opacity-100'
@@ -522,30 +545,31 @@ export function LocationPicker({
             />
           </div>
           <div
-            className={`transition-transform duration-200 ease-out ${
+            className={`relative transition-transform duration-200 ease-out ${
               dragging ? '-translate-y-2.5 scale-105' : 'translate-y-0 scale-100'
             }`}
           >
             <MapPin
-              className="h-9 w-9 fill-[#442116] text-[#F9F6F1] drop-shadow-md"
+              className="block h-9 w-9 fill-[#442116] text-[#F9F6F1] drop-shadow-md"
               strokeWidth={1.75}
               aria-hidden="true"
             />
+            <div
+              className={`absolute bottom-0 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-[#442116] transition-all duration-200 ease-out ${
+                dragging ? 'opacity-90 scale-110' : 'opacity-40 scale-75'
+              }`}
+            />
           </div>
-          <div
-            className={`h-1.5 w-1.5 rounded-full bg-[#442116] transition-all duration-200 ease-out ${
-              dragging ? 'opacity-90 scale-110' : 'opacity-40 scale-75'
-            }`}
-          />
+          </div>
         </div>
 
-        {/* Centered floating Use current location pill button */}
+        {/* Floating Use current location pill button */}
         <button
           type="button"
           onClick={handleUseCurrentLocation}
           disabled={locating}
           aria-label="Use current location"
-          className="absolute bottom-8 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-3.5 py-2 text-[11px] font-bold text-[#442116] shadow-lg ring-1 ring-[#442116]/10 transition hover:bg-[#EFE8DE] disabled:opacity-70"
+          className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#E2D7C8]/90 bg-[#F9F6F1]/95 px-3 py-2 text-[11px] font-bold text-[#442116] shadow-md backdrop-blur-sm transition hover:bg-white disabled:opacity-70"
         >
           {locating ? (
             <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />

@@ -225,7 +225,7 @@ export default {
       return handleDistance(url, env);
     }
     if (url.pathname === '/api/ola-style.json' && request.method === 'GET') {
-      return handleOlaStyle(env);
+      return handleOlaStyle(request, env);
     }
     if (url.pathname.startsWith('/api/ola-proxy/') && request.method === 'GET') {
       return handleOlaProxy(url, env);
@@ -1465,13 +1465,25 @@ async function handleGeoReverse(url, env) {
           const comps = Array.isArray(first.address_components) ? first.address_components : [];
           const pick = (...types) =>
             comps.find((c) => Array.isArray(c.types) && types.some((t) => c.types.includes(t)))?.long_name || '';
-          const road = pick('route', 'street_address', 'premise');
+          const road = pick('route', 'street_address');
           const suburb = pick('sublocality_level_1', 'sublocality', 'neighborhood');
           const city = pick('locality', 'administrative_area_level_2');
           const state = pick('administrative_area_level_1');
-          const cleanDisplay = typeof first.formatted_address === 'string'
+          const areaParts = Array.from(new Set([road, suburb, city, state].filter(Boolean)));
+          const areaDisplay = areaParts.join(', ');
+          const distanceMeters = Number(first.distance_meters);
+          const isExactPlace =
+            Number.isFinite(distanceMeters) &&
+            distanceMeters <= 15 &&
+            first?.geometry?.location_type === 'rooftop' &&
+            typeof first.name === 'string' &&
+            first.name.trim().length > 0;
+          const cleanFormatted = typeof first.formatted_address === 'string'
             ? first.formatted_address.replace(/,?\s*\b\d{6}\b/g, '').replace(/\s{2,}/g, ' ').replace(/,\s*$/, '').trim()
-            : [road, suburb, city, state].filter(Boolean).join(', ');
+            : '';
+          const cleanDisplay = isExactPlace
+            ? cleanFormatted || [first.name.trim(), areaDisplay].filter(Boolean).join(', ')
+            : areaDisplay || 'Selected Location';
           return new Response(
             JSON.stringify({
               source: 'ola',
@@ -1550,6 +1562,20 @@ async function handleDistance(url, env) {
     return errorResponse('Invalid coordinates', 400);
   }
 
+  if (originLat === destLat && originLng === destLng) {
+    return new Response(
+      JSON.stringify({ distanceKm: 0, estimated: false, source: 'same-point' }),
+      {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'public, max-age=300',
+          ...SECURITY_HEADERS,
+        },
+      }
+    );
+  }
+
   if (env?.OLA_MAPS_API_KEY) {
     try {
       const olaUrl = `https://api.olamaps.io/routing/v1/directions/basic?origin=${encodeURIComponent(
@@ -1598,14 +1624,455 @@ async function handleDistance(url, env) {
   return errorResponse('Ola routing unavailable', 502);
 }
 
-function rewriteOlaUrls(text) {
-  return text.replace(/https:\/\/api\.olamaps\.io\//g, '/api/ola-proxy/');
+function rewriteOlaUrls(text, origin) {
+  return text.replace(/https:\/\/api\.olamaps\.io\//g, `${origin}/api/ola-proxy/`);
 }
 
-async function handleOlaStyle(env) {
+function tuneOlaStyle(style) {
+  if (!style || !Array.isArray(style.layers)) return style;
+
+  const popSortKey = ['-', ['coalesce', ['get', 'pop'], 0]];
+  const roadWidths = {
+    motorway: {
+      fill: ['interpolate', ['linear'], ['zoom'], 10, 1, 13, 2.8, 15, 8, 16, 10, 18, 27, 20, 74, 22, 200],
+      casing: ['interpolate', ['linear'], ['zoom'], 10, 1.6, 13, 4.6, 15, 10.5, 16, 12.8, 18, 33, 20, 84, 22, 210],
+    },
+    primary: {
+      fill: ['interpolate', ['linear'], ['zoom'], 10, 0.8, 13, 2.4, 15, 7.4, 16, 9.2, 18, 25, 20, 70, 22, 200],
+      casing: ['interpolate', ['linear'], ['zoom'], 10, 1.4, 13, 4.2, 15, 9.8, 16, 12, 18, 31, 20, 80, 22, 210],
+    },
+    primaryLink: {
+      fill: ['interpolate', ['linear'], ['zoom'], 12, 0.5, 15, 5.2, 16, 6.6, 18, 16, 20, 48, 22, 140],
+      casing: ['interpolate', ['linear'], ['zoom'], 12, 1.1, 15, 7.4, 16, 9, 18, 19.5, 20, 55, 22, 150],
+    },
+    secondary: {
+      fill: ['interpolate', ['linear'], ['zoom'], 10, 0.7, 13, 2.1, 15, 5, 16, 6.4, 18, 18, 20, 54, 22, 160],
+      casing: ['interpolate', ['linear'], ['zoom'], 10, 1.6, 13, 3.8, 15, 7.3, 16, 8.8, 18, 21.5, 20, 60, 22, 170],
+    },
+    minor: {
+      fill: ['interpolate', ['linear'], ['zoom'], 12, 0.2, 14, 1.6, 15, 3.6, 16, 5, 18, 9.5, 20, 38, 22, 110],
+      casing: ['interpolate', ['linear'], ['zoom'], 12, 0.8, 14, 3, 15, 5.6, 16, 7.2, 18, 12.5, 20, 44, 22, 120],
+    },
+    service: {
+      fill: ['interpolate', ['linear'], ['zoom'], 13, 0.3, 15, 2.4, 16, 3.4, 18, 6.8, 20, 28, 22, 90],
+      casing: ['interpolate', ['linear'], ['zoom'], 13, 0.8, 15, 4, 16, 5.2, 18, 9, 20, 32, 22, 96],
+    },
+    link: {
+      fill: ['interpolate', ['linear'], ['zoom'], 12, 0.4, 15, 3.6, 16, 5, 18, 14, 20, 44, 22, 130],
+      casing: ['interpolate', ['linear'], ['zoom'], 12, 1, 15, 5.8, 16, 7.2, 18, 17.5, 20, 50, 22, 140],
+    },
+  };
+  const roadColors = {
+    motorway: { fill: '#F6CE74', casing: '#CCA154' },
+    primary: { fill: '#F8D98C', casing: '#D3B067' },
+    primaryLink: { fill: '#F8D98C', casing: '#D3B067' },
+    secondary: { fill: '#FFF7E6', casing: '#D2C2AE' },
+    minor: { fill: '#FFFFFF', casing: '#D7CAB9' },
+    service: { fill: '#FBF8F2', casing: '#DDD2C4' },
+    link: { fill: '#FFFFFF', casing: '#D7CAB9' },
+  };
+  const poiTextColor = [
+    'match', ['get', 'class'],
+    ['bank', 'toll_booth', 'fire_station', 'general', 'police', 'shop', 'atm', 'jewellery_shop', 'office', 'it'], '#5B6F86',
+    ['education', 'universities', 'religion'], '#8F5D3C',
+    ['petrol_pump'], '#3F62C9',
+    ['food', 'bar', 'cafe', 'ice_cream', 'bakery', 'coffee'], '#D9641A',
+    ['mall', 'grocery', 'salon', 'supermarket'], '#A87812',
+    ['nature', 'sport', 'stadium'], '#14804A',
+    ['medical', 'hospitals', 'pharmacy'], '#C93F3F',
+    ['hotel'], '#B83BAA',
+    ['tourism', 'museum', 'film', 'historic', 'theatre', 'attraction'], '#7A45C2',
+    ['parking'], '#3F6FB5',
+    ['beach', 'water_activity', 'aquarium'], '#0E87A3',
+    ['ola_factory'], '#3D2E24',
+    '#4B4036',
+  ];
+
+  style.layers = style.layers.filter((layer) => {
+    if (!layer || typeof layer !== 'object') return false;
+    if (layer.id === '3d_model_data') return false;
+    if (layer.source === 'vectordata' && layer['source-layer'] === '3d_model') return false;
+    return true;
+  });
+
+  for (const layer of style.layers) {
+    const id = layer.id;
+    if (!id || !layer.type) continue;
+
+    if (layer.source === 'openmaptiles' && layer['source-layer'] === 'transportation' && layer.type === 'line') {
+      const isCasing = id.endsWith('_casing') || id.endsWith('-casing');
+      const baseId = id.replace(/^(bridge_|tunnel_)/, '').replace(/(_casing|-casing)$/, '');
+      if (baseId.includes('rail')) {
+        layer.paint = { ...(layer.paint || {}), 'line-color': '#B3A89B', 'line-opacity': 1 };
+        continue;
+      }
+      if (baseId === 'path_pedestrian') {
+        layer.paint = {
+          ...(layer.paint || {}),
+          'line-color': '#D9C9B3',
+          'line-dasharray': [1.6, 1.3],
+          'line-opacity': 1,
+        };
+        continue;
+      }
+      if (baseId.includes('under_construction')) {
+        layer.paint = {
+          ...(layer.paint || {}),
+          'line-color': isCasing ? '#D2C2AE' : '#EADCC8',
+          'line-opacity': 0.95,
+        };
+        continue;
+      }
+      let kind;
+      if (baseId.includes('motorway_link')) kind = 'primaryLink';
+      else if (baseId.includes('motorway')) kind = 'motorway';
+      else if (baseId.includes('trunk_primary') || baseId.includes('primary')) kind = 'primary';
+      else if (baseId.includes('secondary') || baseId.includes('tertiary')) kind = 'secondary';
+      else if (baseId.includes('service') || baseId.includes('track')) kind = 'service';
+      else if (baseId.includes('link')) kind = 'link';
+      else if (baseId.includes('minor') || baseId.includes('street')) kind = 'minor';
+      if (!kind) continue;
+      const colors = roadColors[kind];
+      const widths = roadWidths[kind];
+      layer.paint = {
+        ...(layer.paint || {}),
+        'line-color': isCasing ? colors.casing : colors.fill,
+        'line-width': isCasing ? widths.casing : widths.fill,
+        'line-opacity': 1,
+      };
+      continue;
+    }
+
+    switch (id) {
+      case 'background':
+        layer.paint = { 'background-color': '#F3EFE8' };
+        break;
+      case 'landcover_wood':
+      case 'landcover_grass':
+      case 'park':
+        layer.paint = {
+          ...(layer.paint || {}),
+          'fill-color': '#D9E8CF',
+          'fill-opacity': 1,
+          'fill-outline-color': 'rgba(160, 189, 146, 0.7)',
+        };
+        break;
+      case 'landuse_pitch':
+        layer.paint = {
+          ...(layer.paint || {}),
+          'fill-color': '#CBE1C0',
+          'fill-opacity': 1,
+          'fill-outline-color': 'rgba(150, 184, 138, 0.85)',
+        };
+        break;
+      case 'landuse_stadium':
+        layer.paint = {
+          ...(layer.paint || {}),
+          'fill-color': '#D3E6C9',
+          'fill-opacity': 1,
+          'fill-outline-color': 'rgba(160, 189, 146, 0.8)',
+        };
+        break;
+      case 'landuse_education':
+        layer.paint = {
+          ...(layer.paint || {}),
+          'fill-color': '#EFE3D0',
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0.4, 12, 1],
+          'fill-outline-color': 'rgba(208, 189, 160, 0.6)',
+        };
+        break;
+      case 'landuse_commercial':
+        layer.paint = {
+          ...(layer.paint || {}),
+          'fill-color': '#F7E7D8',
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0.35, 12, 1],
+          'fill-outline-color': 'rgba(255, 255, 255, 0)',
+        };
+        break;
+      case 'landuse_apartments':
+        layer.paint = {
+          ...(layer.paint || {}),
+          'fill-color': '#ECE4D9',
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0.35, 15, 1],
+          'fill-outline-color': 'rgba(200, 188, 173, 0.5)',
+        };
+        break;
+      case 'landuse_quarry':
+        layer.paint = { ...(layer.paint || {}), 'fill-color': '#E8DED2', 'fill-opacity': 1 };
+        break;
+      case 'water':
+        layer.paint = {
+          ...(layer.paint || {}),
+          'fill-color': '#BFDDF0',
+          'fill-outline-color': '#9CC7E0',
+          'fill-antialias': true,
+        };
+        break;
+      case 'waterway_river':
+      case 'waterway_other':
+      case 'waterway_tunnel':
+        layer.paint = { ...(layer.paint || {}), 'line-color': '#B7D9EE', 'line-opacity': 1 };
+        break;
+      case 'building':
+        layer.minzoom = 13;
+        layer.paint = {
+          ...(layer.paint || {}),
+          'fill-color': '#E3DACD',
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13, 0.35, 14, 0.7, 15, 0.95, 16, 1],
+          'fill-outline-color': 'rgba(181, 168, 151, 0.95)',
+          'fill-antialias': true,
+        };
+        break;
+      case 'building-3d':
+        layer.layout = { ...(layer.layout || {}), visibility: 'none' };
+        break;
+      case 'building_name':
+        layer.minzoom = 14;
+        layer.layout = {
+          ...(layer.layout || {}),
+          'text-field': ['get', 'name'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 14, 10.5, 16, 11.5, 18, 12.5],
+          'text-max-width': 8,
+          'text-letter-spacing': 0.01,
+          'text-offset': [0.5, 0.6],
+        };
+        layer.paint = {
+          ...(layer.paint || {}),
+          'text-color': '#7A6A5B',
+          'text-halo-color': '#FFFFFF',
+          'text-halo-width': 1.6,
+          'text-halo-blur': 0.2,
+        };
+        break;
+      case 'water_name_line':
+        layer.layout = {
+          ...(layer.layout || {}),
+          'text-field': ['get', 'name'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 13, 11, 16, 12.5, 18, 14],
+          'text-letter-spacing': 0.02,
+        };
+        layer.paint = {
+          ...(layer.paint || {}),
+          'text-color': '#3F7FA6',
+          'text-halo-color': '#EAF6FD',
+          'text-halo-width': 1.6,
+          'text-halo-blur': 0.2,
+        };
+        break;
+      case 'water_name_point':
+        layer.layout = {
+          ...(layer.layout || {}),
+          'text-field': ['get', 'name'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 14, 11, 17, 12.5],
+        };
+        layer.paint = {
+          ...(layer.paint || {}),
+          'text-color': '#3F7FA6',
+          'text-halo-color': '#EAF6FD',
+          'text-halo-width': 1.6,
+          'text-halo-blur': 0.2,
+        };
+        break;
+      case 'poi':
+      case 'poi_tbt':
+        layer.layout = {
+          ...(layer.layout || {}),
+          'text-field': ['coalesce', ['get', 'name'], ['get', 'shortName']],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10.5, 14, 11.5, 15, 12, 16, 12.5, 18, 14],
+          'text-max-width': 8.5,
+          'text-offset': [0.75, 0.85],
+          'text-padding': 3,
+          'text-optional': true,
+          'icon-optional': true,
+          'symbol-sort-key': popSortKey,
+        };
+        if (id === 'poi') {
+          layer.paint = {
+            ...(layer.paint || {}),
+            'text-color': poiTextColor,
+            'text-halo-color': '#FFFFFF',
+            'text-halo-width': 1.8,
+            'text-halo-blur': 0.2,
+          };
+        }
+        break;
+      case 'ola-pois':
+        layer.layout = { ...(layer.layout || {}), 'text-field': ['get', 'name'] };
+        layer.paint = {
+          ...(layer.paint || {}),
+          'text-halo-color': '#FFFFFF',
+          'text-halo-width': 1.6,
+          'text-halo-blur': 0.2,
+        };
+        break;
+      case 'road_label_motorway':
+      case 'road_label_trunk':
+      case 'road_label_primary':
+        layer.minzoom = 11.5;
+        layer.layout = {
+          ...(layer.layout || {}),
+          'text-size': ['interpolate', ['linear'], ['zoom'], 12, 11, 14, 12, 16, 13.5, 18, 15],
+          'text-letter-spacing': 0.02,
+          'text-transform': 'none',
+          'text-offset': [0, 0],
+          'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 12, 260, 15, 200, 18, 260, 20, 400],
+        };
+        layer.paint = {
+          ...(layer.paint || {}),
+          'text-color': '#3B2C20',
+          'text-halo-color': '#FFFFFF',
+          'text-halo-width': 2,
+          'text-halo-blur': 0.15,
+          'text-opacity': 1,
+        };
+        break;
+      case 'road_label_secondary':
+      case 'road_label_tertiary':
+      case 'road_label_minor':
+      case 'road_label_link':
+        layer.minzoom = id === 'road_label_secondary' ? 12.5 : id === 'road_label_tertiary' ? 13.2 : id === 'road_label_minor' ? 13.5 : 14;
+        if (id === 'road_label_link') layer.filter = ['in', 'class', 'pedestrian', 'path', 'track', 'service'];
+        layer.layout = {
+          ...(layer.layout || {}),
+          'text-field': ['get', 'name'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10.5, 15, 11.8, 17, 13.2, 19, 15],
+          'text-transform': 'none',
+          'text-letter-spacing': 0.01,
+          'text-offset': [0, 0.1],
+          'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 13, 220, 16, 200, 18, 300, 20, 500],
+        };
+        layer.paint = {
+          ...(layer.paint || {}),
+          'text-color': id === 'road_label_link' ? '#6A5B4D' : '#514338',
+          'text-halo-color': '#FFFFFF',
+          'text-halo-width': 1.9,
+          'text-halo-blur': 0.15,
+          'text-opacity': 1,
+        };
+        break;
+      case 'road_shield':
+        layer.layout = {
+          ...(layer.layout || {}),
+          'text-size': ['interpolate', ['linear'], ['zoom'], 10, 9.5, 14, 10.5, 18, 12],
+        };
+        layer.paint = { ...(layer.paint || {}), 'text-color': '#4B3417' };
+        break;
+      case 'place_town':
+        layer.minzoom = 9;
+        layer.maxzoom = 24;
+        layer.filter = ['all', ['==', 'class', 'city'], ['>', 'population', 10000]];
+        layer.layout = {
+          ...(layer.layout || {}),
+          'text-field': ['get', 'name'],
+          'text-font': ['Gentona Semi Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 9, 10, 12, 14, 15, 16.5, 17, 18],
+          'text-transform': 'uppercase',
+          'text-letter-spacing': 0.08,
+          'text-max-width': 8,
+          'text-anchor': 'right',
+          'text-offset': [-0.45, 0],
+          'text-padding': 6,
+        };
+        layer.paint = {
+          ...(layer.paint || {}),
+          'text-color': '#3D2E24',
+          'text-halo-color': '#FFFFFF',
+          'text-halo-width': 2.2,
+          'text-halo-blur': 0.3,
+          'text-opacity': 1,
+        };
+        break;
+      case 'place_locality':
+        layer.minzoom = 11;
+        layer.maxzoom = 24;
+        layer.filter = ['in', 'class', 'locality', 'suburb'];
+        layer.layout = {
+          ...(layer.layout || {}),
+          'text-field': ['get', 'name'],
+          'text-font': ['Gentona Semi Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 11, 11, 14, 13, 16, 14.5, 18, 16],
+          'text-transform': 'uppercase',
+          'text-letter-spacing': 0.06,
+          'text-max-width': 9,
+          'text-padding': 6,
+          'text-line-height': 1.15,
+        };
+        layer.paint = {
+          ...(layer.paint || {}),
+          'text-color': '#5F5045',
+          'text-halo-color': '#FFFFFF',
+          'text-halo-width': 2,
+          'text-halo-blur': 0.3,
+          'text-opacity': 1,
+        };
+        break;
+      case 'place_neighbourhood_quarter-copy':
+        layer.minzoom = 13.5;
+        layer.maxzoom = 24;
+        layer.filter = ['in', 'class', 'neighbourhood', 'quarter', 'suburb'];
+        layer.layout = {
+          ...(layer.layout || {}),
+          'text-field': ['get', 'name'],
+          'text-font': ['Gentona Medium'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 13.5, 11.5, 16, 13, 18, 14.5],
+          'text-letter-spacing': 0.08,
+          'text-max-width': 9,
+          'text-padding': 5,
+        };
+        layer.paint = {
+          ...(layer.paint || {}),
+          'text-color': '#65584D',
+          'text-halo-color': '#FFFFFF',
+          'text-halo-width': 2,
+          'text-halo-blur': 0.25,
+          'text-opacity': 1,
+        };
+        break;
+      case 'place_village':
+        layer.maxzoom = 24;
+        layer.filter = ['in', 'class', 'village', 'hamlet'];
+        layer.layout = {
+          ...(layer.layout || {}),
+          'text-field': ['get', 'name'],
+          'text-font': ['Gentona Medium'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10.5, 15, 13, 17, 14.5],
+        };
+        layer.paint = {
+          ...(layer.paint || {}),
+          'text-color': '#5F5045',
+          'text-halo-color': '#FFFFFF',
+          'text-halo-width': 1.9,
+          'text-halo-blur': 0.25,
+        };
+        break;
+      case 'place_island_islet':
+        layer.filter = ['in', 'class', 'island', 'islet'];
+        layer.paint = {
+          ...(layer.paint || {}),
+          'text-color': '#5F5045',
+          'text-halo-color': '#FFFFFF',
+          'text-halo-width': 1.8,
+        };
+        break;
+      case 'place_city_major_4':
+        layer.filter = ['all', ['==', 'class', 'city'], ['>=', 'population', 300000], ['<', 'population', 1000000]];
+        break;
+      case 'place_city_major_3':
+        layer.filter = ['all', ['==', 'class', 'city'], ['>=', 'population', 1000000], ['<', 'population', 1300000]];
+        break;
+      default:
+        break;
+    }
+  }
+
+  return style;
+}
+
+async function handleOlaStyle(request, env) {
   if (!env?.OLA_MAPS_API_KEY) {
     return errorResponse('Ola Maps not configured', 503);
   }
+  const origin = new URL(request.url).origin;
   try {
     const styleUrl = `https://api.olamaps.io/tiles/vector/v1/styles/default-light-standard/style.json?api_key=${encodeURIComponent(
       env.OLA_MAPS_API_KEY
@@ -1616,7 +2083,12 @@ async function handleOlaStyle(env) {
     });
     if (!res.ok) return errorResponse('Ola style unavailable', 502);
     const rawText = await res.text();
-    const rewritten = rewriteOlaUrls(rawText);
+    let rewritten;
+    try {
+      rewritten = rewriteOlaUrls(JSON.stringify(tuneOlaStyle(JSON.parse(rawText))), origin);
+    } catch {
+      rewritten = rewriteOlaUrls(rawText, origin);
+    }
     return new Response(rewritten, {
       status: 200,
       headers: {
@@ -1651,7 +2123,7 @@ async function handleOlaProxy(url, env) {
     });
     const contentType = res.headers.get('Content-Type') || 'application/octet-stream';
     if (contentType.includes('application/json')) {
-      const bodyText = rewriteOlaUrls(await res.text());
+      const bodyText = rewriteOlaUrls(await res.text(), url.origin);
       return new Response(bodyText, {
         status: res.status,
         headers: {

@@ -158,9 +158,9 @@ export function receiptOrderFromResponse(raw: unknown): ReceiptOrder {
     total,
     hasReferencePhoto: row.hasReferencePhoto === true || Boolean(referencePhotoUrl),
     referencePhotoUrl,
-    delivery_lat: typeof row.delivery_lat === 'number' && Number.isFinite(row.delivery_lat) ? row.delivery_lat : null,
-    delivery_lng: typeof row.delivery_lng === 'number' && Number.isFinite(row.delivery_lng) ? row.delivery_lng : null,
-    delivery_distance_km: typeof row.delivery_distance_km === 'number' && Number.isFinite(row.delivery_distance_km) ? row.delivery_distance_km : null,
+    delivery_lat: row.delivery_lat != null && Number.isFinite(Number(row.delivery_lat)) ? Number(row.delivery_lat) : null,
+    delivery_lng: row.delivery_lng != null && Number.isFinite(Number(row.delivery_lng)) ? Number(row.delivery_lng) : null,
+    delivery_distance_km: row.delivery_distance_km != null && Number.isFinite(Number(row.delivery_distance_km)) ? Number(row.delivery_distance_km) : null,
     delivery_fee: Number.isFinite(Number(row.delivery_fee)) && Number(row.delivery_fee) > 0 ? Number(row.delivery_fee) : 0,
   };
 }

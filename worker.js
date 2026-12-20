@@ -459,9 +459,9 @@ function safeOrderRows(rows) {
     total: Number(r.total || 0),
     hasReferencePhoto: Boolean(r.hasReferencePhoto || photoPath),
     ...(photoPath && r.id ? { referencePhotoUrl: `/api/orders/${r.id}/photo` } : {}),
-    delivery_lat: typeof r.delivery_lat === 'number' && Number.isFinite(r.delivery_lat) ? r.delivery_lat : null,
-    delivery_lng: typeof r.delivery_lng === 'number' && Number.isFinite(r.delivery_lng) ? r.delivery_lng : null,
-    delivery_distance_km: typeof r.delivery_distance_km === 'number' && Number.isFinite(r.delivery_distance_km) ? r.delivery_distance_km : null,
+    delivery_lat: r.delivery_lat != null && Number.isFinite(Number(r.delivery_lat)) ? Number(r.delivery_lat) : null,
+    delivery_lng: r.delivery_lng != null && Number.isFinite(Number(r.delivery_lng)) ? Number(r.delivery_lng) : null,
+    delivery_distance_km: r.delivery_distance_km != null && Number.isFinite(Number(r.delivery_distance_km)) ? Number(r.delivery_distance_km) : null,
     delivery_fee: Number.isFinite(Number(r.delivery_fee)) && Number(r.delivery_fee) > 0 ? Number(r.delivery_fee) : 0,
   };
 }
@@ -1486,7 +1486,13 @@ async function handleGeoReverse(url) {
     if (nomRes.ok) {
       const nomData = await nomRes.json().catch(() => null);
       if (nomData && (nomData.address || nomData.display_name)) {
-        return new Response(JSON.stringify({ source: 'nominatim', ...nomData }), {
+        const cleanAddress = nomData.address && typeof nomData.address === 'object'
+          ? { ...nomData.address, postcode: '' }
+          : nomData.address;
+        const cleanDisplay = typeof nomData.display_name === 'string'
+          ? nomData.display_name.replace(/,?\s*\b\d{6}\b/g, '').replace(/\s{2,}/g, ' ').replace(/,\s*$/, '').trim()
+          : nomData.display_name;
+        return new Response(JSON.stringify({ source: 'nominatim', ...nomData, address: cleanAddress, display_name: cleanDisplay }), {
           status: 200,
           headers: {
             'Content-Type': 'application/json; charset=utf-8',

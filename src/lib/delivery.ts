@@ -131,8 +131,16 @@ export async function fetchEdgeGeo(): Promise<{ lat: number; lng: number; city: 
   }
 }
 
+function stripPostcode(text?: string): string {
+  return (text || '')
+    .replace(/,?\s*\b\d{6}\b/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/,\s*$/, '')
+    .trim();
+}
+
 function formatNominatimReverse(addr?: Record<string, string>, fallback?: string): string {
-  if (!addr || typeof addr !== 'object') return (fallback || '').trim();
+  if (!addr || typeof addr !== 'object') return stripPostcode(fallback);
   const title = (
     addr.road ||
     addr.neighbourhood ||
@@ -150,7 +158,7 @@ function formatNominatimReverse(addr?: Record<string, string>, fallback?: string
     (v): v is string => typeof v === 'string' && v.length > 0
   );
   const formatted = Array.from(new Set(parts)).join(', ');
-  return formatted || (fallback || '').trim();
+  return stripPostcode(formatted) || stripPostcode(fallback);
 }
 
 function formatPhotonReverse(feature: {
@@ -168,9 +176,9 @@ function formatPhotonReverse(feature: {
   const parts = [p.street, p.locality, p.district, p.city, p.state]
     .filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
   if (parts.length === 0 && typeof p.name === 'string' && p.name.trim()) {
-    return p.name.trim();
+    return stripPostcode(p.name);
   }
-  return Array.from(new Set(parts)).join(', ');
+  return stripPostcode(Array.from(new Set(parts)).join(', '));
 }
 
 export async function reverseGeocode(

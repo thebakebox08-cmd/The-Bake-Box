@@ -85,48 +85,25 @@ export async function fetchRoadDistanceKm(
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     // Primary: server-side Ola Maps Directions (shortest route)
-    try {
-      const apiRes = await fetch(
-        `/api/distance?originLat=${encodeURIComponent(bakerLat)}&originLng=${encodeURIComponent(
-          bakerLng
-        )}&destLat=${encodeURIComponent(custLat)}&destLng=${encodeURIComponent(custLng)}`,
-        { headers: { Accept: 'application/json' }, signal: controller.signal }
-      );
-      if (apiRes.ok) {
-        const apiData = (await apiRes.json()) as { distanceKm?: unknown; estimated?: boolean };
-        const km = Number(apiData?.distanceKm);
-        if (Number.isFinite(km) && km >= 0 && !apiData?.estimated) {
-          const result: RoadDistanceResult = {
-            distanceKm: Number(km.toFixed(2)),
-            estimated: false,
-          };
-          setCached(distanceCache, cacheKey, result);
-          return result;
-        }
+    const apiRes = await fetch(
+      `/api/distance?originLat=${encodeURIComponent(bakerLat)}&originLng=${encodeURIComponent(
+        bakerLng
+      )}&destLat=${encodeURIComponent(custLat)}&destLng=${encodeURIComponent(custLng)}`,
+      { headers: { Accept: 'application/json' }, signal: controller.signal }
+    );
+    if (apiRes.ok) {
+      const apiData = (await apiRes.json()) as { distanceKm?: unknown; estimated?: boolean };
+      const km = Number(apiData?.distanceKm);
+      if (Number.isFinite(km) && km >= 0 && !apiData?.estimated) {
+        const result: RoadDistanceResult = {
+          distanceKm: Number(km.toFixed(2)),
+          estimated: false,
+        };
+        setCached(distanceCache, cacheKey, result);
+        return result;
       }
-    } catch {
-      // Fall through to OSRM
     }
-
-    const url = `https://router.project-osrm.org/route/v1/driving/${bakerLng},${bakerLat};${custLng},${custLat}?overview=false&alternatives=true`;
-    const res = await fetch(url, { signal: controller.signal });
-    if (!res.ok) throw new Error(`OSRM status ${res.status}`);
-    const data = (await res.json()) as {
-      routes?: Array<{ distance?: number }>;
-    };
-    const validMeters = (Array.isArray(data?.routes) ? data.routes : [])
-      .map((r) => r?.distance)
-      .filter((m): m is number => typeof m === 'number' && Number.isFinite(m) && m >= 0);
-    if (validMeters.length === 0) {
-      throw new Error('OSRM distance missing');
-    }
-    const shortestMeters = Math.min(...validMeters);
-    const result: RoadDistanceResult = {
-      distanceKm: Number((shortestMeters / 1000).toFixed(2)),
-      estimated: false,
-    };
-    setCached(distanceCache, cacheKey, result);
-    return result;
+    throw new Error('Ola routing unavailable');
   } catch {
     const straight = haversineKm(bakerLat, bakerLng, custLat, custLng);
     return {
@@ -163,48 +140,6 @@ function stripPostcode(text?: string): string {
     .trim();
 }
 
-function formatNominatimReverse(addr?: Record<string, string>, fallback?: string): string {
-  if (!addr || typeof addr !== 'object') return stripPostcode(fallback);
-  const title = (
-    addr.road ||
-    addr.neighbourhood ||
-    addr.suburb ||
-    addr.residential ||
-    addr.village ||
-    addr.town ||
-    addr.city_district ||
-    ''
-  ).trim();
-  const area = (addr.suburb || addr.neighbourhood || addr.city_district || addr.residential || '').trim();
-  const city = (addr.city || addr.town || addr.village || addr.state_district || '').trim();
-  const state = (addr.state || '').trim();
-  const parts = [title, area, city, state].filter(
-    (v): v is string => typeof v === 'string' && v.length > 0
-  );
-  const formatted = Array.from(new Set(parts)).join(', ');
-  return stripPostcode(formatted) || stripPostcode(fallback);
-}
-
-function formatPhotonReverse(feature: {
-  properties?: {
-    name?: string;
-    street?: string;
-    locality?: string;
-    district?: string;
-    city?: string;
-    state?: string;
-    postcode?: string;
-  };
-}): string {
-  const p = feature?.properties ?? {};
-  const parts = [p.street, p.locality, p.district, p.city, p.state]
-    .filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
-  if (parts.length === 0 && typeof p.name === 'string' && p.name.trim()) {
-    return stripPostcode(p.name);
-  }
-  return stripPostcode(Array.from(new Set(parts)).join(', '));
-}
-
 export async function reverseGeocode(
   lat: number,
   lng: number,
@@ -214,53 +149,19 @@ export async function reverseGeocode(
   const cached = getCached(reverseCache, key);
   if (cached) return cached;
 
-  // Primary: proxied Nominatim /reverse (Photon fallback on Worker, edge-cached 300s)
   try {
     const res = await fetch(
       `/api/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`,
       { headers: { Accept: 'application/json' }, signal }
     );
-    if (res.ok) {
-      const data = (await res.json()) as {
-        source?: string;
-        address?: Record<string, string>;
-        display_name?: string;
-        features?: Array<{ properties?: Record<string, string> }>;
-      };
-      const addr =
-        data.source === 'ola' && data.display_name
-          ? stripPostcode(data.display_name).replace(/,\s*India$/i, '').trim()
-          : data.address || data.source === 'nominatim'
-            ? formatNominatimReverse(data.address, data.display_name)
-            : data.features?.[0]
-              ? formatPhotonReverse(data.features[0])
-              : '';
-      if (addr) {
-        setCached(reverseCache, key, addr);
-        return addr;
-      }
-    }
-  } catch (err) {
-    if ((err as { name?: string })?.name === 'AbortError') return '';
-  }
-
-  // Fallback: direct Nominatim /reverse
-  try {
-    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
-      lat
-    )}&lon=${encodeURIComponent(lng)}&zoom=18&addressdetails=1&accept-language=en`;
-    const res = await fetch(url, {
-      headers: { Accept: 'application/json' },
-      signal,
-    });
     if (!res.ok) return '';
-    const data = (await res.json()) as {
-      address?: Record<string, string>;
-      display_name?: string;
-    };
-    const addr = formatNominatimReverse(data?.address, data?.display_name);
-    if (addr) setCached(reverseCache, key, addr);
-    return addr;
+    const data = (await res.json()) as { display_name?: string };
+    const addr = stripPostcode(data.display_name).replace(/,\s*India$/i, '').trim();
+    if (addr) {
+      setCached(reverseCache, key, addr);
+      return addr;
+    }
+    return '';
   } catch {
     return '';
   }
@@ -344,7 +245,7 @@ export async function searchAddresses(
   const cached = getCached(searchCache, cacheKey);
   if (cached) return cached;
 
-  // Primary: proxied Photon (zoom=14, location_bias_scale=0.1, edge-cached 300s)
+  // Ola Maps Autocomplete via Worker proxy (edge-cached 300s)
   try {
     const proxyUrl = `/api/search?q=${encodeURIComponent(trimmed)}&lat=${encodeURIComponent(
       biasLat
@@ -353,68 +254,11 @@ export async function searchAddresses(
       headers: { Accept: 'application/json' },
       signal,
     });
-    if (res.ok) {
-      const data = (await res.json()) as { features?: Parameters<typeof parsePhotonFeatures>[0] };
-      const parsed = parsePhotonFeatures(data.features ?? []);
-      const sorted = dedupeAndSortSuggestions(parsed, biasLat, biasLng);
-      setCached(searchCache, cacheKey, sorted);
-      return sorted;
-    }
-  } catch (err) {
-    if ((err as { name?: string })?.name === 'AbortError') return [];
-  }
-
-  // Fallback: direct Photon with zoom=14&location_bias_scale=0.1
-  try {
-    const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(
-      trimmed
-    )}&lat=${encodeURIComponent(biasLat)}&lon=${encodeURIComponent(
-      biasLng
-    )}&zoom=14&location_bias_scale=0.1&limit=8&lang=en`;
-    const res = await fetch(photonUrl, {
-      headers: { Accept: 'application/json' },
-      signal,
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { features?: Parameters<typeof parsePhotonFeatures>[0] };
-      const parsed = parsePhotonFeatures(data.features ?? []);
-      const sorted = dedupeAndSortSuggestions(parsed, biasLat, biasLng);
-      setCached(searchCache, cacheKey, sorted);
-      return sorted;
-    }
-  } catch (err) {
-    if ((err as { name?: string })?.name === 'AbortError') return [];
-  }
-
-  // Final fallback: Nominatim biased around biasLat/biasLng
-  try {
-    const viewbox = `${biasLng - 0.25},${biasLat + 0.25},${biasLng + 0.25},${biasLat - 0.25}`;
-    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&countrycodes=in&viewbox=${encodeURIComponent(
-      viewbox
-    )}&bounded=0&q=${encodeURIComponent(trimmed)}`;
-    const res = await fetch(url, {
-      headers: { Accept: 'application/json' },
-      signal,
-    });
     if (!res.ok) return [];
-    const data = (await res.json()) as Array<{
-      display_name?: string;
-      lat?: string;
-      lon?: string;
-    }>;
-    if (!Array.isArray(data)) return [];
-    const parsed: AddressSuggestion[] = data
-      .map((item) => {
-        const displayName = typeof item.display_name === 'string' ? item.display_name.trim() : '';
-        const lat = Number(item.lat);
-        const lng = Number(item.lon);
-        if (!displayName || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-        const { title, subtitle } = splitAddress(displayName);
-        return { lat, lng, title, subtitle, displayName };
-      })
-      .filter((x): x is AddressSuggestion => Boolean(x));
+    const data = (await res.json()) as { features?: Parameters<typeof parsePhotonFeatures>[0] };
+    const parsed = parsePhotonFeatures(data.features ?? []);
     const sorted = dedupeAndSortSuggestions(parsed, biasLat, biasLng);
-    if (sorted.length > 0) setCached(searchCache, cacheKey, sorted);
+    setCached(searchCache, cacheKey, sorted);
     return sorted;
   } catch {
     return [];

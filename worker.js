@@ -48,7 +48,7 @@ const SECURITY_HEADERS = {
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Permissions-Policy': 'geolocation=(self)',
   'Content-Security-Policy':
-    "default-src 'none'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https: https://api.olamaps.io https://tiles.openfreemap.org https://tile.openstreetmap.org; connect-src 'self' blob: https://*.supabase.co wss://*.supabase.co https://*.storage.supabase.com https://api.olamaps.io https://tiles.openfreemap.org https://tile.openstreetmap.org https://router.project-osrm.org https://nominatim.openstreetmap.org https://photon.komoot.io; worker-src 'self' blob:; child-src 'self' blob:; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self' https://wa.me https://api.whatsapp.com https://web.whatsapp.com; upgrade-insecure-requests",
+    "default-src 'none'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https: https://api.olamaps.io; connect-src 'self' blob: https://*.supabase.co wss://*.supabase.co https://*.storage.supabase.com https://api.olamaps.io; worker-src 'self' blob:; child-src 'self' blob:; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self' https://wa.me https://api.whatsapp.com https://web.whatsapp.com; upgrade-insecure-requests",
 };
 
 function escapeHtml(value) {
@@ -1363,162 +1363,72 @@ async function handleAdminCustomerDataExport(request, env) {
 
 async function handleGeoSearch(url, env) {
   const q = (url.searchParams.get('q') || '').trim();
+  if (q.length < 2) return jsonResponse({ type: 'FeatureCollection', features: [] });
+  if (!env?.OLA_MAPS_API_KEY) {
+    return errorResponse('Ola Maps not configured', 503);
+  }
   const latParam = url.searchParams.get('lat');
   const lonParam = url.searchParams.get('lon');
   const parsedLat = latParam !== null && latParam.trim() !== '' ? Number(latParam) : NaN;
   const parsedLon = lonParam !== null && lonParam.trim() !== '' ? Number(lonParam) : NaN;
+  const anchorLat = Number.isFinite(parsedLat) ? parsedLat : 27.4728;
+  const anchorLon = Number.isFinite(parsedLon) ? parsedLon : 94.912;
 
-  // Primary: Ola Maps Places Autocomplete (server-side API key)
-  if (env?.OLA_MAPS_API_KEY && q.length >= 2) {
-    try {
-      const anchorLat = Number.isFinite(parsedLat) ? parsedLat : 27.4728;
-      const anchorLon = Number.isFinite(parsedLon) ? parsedLon : 94.912;
-      const olaUrl = `https://api.olamaps.io/places/v1/autocomplete?input=${encodeURIComponent(
-        q
-      )}&location=${encodeURIComponent(`${anchorLat},${anchorLon}`)}&radius=50000&api_key=${encodeURIComponent(
-        env.OLA_MAPS_API_KEY
-      )}`;
-      const olaRes = await fetch(olaUrl, {
-        headers: { Accept: 'application/json', 'X-Request-Id': crypto.randomUUID() },
-        cf: { cacheTtl: 300, cacheEverything: true },
-      });
-      if (olaRes.ok) {
-        const olaData = await olaRes.json().catch(() => null);
-        const preds = Array.isArray(olaData?.predictions) ? olaData.predictions : [];
-        const features = preds
-          .map((p) => {
-            const loc = p?.geometry?.location;
-            const pLat = Number(loc?.lat);
-            const pLng = Number(loc?.lng);
-            if (!Number.isFinite(pLat) || !Number.isFinite(pLng)) return null;
-            const mainText = p?.structured_formatting?.main_text || p?.description?.split(',')[0] || '';
-            const secondaryText = p?.structured_formatting?.secondary_text || '';
-            return {
-              type: 'Feature',
-              geometry: { type: 'Point', coordinates: [pLng, pLat] },
-              properties: {
-                countrycode: 'IN',
-                name: mainText,
-                street: secondaryText,
-                locality: '',
-                district: '',
-                city: '',
-                state: '',
-              },
-            };
-          })
-          .filter(Boolean);
-        if (features.length > 0) {
-          return new Response(JSON.stringify({ type: 'FeatureCollection', features: features.slice(0, 6) }), {
-            status: 200,
-            headers: {
-              'Content-Type': 'application/json; charset=utf-8',
-              'Cache-Control': 'public, max-age=300',
-              ...SECURITY_HEADERS,
-            },
-          });
-        }
-      }
-    } catch {
-      // Fall through to Photon/Nominatim
-    }
-  }
-  const lat = Number.isFinite(parsedLat) ? parsedLat : 27.4728;
-  const lon = Number.isFinite(parsedLon) ? parsedLon : 94.912;
-  if (q.length < 2) return jsonResponse({ features: [] });
-
-  const headers = { Accept: 'application/json', 'User-Agent': 'TheBakeBox/1.0' };
-  const isIndia = (f) => {
-    const cc = f?.properties?.countrycode;
-    return !cc || String(cc).toUpperCase() === 'IN';
+  const distSq = (f) => {
+    const c = f?.geometry?.coordinates;
+    if (!Array.isArray(c) || c.length < 2) return Infinity;
+    const dLon = (c[0] - anchorLon) * Math.cos((anchorLat * Math.PI) / 180);
+    const dLat = c[1] - anchorLat;
+    return dLat * dLat + dLon * dLon;
   };
-  const isStrictIndia = (f) => String(f?.properties?.countrycode || '').toUpperCase() === 'IN';
-  const pushUnique = (target, feature) => {
-    const id = feature?.properties?.osm_id;
-    const coords = feature?.geometry?.coordinates;
-    if (id != null && target.some((m) => m?.properties?.osm_id === id)) return;
-    if (Array.isArray(coords) && coords.length >= 2) {
-      const [lng, lt] = coords;
-      if (
-        target.some((m) => {
-          const mc = m?.geometry?.coordinates;
-          return Array.isArray(mc) && Math.abs(mc[0] - lng) < 0.0005 && Math.abs(mc[1] - lt) < 0.0005;
-        })
-      ) {
-        return;
-      }
-    }
-    target.push(feature);
+
+  const fetchOlaAutocomplete = async (strict) => {
+    const params = new URLSearchParams({
+      input: q,
+      location: `${anchorLat},${anchorLon}`,
+      radius: strict ? '25000' : '50000',
+      api_key: env.OLA_MAPS_API_KEY,
+    });
+    if (strict) params.set('strictbounds', 'true');
+    const olaRes = await fetch(`https://api.olamaps.io/places/v1/autocomplete?${params.toString()}`, {
+      headers: { Accept: 'application/json', 'X-Request-Id': crypto.randomUUID() },
+      cf: { cacheTtl: 300, cacheEverything: true },
+    });
+    if (!olaRes.ok) return [];
+    const olaData = await olaRes.json().catch(() => null);
+    const preds = Array.isArray(olaData?.predictions) ? olaData.predictions : [];
+    return preds
+      .map((p) => {
+        const loc = p?.geometry?.location;
+        const pLat = Number(loc?.lat);
+        const pLng = Number(loc?.lng);
+        if (!Number.isFinite(pLat) || !Number.isFinite(pLng)) return null;
+        const mainText = p?.structured_formatting?.main_text || p?.description?.split(',')[0] || '';
+        const secondaryText = p?.structured_formatting?.secondary_text || '';
+        return {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [pLng, pLat] },
+          properties: {
+            countrycode: 'IN',
+            name: mainText,
+            street: secondaryText,
+            locality: '',
+            district: '',
+            city: '',
+            state: '',
+          },
+        };
+      })
+      .filter(Boolean);
   };
 
   try {
-    // Tier 1: local ~60 km bbox around user's search anchor via Photon
-    const minLon = (lon - 0.6).toFixed(4);
-    const minLat = (lat - 0.55).toFixed(4);
-    const maxLon = (lon + 0.6).toFixed(4);
-    const maxLat = (lat + 0.55).toFixed(4);
-    const tier1Url = `https://photon.komoot.io/api/?q=${encodeURIComponent(
-      q
-    )}&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(
-      lon
-    )}&bbox=${minLon},${minLat},${maxLon},${maxLat}&zoom=14&location_bias_scale=0.05&limit=8&lang=en`;
-
-    const tier1Res = await fetch(tier1Url, {
-      headers,
-      cf: { cacheTtl: 300, cacheEverything: true },
-    });
-    const tier1Data = tier1Res.ok ? await tier1Res.json().catch(() => ({})) : {};
-    const merged = [];
-    for (const f of Array.isArray(tier1Data.features) ? tier1Data.features.filter(isIndia) : []) {
-      pushUnique(merged, f);
+    let features = await fetchOlaAutocomplete(true);
+    if (features.length === 0) {
+      features = await fetchOlaAutocomplete(false);
     }
-
-    // Tier 2: local Nominatim fallback inside the same viewbox if Tier 1 returns < 2 results
-    if (merged.length < 2) {
-      const viewbox = `${minLon},${maxLat},${maxLon},${minLat}`;
-      const tier2Url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&q=${encodeURIComponent(
-        q
-      )}&countrycodes=in&viewbox=${viewbox}&bounded=1&limit=6`;
-      const tier2Res = await fetch(tier2Url, {
-        headers,
-        cf: { cacheTtl: 300, cacheEverything: true },
-      });
-      const tier2Data = tier2Res.ok ? await tier2Res.json().catch(() => []) : [];
-      if (Array.isArray(tier2Data)) {
-        for (const item of tier2Data) {
-          const itemLat = Number(item?.lat);
-          const itemLon = Number(item?.lon);
-          if (!Number.isFinite(itemLat) || !Number.isFinite(itemLon)) continue;
-          const addr = item?.address || {};
-          pushUnique(merged, {
-            type: 'Feature',
-            geometry: { type: 'Point', coordinates: [itemLon, itemLat] },
-            properties: {
-              osm_id: item?.osm_id,
-              countrycode: 'IN',
-              name: item?.name || (item?.display_name || '').split(',')[0] || '',
-              street: addr.road || addr.street || '',
-              locality: addr.suburb || addr.neighbourhood || addr.quarter || '',
-              district: addr.state_district || addr.county || '',
-              city: addr.city || addr.town || addr.village || '',
-              state: addr.state || '',
-            },
-          });
-        }
-      }
-    }
-
-    // Sort closest-first relative to (lat, lon)
-    const distSq = (f) => {
-      const c = f?.geometry?.coordinates;
-      if (!Array.isArray(c) || c.length < 2) return Infinity;
-      const dLon = (c[0] - lon) * Math.cos((lat * Math.PI) / 180);
-      const dLat = c[1] - lat;
-      return dLat * dLat + dLon * dLon;
-    };
-    merged.sort((a, b) => distSq(a) - distSq(b));
-
-    return new Response(JSON.stringify({ type: 'FeatureCollection', features: merged.slice(0, 6) }), {
+    features.sort((a, b) => distSq(a) - distSq(b));
+    return new Response(JSON.stringify({ type: 'FeatureCollection', features: features.slice(0, 6) }), {
       status: 200,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
@@ -1583,73 +1493,7 @@ async function handleGeoReverse(url, env) {
       // Fall through to Nominatim/Photon
     }
   }
-
-  const headers = { Accept: 'application/json', 'User-Agent': 'TheBakeBox/1.0' };
-  const nominatimUrl = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
-    lat
-  )}&lon=${encodeURIComponent(lon)}&zoom=18&addressdetails=1&accept-language=en`;
-
-  try {
-    const nomRes = await fetch(nominatimUrl, {
-      headers,
-      cf: { cacheTtl: 300, cacheEverything: true },
-    });
-    if (nomRes.ok) {
-      const nomData = await nomRes.json().catch(() => null);
-      if (nomData && (nomData.address || nomData.display_name)) {
-        const cleanAddress = nomData.address && typeof nomData.address === 'object'
-          ? { ...nomData.address, postcode: '' }
-          : nomData.address;
-        const cleanDisplay = typeof nomData.display_name === 'string'
-          ? nomData.display_name.replace(/,?\s*\b\d{6}\b/g, '').replace(/\s{2,}/g, ' ').replace(/,\s*$/, '').trim()
-          : nomData.display_name;
-        return new Response(JSON.stringify({ source: 'nominatim', ...nomData, address: cleanAddress, display_name: cleanDisplay }), {
-          status: 200,
-          headers: {
-            'Content-Type': 'application/json; charset=utf-8',
-            'Cache-Control': 'public, max-age=300',
-            ...SECURITY_HEADERS,
-          },
-        });
-      }
-    }
-  } catch {
-    // fall through to Photon fallback
-  }
-
-  const photonUrl = `https://photon.komoot.io/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(
-    lon
-  )}&lang=en`;
-
-  try {
-    const res = await fetch(photonUrl, {
-      headers,
-      cf: { cacheTtl: 300, cacheEverything: true },
-    });
-    if (!res.ok) return errorResponse('Reverse geocode unavailable', 502);
-    const data = await res.json().catch(() => null);
-    const p = data?.features?.[0]?.properties || {};
-    const address = {
-      road: p.street || '',
-      suburb: p.locality || '',
-      city_district: p.district || '',
-      city: p.city || '',
-      state: p.state || '',
-    };
-    const display_name = [p.street, p.locality, p.district, p.city, p.state]
-      .filter(Boolean)
-      .join(', ') || p.name || '';
-    return new Response(JSON.stringify({ source: 'photon', address, display_name }), {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': 'public, max-age=300',
-        ...SECURITY_HEADERS,
-      },
-    });
-  } catch {
-    return errorResponse('Reverse geocode unavailable', 502);
-  }
+  return errorResponse('Reverse geocode unavailable', 502);
 }
 
 async function handleResolveMapUrl(url) {

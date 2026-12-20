@@ -41,6 +41,7 @@ export function CartDrawer({
   const [calcBusy, setCalcBusy] = useState(false);
   const [locationConfirmed, setLocationConfirmed] = useState(false);
   const [confirmedAddress, setConfirmedAddress] = useState('');
+  const [confirmedLandmark, setConfirmedLandmark] = useState('');
 
   const hasBakerLocation = true;
   const bakerLat =
@@ -123,6 +124,10 @@ export function CartDrawer({
       setError('Please tap "Confirm Location" on the map before placing your delivery order.');
       return;
     }
+    if (fulfillment === 'Home Delivery' && confirmedLandmark.trim().length < 3) {
+      setError('Please enter your House No., Flat, or Landmark (at least 3 characters) and confirm your location.');
+      return;
+    }
     if (fulfillment === 'Home Delivery' && calcBusy) {
       setError('Calculating delivery fee — please wait a moment and try again.');
       return;
@@ -139,6 +144,7 @@ export function CartDrawer({
     setDeliveryFee(0);
     setLocationConfirmed(false);
     setConfirmedAddress('');
+    setConfirmedLandmark('');
   };
 
   return (
@@ -362,6 +368,7 @@ export function CartDrawer({
                           setDeliveryLat(loc.lat);
                           setDeliveryLng(loc.lng);
                           setConfirmedAddress(loc.address);
+                          setConfirmedLandmark(loc.landmark ?? '');
                           if (loc.address) {
                             setAddress(loc.address);
                           }

@@ -105,6 +105,7 @@ export function CustomCakePage({
   const [deliveryFee, setDeliveryFee] = useState(0);
   const [calcBusy, setCalcBusy] = useState(false);
   const [locationConfirmed, setLocationConfirmed] = useState(false);
+  const [confirmedLandmark, setConfirmedLandmark] = useState('');
 
   const bakerLat =
     typeof settings.baker_lat === 'number' && Number.isFinite(settings.baker_lat)
@@ -305,6 +306,10 @@ export function CustomCakePage({
       setFormError('Please tap "Confirm Location" on the map before placing your delivery order.');
       return;
     }
+    if (fulfillment === 'Home Delivery' && confirmedLandmark.trim().length < 3) {
+      setFormError('Please enter your House No., Flat, or Landmark (at least 3 characters) and confirm your location.');
+      return;
+    }
     if (fulfillment === 'Home Delivery' && calcBusy) {
       setFormError('Calculating delivery fee — please wait a moment and try again.');
       return;
@@ -356,6 +361,7 @@ export function CustomCakePage({
     setDeliveryDistanceKm(null);
     setDeliveryFee(0);
     setLocationConfirmed(false);
+    setConfirmedLandmark('');
     
     setPicturePreview('');
     setPictureFile(null);
@@ -737,6 +743,7 @@ export function CustomCakePage({
                     onConfirm={(loc) => {
                       setDeliveryLat(loc.lat);
                       setDeliveryLng(loc.lng);
+                      setConfirmedLandmark(loc.landmark ?? '');
                       if (loc.address) setDeliveryAddress(loc.address);
                       setLocationConfirmed(true);
                       setFormError('');

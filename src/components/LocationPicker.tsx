@@ -13,24 +13,12 @@ import {
 } from '../lib/delivery';
 
 const STYLE_PRIMARY = '/api/ola-style.json';
-const STYLE_OPENFREEMAP = 'https://tiles.openfreemap.org/styles/liberty';
-const STYLE_OSM_RASTER: maplibregl.StyleSpecification = {
-  version: 8,
-  sources: {
-    osm: {
-      type: 'raster',
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-      tileSize: 256,
-      attribution: '&copy; OpenStreetMap contributors',
-    },
-  },
-  layers: [{ id: 'osm-raster', type: 'raster', source: 'osm' }],
-};
 
 export interface PickedLocation {
   lat: number;
   lng: number;
   address: string;
+  landmark?: string;
 }
 
 interface LocationPickerProps {
@@ -80,7 +68,6 @@ export function LocationPicker({
   const suppressMoveEndRef = useRef(false);
   const searchAbortRef = useRef<AbortController | null>(null);
   const searchTimerRef = useRef<number | null>(null);
-  const usedFallbackStyleRef = useRef(false);
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
   const userCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
   const hasExactGpsRef = useRef(false);
@@ -165,7 +152,7 @@ export function LocationPicker({
 
     const map = new maplibregl.Map({
       container: el,
-      style: STYLE_PRIMARY,
+      style: `${window.location.origin}${STYLE_PRIMARY}`,
       center: [coords.lng, coords.lat],
       zoom: 15,
       fadeDuration: 150,
@@ -175,35 +162,9 @@ export function LocationPicker({
     });
     mapRef.current = map;
 
-    let styleReady = false;
-    let styleTier = 0;
-    const switchToFallbackStyle = () => {
-      if (styleTier === 0) {
-        styleTier = 1;
-        map.setStyle(STYLE_OPENFREEMAP);
-        return;
-      }
-      if (styleTier === 1 && !usedFallbackStyleRef.current) {
-        styleTier = 2;
-        usedFallbackStyleRef.current = true;
-        map.setStyle(STYLE_OSM_RASTER);
-      }
-    };
-
-    map.on('load', () => {
-      styleReady = true;
-    });
-
     map.on('error', (event) => {
       console.warn('MapLibre error:', event?.error);
-      if (!styleReady) switchToFallbackStyle();
     });
-
-    const fallbackTimer = window.setTimeout(() => {
-      if (!styleReady && !map.isStyleLoaded()) {
-        switchToFallbackStyle();
-      }
-    }, 5000);
 
     map.on('movestart', () => {
       setDragging(true);
@@ -242,7 +203,6 @@ export function LocationPicker({
       searchAbortRef.current?.abort();
       userMarkerRef.current?.remove();
       userMarkerRef.current = null;
-      window.clearTimeout(fallbackTimer);
       window.clearTimeout(t1);
       window.clearTimeout(t2);
       ro.disconnect();
@@ -414,9 +374,9 @@ export function LocationPicker({
       if (bestPos) {
         applyGpsPosition(bestPos);
         const accuracy = bestPos.coords.accuracy;
-        if (Number.isFinite(accuracy) && accuracy > 150) {
+        if (Number.isFinite(accuracy) && accuracy > 100) {
           setGpsError(
-            `Approximate location detected (~${Math.round(accuracy)}m). Drag the pin to your exact spot or paste a Google Maps link.`
+            `Approximate location detected (~${Math.round(accuracy)}m). Search your location or drag the pin to your exact spot.`
           );
         }
       } else {
@@ -458,17 +418,18 @@ export function LocationPicker({
   };
 
   const handleConfirm = () => {
-    if (showConfirmButton && !landmark.trim()) {
-      setGpsError('Please enter your House No., Flat, or Landmark so our rider can find you.');
+    const cleanLandmark = landmark.trim();
+    if (showConfirmButton && cleanLandmark.length < 3) {
+      setGpsError('Please enter your House No., Flat, or Landmark (at least 3 characters) so our rider can find you.');
       return;
     }
     setGpsError('');
-    const fullAddress = landmark.trim()
+    const fullAddress = cleanLandmark
       ? addressPreview
-        ? `${landmark.trim()}, ${addressPreview}`
-        : landmark.trim()
+        ? `${cleanLandmark}, ${addressPreview}`
+        : cleanLandmark
       : addressPreview;
-    onConfirm?.({ lat: coords.lat, lng: coords.lng, address: fullAddress });
+    onConfirm?.({ lat: coords.lat, lng: coords.lng, address: fullAddress, landmark: cleanLandmark });
     onChangeRef.current({ lat: coords.lat, lng: coords.lng, address: addressPreview });
     setConfirmedFlash(true);
     window.setTimeout(() => setConfirmedFlash(false), 1400);
@@ -644,7 +605,10 @@ export function LocationPicker({
         <input
           type="text"
           value={landmark}
-          onChange={(e) => setLandmark(e.target.value)}
+          onChange={(e) => {
+            setLandmark(e.target.value);
+            if (gpsError) setGpsError('');
+          }}
           placeholder={showConfirmButton ? 'House No. / Flat / Landmark (required)' : 'House No. / Flat / Landmark (optional)'}
           aria-label="House number or landmark"
           className="w-full rounded-lg border border-[#DFD3C3] bg-white px-3 py-2 text-xs text-[#442116] placeholder:text-[#9A8B7E] focus:border-[#6E4A3A] focus:outline-none"

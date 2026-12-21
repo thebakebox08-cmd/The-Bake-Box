@@ -61,7 +61,12 @@ function createInertClient(): SupabaseClient {
 
 export const supabase = isPrerender || !hasConfig
   ? createInertClient()
-  : createClient(supabaseUrl, supabaseKey)
+  : createClient(supabaseUrl, supabaseKey, {
+      auth: {
+        storage: typeof window !== 'undefined' ? window.sessionStorage : undefined,
+        persistSession: true,
+      },
+    })
 
 // Export auth getter for Supabase auth state changes
 export const auth = supabase.auth

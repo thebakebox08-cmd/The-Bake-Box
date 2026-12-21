@@ -34,7 +34,10 @@ export function AdminLogin({ bakeryName, onBackToStore }: AdminLoginProps) {
     try {
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: `${window.location.origin}/admin` },
+        options: {
+          redirectTo: `${window.location.origin}/admin`,
+          queryParams: { prompt: 'select_account' },
+        },
       });
       if (oauthError) {
         setError(oauthError.message || 'Could not start Google sign-in.');

@@ -942,8 +942,8 @@ function StorefrontApp() {
         {activePath === '/info' && <AboutContactPage settings={storeSettings} />}
       </main>
 
-      {/* Mobile Fixed Bottom Navigation (hidden when any modal is open) */}
-      {!(receiptModal?.open || Boolean(selectedItem) || cartOpen) && (
+      {/* Mobile Fixed Bottom Navigation (hidden when any modal is open or on /custom) */}
+      {!(receiptModal?.open || Boolean(selectedItem) || cartOpen || activePath === '/custom') && (
         <nav
           aria-label="Mobile navigation"
           className="fixed bottom-0 inset-x-0 z-40 grid grid-cols-4 border-t border-[#E2D7C8] bg-[#F9F6F1]/95 backdrop-blur-md md:hidden"

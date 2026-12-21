@@ -434,6 +434,7 @@ export function LocationPicker({
     if (showConfirmButton && cleanLandmark.length < 3) {
       setGpsError('Please enter your House No., Flat, or Landmark (at least 3 characters) so our rider can find you.');
       landmarkInputRef.current?.focus();
+      landmarkInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
     setGpsError('');
@@ -631,6 +632,7 @@ export function LocationPicker({
         <input
           ref={landmarkInputRef}
           type="text"
+          onFocus={() => landmarkInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
           value={landmark}
           onChange={(e) => {
             setLandmark(e.target.value);

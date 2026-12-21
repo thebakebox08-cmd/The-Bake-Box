@@ -781,32 +781,43 @@ export function CustomCakePage({
               {formatINR(totalPrice, currencySymbol)}
             </p>
           </div>
-          {activeTab === 'base' ? (
-            <button
-              type="button"
-              onClick={() => setActiveTab('details')}
-              className="rounded-full bg-[#3D1F16] hover:bg-[#5A2D1E] px-5 py-3 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors"
-            >
-              Next: Details &amp; Message →
-            </button>
-          ) : activeTab === 'details' ? (
-            <button
-              type="button"
-              onClick={() => setActiveTab('summary')}
-              className="rounded-full bg-[#3D1F16] hover:bg-[#5A2D1E] px-5 py-3 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors"
-            >
-              Next: Photo &amp; Summary →
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleAddToCart}
-              disabled={isSending}
-              className="rounded-full bg-[#3D1F16] hover:bg-[#5A2D1E] px-5 py-3 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors disabled:opacity-60"
-            >
-              Add to Box &amp; Checkout →
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            {activeTab !== 'base' && (
+              <button
+                type="button"
+                onClick={() => setActiveTab(activeTab === 'summary' ? 'details' : 'base')}
+                className="rounded-full border border-[#DFD3C3] bg-white px-4 py-3 text-xs font-bold text-[#4A251B] hover:bg-[#EFE8DE] transition-colors"
+              >
+                ← Back
+              </button>
+            )}
+            {activeTab === 'base' ? (
+              <button
+                type="button"
+                onClick={() => setActiveTab('details')}
+                className="rounded-full bg-[#3D1F16] hover:bg-[#5A2D1E] px-5 py-3 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors"
+              >
+                Next: Details &amp; Message →
+              </button>
+            ) : activeTab === 'details' ? (
+              <button
+                type="button"
+                onClick={() => setActiveTab('summary')}
+                className="rounded-full bg-[#3D1F16] hover:bg-[#5A2D1E] px-5 py-3 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors"
+              >
+                Next: Photo &amp; Summary →
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                disabled={isSending}
+                className="rounded-full bg-[#3D1F16] hover:bg-[#5A2D1E] px-5 py-3 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors disabled:opacity-60"
+              >
+                Add to Box &amp; Checkout →
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

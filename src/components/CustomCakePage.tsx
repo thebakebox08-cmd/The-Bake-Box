@@ -389,480 +389,425 @@ export function CustomCakePage({
     }
   };
 
+  const [activeTab, setActiveTab] = useState<'base' | 'details' | 'summary'>('base');
+
+  const tabs: Array<{ id: 'base' | 'details' | 'summary'; label: string }> = [
+    { id: 'base', label: 'Base Cake' },
+    { id: 'details', label: 'Details & Message' },
+    { id: 'summary', label: 'Photo & Summary' },
+  ];
+
   return (
     <div
       id="custom"
-      className="mx-auto max-w-6xl px-4 pt-3 pb-8 sm:px-6 sm:pt-5 sm:pb-10 scroll-mt-24"
+      className="mx-auto max-w-2xl px-4 pt-3 pb-28 sm:px-6 sm:pt-5 sm:pb-32 scroll-mt-24"
     >
       <h1 className="mb-4 font-heading text-2xl font-extrabold tracking-tight text-[#120D0B] sm:text-3xl">
         Custom Cake
       </h1>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <form
-          id="custom-cake-form"
-          onSubmit={handleSubmit}
-          className="lg:col-span-8 min-w-0 space-y-6"
-          noValidate
-        >
-          {/* Step 1: Weight & Size */}
-          <section className={STEP_CARD} aria-labelledby="custom-step-weight">
-            <div className="space-y-1">
-              <p className={EYEBROW}>Step 01 · Size</p>
-              <h3 id="custom-step-weight" className={STEP_HEADING}>Weight &amp; Size</h3>
-              <p className={STEP_COPY}>Pick the portion that fits your celebration.</p>
-            </div>
-
-            <div
-              className="grid grid-cols-2 gap-3"
-              role="group"
-              aria-labelledby="custom-step-weight"
+      {/* Top 3-Tab Segmented Bar */}
+      <div
+        role="tablist"
+        aria-label="Custom cake steps"
+        className="mb-4 grid grid-cols-3 rounded-full bg-[#EFE8DE] p-1 border border-[#E2D7C8]"
+      >
+        {tabs.map((t) => {
+          const active = activeTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveTab(t.id)}
+              className={`rounded-full py-2 px-2 text-[11px] sm:text-xs font-bold transition-colors ${
+                active
+                  ? 'bg-[#3D1F16] text-white shadow-xs'
+                  : 'text-[#6B5E55] hover:text-[#3D1F16]'
+              }`}
             >
-              {activeWeights.map((option) => {
-                const active = selectedWeightId === option.id;
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setSelectedWeightId(option.id)}
-                    disabled={isSending}
-                    className={optionTileClass(active)}
-                  >
-                    <span className="break-words text-sm font-bold leading-snug text-[#3D1F16]">
-                      {option.name}
-                    </span>
-                    <span className="text-xs font-semibold tabular-nums text-[#6E4A3A]">
-                      {formatINR(option.price, currencySymbol)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
 
-          {/* Step 2: Flavour */}
-          <section className={STEP_CARD} aria-labelledby="custom-step-flavour">
-            <div className="space-y-1">
-              <p className={EYEBROW}>Step 02 · Flavour</p>
-              <h3 id="custom-step-flavour" className={STEP_HEADING}>Choose Your Flavour</h3>
-              <p className={STEP_COPY}>Select the sponge and filling for your cake.</p>
-            </div>
-
-            <div
-              className="grid grid-cols-2 gap-3"
-              role="group"
-              aria-labelledby="custom-step-flavour"
-            >
-              {activeFlavours.map((option) => {
-                const active = selectedFlavourId === option.id;
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setSelectedFlavourId(option.id)}
-                    disabled={isSending}
-                    className={optionTileClass(active)}
-                  >
-                    <span className="break-words text-sm font-bold leading-snug text-[#3D1F16]">
-                      {option.name}
-                    </span>
-                    <span className="text-xs font-semibold tabular-nums text-[#6E4A3A]">
-                      {optionLabel(option, currencySymbol, 'Included')}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Step 3: Toppings */}
-          <section className={STEP_CARD} aria-labelledby="custom-step-toppings">
-            <div className="space-y-1">
-              <p className={EYEBROW}>Step 03 · Toppings</p>
-              <h3 id="custom-step-toppings" className={STEP_HEADING}>Add Finishing Touches</h3>
-              <p className={STEP_COPY}>Choose as many extras as you like, or leave it classic.</p>
+      {/* Single Clean Card Container */}
+      <form
+        id="custom-cake-form"
+        onSubmit={handleSubmit}
+        noValidate
+        className="bg-[#F9F6F1] border border-[#E2D7C8] rounded-2xl overflow-hidden"
+      >
+        {activeTab === 'base' && (
+          <div className="divide-y divide-[#E2D7C8]">
+            {/* SIZE & WEIGHT: Horizontal connected node/step tracker */}
+            <div className="p-5 sm:p-6 space-y-4">
+              <p className={EYEBROW}>Size &amp; Weight</p>
+              <div className="relative pt-1">
+                <div
+                  aria-hidden="true"
+                  className="absolute left-6 right-6 top-4 h-0.5 bg-[#DFD3C3]"
+                />
+                <div
+                  className="relative grid gap-2"
+                  style={{ gridTemplateColumns: `repeat(${Math.max(1, activeWeights.length)}, minmax(0, 1fr))` }}
+                >
+                  {activeWeights.map((option) => {
+                    const selected = option.id === selectedWeight?.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        onClick={() => setSelectedWeightId(option.id)}
+                        aria-pressed={selected}
+                        className="flex flex-col items-center text-center group focus:outline-none"
+                      >
+                        <span
+                          className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 transition-colors ${
+                            selected
+                              ? 'border-[#3D1F16] bg-[#3D1F16] text-white'
+                              : 'border-[#C9B8A6] bg-[#F9F6F1] text-transparent group-hover:border-[#6E4A3A]'
+                          }`}
+                        >
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        </span>
+                        <span className="mt-2 text-xs font-bold text-[#3D1F16]">{option.name}</span>
+                        <span className="text-[10px] font-semibold text-[#6E4A3A] tabular-nums">
+                          {formatINR(option.price, currencySymbol)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
-            <div
-              className="grid grid-cols-2 gap-3"
-              role="group"
-              aria-labelledby="custom-step-toppings"
-            >
-              {activeToppings.map((option) => {
-                const active = selectedToppingIds.includes(option.id);
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      const newIds = active
-                        ? selectedToppingIds.filter((id) => id !== option.id)
-                        : [...selectedToppingIds, option.id];
-                      setSelectedToppingIds(newIds);
-                    }}
-                    disabled={isSending}
-                    className={`flex w-full min-w-0 items-start gap-2.5 rounded-xl border p-3.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60 sm:p-4 ${
-                      active
-                        ? 'bg-[#EFE8DE] border-[#6E4A3A] ring-1 ring-[#6E4A3A]'
-                        : 'bg-white border-[#DFD3C3] hover:border-[#6E4A3A]/60 hover:bg-[#EFE8DE]/40'
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
-                        active
-                          ? 'border-[#6E4A3A] bg-[#6E4A3A] text-[#F9F6F1]'
-                          : 'border-[#CDBBA8] bg-white text-transparent'
-                      }`}
+            {/* SELECT FLAVOUR: Clean vertical radio list */}
+            <div className="p-5 sm:p-6 space-y-2">
+              <p className={EYEBROW}>Select Flavour</p>
+              <div className="divide-y divide-[#E2D7C8]">
+                {activeFlavours.map((option) => {
+                  const selected = option.id === selectedFlavour?.id;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => setSelectedFlavourId(option.id)}
+                      aria-pressed={selected}
+                      className="flex w-full items-center justify-between gap-3 py-3 text-left transition-colors hover:bg-[#EFE8DE]/40 focus:outline-none"
                     >
-                      <Check className="h-3.5 w-3.5" strokeWidth={3} />
-                    </span>
-                    <span className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
-                      <span className="break-words text-sm font-semibold leading-snug text-[#3D1F16]">
-                        {option.name}
+                      <span className="flex items-center gap-3 min-w-0">
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                            selected
+                              ? 'border-[#3D1F16] bg-[#3D1F16] text-white'
+                              : 'border-[#B8A695] bg-white'
+                          }`}
+                        >
+                          {selected && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
+                        </span>
+                        <span className={`text-sm truncate ${selected ? 'font-bold text-[#3D1F16]' : 'text-[#4A251B]'}`}>
+                          {option.name}
+                        </span>
                       </span>
-                      <span className="shrink-0 self-end whitespace-nowrap text-xs font-semibold tabular-nums text-[#6E4A3A] sm:self-auto">
+                      <span className="shrink-0 text-xs font-semibold tabular-nums text-[#6B5E55]">
                         {optionLabel(option, currencySymbol, 'Included')}
                       </span>
-                    </span>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="custom-topping" className={LABEL}>
-                Custom topping request{' '}
-                <span className="font-medium normal-case tracking-normal text-[#8C6D58]">(optional)</span>
-              </label>
+            {/* DIETARY PREFERENCE: Single flat row */}
+            {customizations.egglessEnabled && (
+              <div className="flex items-center justify-between gap-4 p-5 sm:p-6">
+                <div>
+                  <p className="text-sm font-bold text-[#3D1F16]">Eggless Cake</p>
+                  <p className="text-xs text-[#6B5E55]">
+                    {customizations.egglessPrice > 0
+                      ? `+${formatINR(customizations.egglessPrice, currencySymbol)} for eggless base`
+                      : 'Included at no extra cost'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isEggless}
+                  aria-label="Toggle eggless cake"
+                  onClick={() => setIsEggless((v) => !v)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                    isEggless ? 'bg-[#3D1F16]' : 'bg-[#D5C7B8]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                      isEggless ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'details' && (
+          <div className="divide-y divide-[#E2D7C8]">
+            {/* FINISHING TOUCHES (Toppings) */}
+            <div className="p-5 sm:p-6 space-y-3">
+              <p className={EYEBROW}>Finishing Touches (Toppings)</p>
+              <div className="divide-y divide-[#E2D7C8]">
+                {activeToppings.map((option) => {
+                  const checked = selectedToppingIds.includes(option.id);
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() =>
+                        setSelectedToppingIds((prev) =>
+                          prev.includes(option.id) ? prev.filter((id) => id !== option.id) : [...prev, option.id]
+                        )
+                      }
+                      aria-pressed={checked}
+                      className="flex w-full items-center justify-between gap-3 py-3 text-left transition-colors hover:bg-[#EFE8DE]/40 focus:outline-none"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                            checked
+                              ? 'border-[#3D1F16] bg-[#3D1F16] text-white'
+                              : 'border-[#B8A695] bg-white text-transparent'
+                          }`}
+                        >
+                          <Check className="h-3 w-3" aria-hidden="true" />
+                        </span>
+                        <span className={`text-sm truncate ${checked ? 'font-bold text-[#3D1F16]' : 'text-[#4A251B]'}`}>
+                          {option.name}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-xs font-semibold tabular-nums text-[#6B5E55]">
+                        {optionLabel(option, currencySymbol, 'Included')}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
               <input
-                id="custom-topping"
                 type="text"
                 value={customTopping}
                 onChange={(e) => setCustomTopping(e.target.value)}
                 disabled={isSending}
+                placeholder="Optional custom topping or colour request..."
                 className={FIELD}
-                placeholder="e.g. Fresh strawberries, sugar flowers"
               />
             </div>
-          </section>
 
-          {/* Step 4: Eggless, Occasion, Date & Message */}
-          <section className={STEP_CARD} aria-labelledby="custom-step-details">
-            <div className="space-y-1">
-              <p className={EYEBROW}>Step 04 · Details</p>
-              <h3 id="custom-step-details" className={STEP_HEADING}>Eggless &amp; Occasion</h3>
-              <p className={STEP_COPY}>Tell us how to make the cake uniquely yours.</p>
-            </div>
-
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-[#DFD3C3] bg-[#EFE8DE]/70 p-4">
-              <div className="flex min-w-0 items-start gap-2.5">
-                <span className="mt-0.5">
-                  <VegIndicator eggless={isEggless} />
-                </span>
-                <div className="min-w-0">
-                  <p className="font-heading text-sm font-bold text-[#3D1F16]">
-                    {isEggless ? 'Eggless cake' : 'Contains egg'}
-                  </p>
-                  <p className="mt-0.5 text-xs leading-relaxed text-[#6B5E55]">
-                    {!customizations.egglessEnabled
-                      ? 'Eggless option is unavailable right now.'
-                      : isEggless
-                        ? customizations.egglessPrice
-                          ? `+${formatINR(customizations.egglessPrice, currencySymbol)} for an eggless bake.`
-                          : '100% eggless, at no extra charge.'
-                        : 'Switch on to make this cake 100% eggless.'}
-                  </p>
+            {/* CAKE DETAILS */}
+            <div className="p-5 sm:p-6 space-y-3.5">
+              <p className={EYEBROW}>Cake Details</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label htmlFor="custom-occasion" className={LABEL}>Occasion</label>
+                  <input
+                    id="custom-occasion"
+                    type="text"
+                    list="custom-occasion-options"
+                    value={occasion}
+                    onChange={(e) => setOccasion(e.target.value)}
+                    disabled={isSending}
+                    className={FIELD}
+                    placeholder="Birthday, Anniversary..."
+                  />
+                  <datalist id="custom-occasion-options">
+                    {customizations.occasions.map((opt) => (
+                      <option key={opt} value={opt} />
+                    ))}
+                  </datalist>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="custom-required-date" className={LABEL}>Required Date</label>
+                  <input
+                    id="custom-required-date"
+                    type="date"
+                    value={requiredDate}
+                    onChange={(e) => setRequiredDate(e.target.value)}
+                    disabled={isSending}
+                    className={FIELD}
+                    min={minDate}
+                  />
                 </div>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={isEggless}
-                aria-label="Eggless cake"
-                onClick={() => setIsEggless((value) => !value)}
-                disabled={!customizations.egglessEnabled || isSending}
-                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#EFE8DE] disabled:cursor-not-allowed disabled:opacity-60 ${
-                  isEggless ? 'bg-[#2E7D32]' : 'bg-[#D8CBB9]'
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`inline-block h-5 w-5 rounded-full bg-[#F9F6F1] shadow-sm transition-transform ${
-                    isEggless ? 'translate-x-6' : 'translate-x-1'
-                  }`}
-                />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label htmlFor="custom-occasion" className={LABEL}>Occasion</label>
+              <div className="space-y-1">
+                <label htmlFor="custom-cake-message" className={LABEL}>Message on Cake</label>
                 <input
-                  id="custom-occasion"
+                  id="custom-cake-message"
                   type="text"
-                  list="custom-occasion-options"
-                  value={occasion}
-                  onChange={(e) => setOccasion(e.target.value)}
+                  value={cakeMessage}
+                  onChange={(e) => setCakeMessage(e.target.value)}
                   disabled={isSending}
                   className={FIELD}
-                  placeholder="Birthday, Anniversary..."
-                />
-                <datalist id="custom-occasion-options">
-                  {customizations.occasions.map((opt) => (
-                    <option key={opt} value={opt} />
-                  ))}
-                </datalist>
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="custom-required-date" className={LABEL}>Required Date</label>
-                <input
-                  id="custom-required-date"
-                  type="date"
-                  value={requiredDate}
-                  onChange={(e) => setRequiredDate(e.target.value)}
-                  disabled={isSending}
-                  className={FIELD}
-                  min={minDate}
+                  placeholder="e.g. Happy Birthday!"
                 />
               </div>
             </div>
+          </div>
+        )}
 
-            <div className="space-y-1.5">
-              <label htmlFor="custom-cake-message" className={LABEL}>Message on Cake</label>
+        {activeTab === 'summary' && (
+          <div className="divide-y divide-[#E2D7C8]">
+            {/* REFERENCE PHOTO (Optional): Slim compact row */}
+            <div className="p-5 sm:p-6 space-y-3">
+              <p className={EYEBROW}>Reference Photo (Optional)</p>
               <input
-                id="custom-cake-message"
-                type="text"
-                value={cakeMessage}
-                onChange={(e) => setCakeMessage(e.target.value)}
+                id="custom-reference-photo"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handlePictureChange}
                 disabled={isSending}
-                className={FIELD}
-                placeholder="e.g. Happy Birthday!"
+                className="sr-only"
               />
-            </div>
-          </section>
-
-
-          {/* Step 6: Reference Cake Picture (Local Only) */}
-          <section className={STEP_CARD} aria-labelledby="custom-step-photo">
-            <div className="space-y-1">
-              <p className={EYEBROW}>Step 06 · Reference</p>
-              <h3 id="custom-step-photo" className={STEP_HEADING}>Reference Photo</h3>
-              <p className={STEP_COPY}>Optional — share a cake photo so we can match the design.</p>
-            </div>
-
-            <div className="rounded-xl border border-[#DFD3C3] bg-white p-4">
-              <div className="flex flex-col sm:flex-row gap-4">
-                <div className="flex h-40 w-full shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#DFD3C3] bg-[#F9F6F1] sm:h-36 sm:w-36">
-                  {localPhotoPreview ? (
+              {!picturePreview ? (
+                <label
+                  htmlFor="custom-reference-photo"
+                  className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-dashed border-[#C9B8A6] bg-white px-4 py-3 text-xs font-semibold text-[#4A251B] hover:border-[#6E4A3A]"
+                >
+                  <span className="flex items-center gap-2">
+                    <ImagePlus className="h-4 w-4 text-[#6E4A3A]" aria-hidden="true" />
+                    <span>Upload reference photo (JPG/PNG/WebP)</span>
+                  </span>
+                  <span className="text-[11px] text-[#8C6D58]">Optional</span>
+                </label>
+              ) : (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-[#DFD3C3] bg-white p-2.5">
+                  <div className="flex items-center gap-3 min-w-0">
                     <img
-                      src={localPhotoPreview}
-                      alt="Selected cake reference preview"
-                      className="h-full w-full object-cover"
+                      src={picturePreview}
+                      alt="Reference cake"
+                      className="h-12 w-12 rounded-lg object-cover shrink-0 border border-[#E2D7C8]"
                     />
-                  ) : (
-                    <ImagePlus className="h-8 w-8 text-[#B9A58F]" aria-hidden="true" />
-                  )}
-                </div>
-
-                <div className="min-w-0 flex-1 space-y-3">
-                  <div className="space-y-1.5">
-                    <label htmlFor="custom-cake-picture" className={LABEL}>
-                      Choose Picture
-                    </label>
-                    <input
-                      id="custom-cake-picture"
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/*"
-                      onChange={handlePictureChange}
-                      disabled={isSending}
-                      className="block w-full min-w-0 max-w-full cursor-pointer text-xs text-[#6B5E55] file:mr-3 file:cursor-pointer file:rounded-full file:border-0 file:bg-[#6E4A3A] file:px-4 file:py-2.5 file:text-xs file:font-bold file:uppercase file:tracking-wider file:text-[#F9F6F1] hover:file:bg-[#4A251B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] disabled:cursor-not-allowed disabled:opacity-60"
-                    />
-                    <p className="text-[11px] leading-relaxed text-[#8C6D58]">
-                      One picture at a time, up to 5 MB. Choosing a new picture replaces this one.
-                    </p>
+                    <span className="text-xs font-semibold text-[#3D1F16] truncate">Reference photo attached</span>
                   </div>
-
-                  {pictureError && (
-                    <p
-                      role="alert"
-                      className="flex items-start gap-2 rounded-xl border border-[#E63946]/30 bg-[#E63946]/5 p-3 text-xs font-medium leading-relaxed text-[#A63A2B]"
+                  <div className="flex items-center gap-2 shrink-0">
+                    <label
+                      htmlFor="custom-reference-photo"
+                      className="cursor-pointer text-xs font-bold text-[#6E4A3A] underline underline-offset-2"
                     >
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>{pictureError}</span>
-                    </p>
-                  )}
-
-                  {localPhotoPreview && localHasPhoto && (
-                    <div className="space-y-2.5 rounded-xl border border-[#DFD3C3] bg-[#F9F6F1] p-3">
-                      <p className="text-xs leading-relaxed text-[#6B5E55]">
-                        Preview ready — attach this photo once WhatsApp opens (kept locally on your device, not uploaded)
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        {cropSource && (
-                          <button
-                            type="button"
-                            onClick={() => setCropOpen(true)}
-                            disabled={isSending}
-                            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#DFD3C3] bg-white px-3.5 py-1.5 text-xs font-bold text-[#4A251B] transition-colors hover:border-[#6E4A3A] disabled:cursor-not-allowed disabled:opacity-60"
-                          >
-                            <span>Re-crop</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={handleRemovePicture}
-                          disabled={isSending}
-                          className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#6E4A3A] px-3.5 py-1.5 text-xs font-bold text-[#4A251B] transition-colors hover:bg-[#EFE8DE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          <X className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Remove picture</span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                      Replace
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleRemovePicture}
+                      className="p-1 text-[#8C6D58] hover:text-red-700"
+                      aria-label="Remove reference photo"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </div>
-          </section>
-        </form>
-
-        {/* Sticky Live Summary */}
-        <aside className="lg:col-span-4 min-w-0 lg:sticky lg:top-24 lg:self-start">
-          <div className="space-y-4 rounded-none border border-[#E2D7C8] bg-[#F9F6F1] p-6">
-            <div className="space-y-1">
-              <p className={EYEBROW}>Almost there</p>
-              <h3 className="font-heading text-xl font-bold text-[#3D1F16]">Live Order Summary</h3>
+              )}
+              {pictureError && (
+                <p role="alert" className="text-xs font-medium text-red-700">{pictureError}</p>
+              )}
             </div>
 
-            <div className="space-y-3 text-sm">
-              <div className="flex items-start justify-between gap-4">
-                <span className="shrink-0 text-[#6B5E55]">Weight &amp; Size</span>
-                <span className="min-w-0 text-right font-semibold tabular-nums text-[#3D1F16]">
-                  {selectedWeight
-                    ? `${selectedWeight.name} · ${formatINR(weightPrice, currencySymbol)}`
-                    : 'Not selected'}
-                </span>
-              </div>
-
-              <div className="flex items-start justify-between gap-4">
-                <span className="shrink-0 text-[#6B5E55]">Flavour</span>
-                <span className="min-w-0 text-right">
-                  <span className="block break-words font-semibold text-[#3D1F16]">
-                    {selectedFlavour?.name || 'Not selected'}
+            {/* ORDER SUMMARY */}
+            <div className="p-5 sm:p-6 space-y-3">
+              <p className={EYEBROW}>Order Summary</p>
+              <div className="space-y-2 text-xs">
+                <div className="flex justify-between gap-4">
+                  <span className="text-[#6B5E55]">Weight &amp; Size</span>
+                  <span className="font-semibold text-[#3D1F16] tabular-nums">
+                    {selectedWeight?.name} ({formatINR(weightPrice, currencySymbol)})
                   </span>
-                  <span className="mt-0.5 block text-[11px] font-medium tabular-nums text-[#8C6D58]">
-                    {flavourAddon > 0 ? `+${formatINR(flavourAddon, currencySymbol)}` : 'Included'}
-                  </span>
-                </span>
-              </div>
-
-              <div>
-                <div className="flex items-start justify-between gap-4">
-                  <span className="shrink-0 text-[#6B5E55]">Toppings</span>
-                  <span className="min-w-0 text-right font-semibold tabular-nums text-[#3D1F16]">
-                    {selectedToppings.length > 0
-                      ? toppingsTotal > 0
-                        ? formatINR(toppingsTotal, currencySymbol)
-                        : 'Included'
-                      : 'None'}
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span className="text-[#6B5E55]">Flavour</span>
+                  <span className="font-semibold text-[#3D1F16] tabular-nums">
+                    {selectedFlavour?.name} ({optionLabel(selectedFlavour, currencySymbol, 'Included')})
                   </span>
                 </div>
                 {selectedToppings.length > 0 && (
-                  <ul className="mt-2 space-y-1.5 border-l border-[#E2D7C8] pl-3">
-                    {selectedToppings.map((option) => (
-                      <li key={option.id} className="flex items-start justify-between gap-3 text-xs">
-                        <span className="min-w-0 break-words text-[#6B5E55]">{option.name}</span>
-                        <span className="shrink-0 whitespace-nowrap font-medium tabular-nums text-[#6E4A3A]">
-                          {optionLabel(option, currencySymbol, 'Included')}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="flex justify-between gap-4">
+                    <span className="text-[#6B5E55]">Toppings</span>
+                    <span className="font-semibold text-[#3D1F16] text-right">
+                      {selectedToppings.map((t) => t.name).join(', ')}
+                    </span>
+                  </div>
                 )}
+                {customTopping.trim() && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-[#6B5E55]">Custom Request</span>
+                    <span className="font-semibold text-[#3D1F16] text-right">{customTopping.trim()}</span>
+                  </div>
+                )}
+                {customizations.egglessEnabled && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-[#6B5E55]">Eggless</span>
+                    <span className="font-semibold text-[#3D1F16]">
+                      {isEggless ? (egglessAddon > 0 ? `+${formatINR(egglessAddon, currencySymbol)}` : 'Included') : 'No'}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between gap-4 border-t border-[#E2D7C8] pt-2.5 text-sm font-bold text-[#3D1F16]">
+                  <span>Estimated Total</span>
+                  <span className="tabular-nums">{formatINR(totalPrice, currencySymbol)}</span>
+                </div>
               </div>
 
-              {customTopping.trim() && (
-                <div className="flex items-start justify-between gap-4">
-                  <span className="shrink-0 text-[#6B5E55]">Custom request</span>
-                  <span className="min-w-0 break-words text-right font-medium text-[#3D1F16]">
-                    {customTopping.trim()}
-                  </span>
-                </div>
+              {formError && (
+                <p
+                  role="alert"
+                  className="flex items-start gap-2 rounded-xl border border-[#E63946]/30 bg-[#E63946]/5 p-3 text-xs font-medium text-[#A63A2B]"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{formError}</span>
+                </p>
               )}
-
-              <div className="flex items-start justify-between gap-4">
-                <span className="shrink-0 text-[#6B5E55]">Eggless</span>
-                <span className="min-w-0 text-right font-semibold tabular-nums text-[#3D1F16]">
-                  {!customizations.egglessEnabled
-                    ? 'Unavailable'
-                    : isEggless
-                      ? egglessAddon > 0
-                        ? `+${formatINR(egglessAddon, currencySymbol)}`
-                        : 'Included'
-                      : 'Not selected'}
-                </span>
-              </div>
             </div>
+          </div>
+        )}
+      </form>
 
-            {fulfillment === 'Home Delivery' && activeDeliveryFee > 0 && (
-              <div className="space-y-1 border-t border-[#E2D7C8] pt-3 text-xs text-[#6B5E55]">
-                <div className="flex items-baseline justify-between gap-4">
-                  <span>Subtotal</span>
-                  <span className="tabular-nums font-medium text-[#3D1F16]">
-                    {formatINR(totalPrice, currencySymbol)}
-                  </span>
-                </div>
-                <div className="flex items-baseline justify-between gap-4">
-                  <span>
-                    Delivery Fee
-                    {typeof deliveryDistanceKm === 'number' ? ` (${deliveryDistanceKm.toFixed(1)} km)` : ''}
-                  </span>
-                  <span className="tabular-nums font-medium text-[#3D1F16]">
-                    {calcBusy ? '…' : formatINR(activeDeliveryFee, currencySymbol)}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-baseline justify-between gap-4 border-t border-[#E2D7C8] pt-4">
-              <span className="font-heading text-sm font-bold uppercase tracking-[0.08em] text-[#3D1F16]">
-                Estimated Total
-              </span>
-              <span className="font-heading text-2xl font-extrabold tabular-nums text-[#3D1F16]">
-                {formatINR(grandTotal, currencySymbol)}
-              </span>
-            </div>
-
-            {formError && (
-              <p
-                role="alert"
-                className="flex items-start gap-2 rounded-xl border border-[#E63946]/30 bg-[#E63946]/5 p-3 text-xs font-medium leading-relaxed text-[#A63A2B]"
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{formError}</span>
-              </p>
-            )}
-
+      {/* Sticky Bottom Bar */}
+      <div className="fixed bottom-0 inset-x-0 z-30 border-t border-[#E2D7C8] bg-[#F9F6F1]/95 backdrop-blur-sm px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-4">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#8C6D58]">
+              {activeTab === 'base' ? 'Step 1 of 3' : activeTab === 'details' ? 'Step 2 of 3' : 'Step 3 of 3'}
+            </p>
+            <p className="font-heading text-lg font-extrabold text-[#3D1F16] tabular-nums">
+              {formatINR(totalPrice, currencySymbol)}
+            </p>
+          </div>
+          {activeTab === 'base' ? (
+            <button
+              type="button"
+              onClick={() => setActiveTab('details')}
+              className="rounded-full bg-[#3D1F16] hover:bg-[#5A2D1E] px-5 py-3 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors"
+            >
+              Next: Details &amp; Message →
+            </button>
+          ) : activeTab === 'details' ? (
+            <button
+              type="button"
+              onClick={() => setActiveTab('summary')}
+              className="rounded-full bg-[#3D1F16] hover:bg-[#5A2D1E] px-5 py-3 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors"
+            >
+              Next: Photo &amp; Summary →
+            </button>
+          ) : (
             <button
               type="button"
               onClick={handleAddToCart}
               disabled={isSending}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#6E4A3A] px-5 py-3.5 text-xs font-bold uppercase tracking-[0.1em] text-[#F9F6F1] shadow-sm transition-colors hover:bg-[#4A251B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60"
+              className="rounded-full bg-[#3D1F16] hover:bg-[#5A2D1E] px-5 py-3 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors disabled:opacity-60"
             >
-              <span>Add Custom Cake to Box &amp; Checkout</span>
+              Add to Box &amp; Checkout →
             </button>
-
-            <p className="text-center text-[11px] leading-relaxed text-[#8C6D58]">
-              Delivery, landmark pin &amp; final bill are confirmed in your box · Earliest date:{' '}
-              <span className="font-semibold tabular-nums">{minDate || todayIso()}</span>
-            </p>
-          </div>
-        </aside>
+          )}
+        </div>
       </div>
 
       {cropOpen && cropSource && (
@@ -876,3 +821,4 @@ export function CustomCakePage({
     </div>
   );
 }
+

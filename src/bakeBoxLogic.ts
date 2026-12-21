@@ -436,3 +436,20 @@ export function openWhatsAppMessage(message: string): { ok: boolean; url: string
 }
 
 
+
+export interface SharedCustomerDetails {
+  customerName: string;
+  customerPhone: string;
+  fulfillment: string;
+  address: string;
+  requiredDate: string;
+  notes: string;
+  deliveryLat: number | null;
+  deliveryLng: number | null;
+  deliveryDistanceKm: number | null;
+  deliveryEstimated: boolean;
+  deliveryFee: number;
+  locationConfirmed: boolean;
+  confirmedAddress: string;
+  confirmedLandmark: string;
+}

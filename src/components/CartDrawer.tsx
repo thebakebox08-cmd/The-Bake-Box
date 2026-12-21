@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { MessageCircle, Minus, Plus, ShoppingBag, Store, Trash2, Truck, X } from 'lucide-react';
 import type { CartItem, CheckoutDetails, StoreSettings } from '../types/bakery';
-import { cartTotal, todayIso, validateCheckout } from '../bakeBoxLogic';
+import { cartTotal, todayIso, validateCheckout, type SharedCustomerDetails } from '../bakeBoxLogic';
 import { calculateDeliveryFee, DEFAULT_MAP_CENTER, fetchRoadDistanceKm, splitAddress } from '../lib/delivery';
 import { LocationPicker } from './LocationPicker';
 import { BakeryImage, formatINR } from './Brand';
@@ -11,6 +11,8 @@ interface CartDrawerProps {
   onClose: () => void;
   cart: CartItem[];
   settings: StoreSettings;
+  customerDetails?: SharedCustomerDetails;
+  onCustomerDetailsChange?: (next: SharedCustomerDetails) => void;
   onUpdateQty: (key: string, delta: number) => void;
   onRemove: (key: string) => void;
   onSubmit: (details: CheckoutDetails) => void;
@@ -21,27 +23,83 @@ export function CartDrawer({
   onClose,
   cart,
   settings,
+  customerDetails,
+  onCustomerDetailsChange,
   onUpdateQty,
   onRemove,
   onSubmit,
 }: CartDrawerProps) {
   const currencySymbol = settings.currencySymbol || '₹';
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [fulfillment, setFulfillment] = useState('Store Pickup');
-  const [address, setAddress] = useState('');
-  const [requiredDate, setRequiredDate] = useState(todayIso);
-  const [notes, setNotes] = useState('');
+  const [customerName, setCustomerName] = useState(customerDetails?.customerName || '');
+  const [customerPhone, setCustomerPhone] = useState(customerDetails?.customerPhone || '');
+  const [fulfillment, setFulfillment] = useState(customerDetails?.fulfillment || 'Store Pickup');
+  const [address, setAddress] = useState(customerDetails?.address || '');
+  const [requiredDate, setRequiredDate] = useState(customerDetails?.requiredDate || todayIso);
+  const [notes, setNotes] = useState(customerDetails?.notes || '');
   const [error, setError] = useState('');
-  const [deliveryLat, setDeliveryLat] = useState<number | null>(null);
-  const [deliveryLng, setDeliveryLng] = useState<number | null>(null);
-  const [deliveryDistanceKm, setDeliveryDistanceKm] = useState<number | null>(null);
-  const [deliveryEstimated, setDeliveryEstimated] = useState(false);
-  const [deliveryFee, setDeliveryFee] = useState(0);
+  const [deliveryLat, setDeliveryLat] = useState<number | null>(customerDetails?.deliveryLat ?? null);
+  const [deliveryLng, setDeliveryLng] = useState<number | null>(customerDetails?.deliveryLng ?? null);
+  const [deliveryDistanceKm, setDeliveryDistanceKm] = useState<number | null>(customerDetails?.deliveryDistanceKm ?? null);
+  const [deliveryEstimated, setDeliveryEstimated] = useState(customerDetails?.deliveryEstimated ?? false);
+  const [deliveryFee, setDeliveryFee] = useState(customerDetails?.deliveryFee ?? 0);
   const [calcBusy, setCalcBusy] = useState(false);
-  const [locationConfirmed, setLocationConfirmed] = useState(false);
-  const [confirmedAddress, setConfirmedAddress] = useState('');
-  const [confirmedLandmark, setConfirmedLandmark] = useState('');
+  const [locationConfirmed, setLocationConfirmed] = useState(customerDetails?.locationConfirmed ?? false);
+  const [confirmedAddress, setConfirmedAddress] = useState(customerDetails?.confirmedAddress || '');
+  const [confirmedLandmark, setConfirmedLandmark] = useState(customerDetails?.confirmedLandmark || '');
+
+  useEffect(() => {
+    if (!open || !customerDetails) return;
+    setCustomerName(customerDetails.customerName || '');
+    setCustomerPhone(customerDetails.customerPhone || '');
+    setFulfillment(customerDetails.fulfillment || 'Store Pickup');
+    setAddress(customerDetails.address || '');
+    if (customerDetails.requiredDate) setRequiredDate(customerDetails.requiredDate);
+    setNotes(customerDetails.notes || '');
+    setDeliveryLat(customerDetails.deliveryLat ?? null);
+    setDeliveryLng(customerDetails.deliveryLng ?? null);
+    setDeliveryDistanceKm(customerDetails.deliveryDistanceKm ?? null);
+    setDeliveryEstimated(customerDetails.deliveryEstimated ?? false);
+    setDeliveryFee(customerDetails.deliveryFee ?? 0);
+    setLocationConfirmed(customerDetails.locationConfirmed ?? false);
+    setConfirmedAddress(customerDetails.confirmedAddress || '');
+    setConfirmedLandmark(customerDetails.confirmedLandmark || '');
+  }, [open]);
+
+  useEffect(() => {
+    if (!onCustomerDetailsChange) return;
+    onCustomerDetailsChange({
+      customerName,
+      customerPhone,
+      fulfillment,
+      address,
+      requiredDate,
+      notes,
+      deliveryLat,
+      deliveryLng,
+      deliveryDistanceKm,
+      deliveryEstimated,
+      deliveryFee,
+      locationConfirmed,
+      confirmedAddress,
+      confirmedLandmark,
+    });
+  }, [
+    customerName,
+    customerPhone,
+    fulfillment,
+    address,
+    requiredDate,
+    notes,
+    deliveryLat,
+    deliveryLng,
+    deliveryDistanceKm,
+    deliveryEstimated,
+    deliveryFee,
+    locationConfirmed,
+    confirmedAddress,
+    confirmedLandmark,
+    onCustomerDetailsChange,
+  ]);
 
   const hasBakerLocation = true;
   const bakerLat =

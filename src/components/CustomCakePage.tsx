@@ -25,6 +25,7 @@ import {
   minimumOrderDate,
   todayIso,
   validateCheckout,
+  type SharedCustomerDetails,
 } from '../bakeBoxLogic';
 import { BakeryEmblem, VegIndicator, formatINR } from './Brand';
 import { primePrinterAudio } from '../lib/printerSound';
@@ -32,6 +33,8 @@ import { primePrinterAudio } from '../lib/printerSound';
 interface CustomCakePageProps {
   customizations: CustomStudioSettings;
   settings: StoreSettings;
+  customerDetails?: SharedCustomerDetails;
+  onCustomerDetailsChange?: (next: SharedCustomerDetails) => void;
   onAddToCart: (item: CartItem) => void;
   onSendOrder: (order: ReturnType<typeof buildOrderPayload>) => void | Promise<void>;
 }
@@ -68,6 +71,8 @@ function optionLabel(option: PricedOption | undefined, currencySymbol: string, i
 export function CustomCakePage({
   customizations,
   settings,
+  customerDetails,
+  onCustomerDetailsChange,
   onAddToCart,
   onSendOrder,
 }: CustomCakePageProps) {
@@ -91,19 +96,52 @@ export function CustomCakePage({
   const [isEggless, setIsEggless] = useState(customizations.egglessEnabled);
   const [customTopping, setCustomTopping] = useState('');
   const [occasion, setOccasion] = useState(customizations.occasions[0] ?? 'Birthday');
-  const [requiredDate, setRequiredDate] = useState(() => minimumOrderDate(1));
+  const [requiredDate, setRequiredDate] = useState(() => customerDetails?.requiredDate || minimumOrderDate(1));
   const [cakeMessage, setCakeMessage] = useState('');
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [fulfillment, setFulfillment] = useState('Store Pickup');
-  const [deliveryLat, setDeliveryLat] = useState<number | null>(null);
-  const [deliveryLng, setDeliveryLng] = useState<number | null>(null);
-  const [deliveryDistanceKm, setDeliveryDistanceKm] = useState<number | null>(null);
-  const [deliveryEstimated, setDeliveryEstimated] = useState(false);
-  const [deliveryFee, setDeliveryFee] = useState(0);
+  const [customerName, setCustomerName] = useState(customerDetails?.customerName || '');
+  const [customerPhone, setCustomerPhone] = useState(customerDetails?.customerPhone || '');
+  const [fulfillment, setFulfillment] = useState(customerDetails?.fulfillment || 'Store Pickup');
+  const [deliveryLat, setDeliveryLat] = useState<number | null>(customerDetails?.deliveryLat ?? null);
+  const [deliveryLng, setDeliveryLng] = useState<number | null>(customerDetails?.deliveryLng ?? null);
+  const [deliveryDistanceKm, setDeliveryDistanceKm] = useState<number | null>(customerDetails?.deliveryDistanceKm ?? null);
+  const [deliveryEstimated, setDeliveryEstimated] = useState(customerDetails?.deliveryEstimated ?? false);
+  const [deliveryFee, setDeliveryFee] = useState(customerDetails?.deliveryFee ?? 0);
   const [calcBusy, setCalcBusy] = useState(false);
-  const [locationConfirmed, setLocationConfirmed] = useState(false);
-  const [confirmedLandmark, setConfirmedLandmark] = useState('');
+  const [locationConfirmed, setLocationConfirmed] = useState(customerDetails?.locationConfirmed ?? false);
+  const [confirmedLandmark, setConfirmedLandmark] = useState(customerDetails?.confirmedLandmark || '');
+
+  useEffect(() => {
+    if (!onCustomerDetailsChange) return;
+    onCustomerDetailsChange({
+      customerName,
+      customerPhone,
+      fulfillment,
+      address: confirmedLandmark,
+      requiredDate,
+      notes: '',
+      deliveryLat,
+      deliveryLng,
+      deliveryDistanceKm,
+      deliveryEstimated,
+      deliveryFee,
+      locationConfirmed,
+      confirmedAddress: confirmedLandmark,
+      confirmedLandmark,
+    });
+  }, [
+    customerName,
+    customerPhone,
+    fulfillment,
+    requiredDate,
+    deliveryLat,
+    deliveryLng,
+    deliveryDistanceKm,
+    deliveryEstimated,
+    deliveryFee,
+    locationConfirmed,
+    confirmedLandmark,
+    onCustomerDetailsChange,
+  ]);
 
   const bakerLat =
     typeof settings.baker_lat === 'number' && Number.isFinite(settings.baker_lat)

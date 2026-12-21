@@ -43,6 +43,7 @@ import {
 import {
   addCartItem,
   buildCartOrderMessage,
+  type SharedCustomerDetails,
   buildOrderPayload,
   cartCount,
   cartKeyFor,
@@ -487,6 +488,23 @@ function StorefrontApp() {
     window.scrollTo({ top: 0 });
   }, [route]);
 
+  const [customerDetails, setCustomerDetails] = useState<SharedCustomerDetails>({
+    customerName: '',
+    customerPhone: '',
+    fulfillment: 'Store Pickup',
+    address: '',
+    requiredDate: '',
+    notes: '',
+    deliveryLat: null,
+    deliveryLng: null,
+    deliveryDistanceKm: null,
+    deliveryEstimated: false,
+    deliveryFee: 0,
+    locationConfirmed: false,
+    confirmedAddress: '',
+    confirmedLandmark: '',
+  });
+
   const activeProducts = products.length > 0 ? products : SEED_PREVIEW_PRODUCTS;
   const menuProducts = useMemo(
     () => activeProducts.filter((product) => product.isVisibleInMenu !== false),
@@ -874,6 +892,8 @@ function StorefrontApp() {
           <CustomCakePage
             customizations={studioSettings}
             settings={storeSettings}
+            customerDetails={customerDetails}
+            onCustomerDetailsChange={setCustomerDetails}
             onAddToCart={(item) => {
               handleAddToCart(item);
               setCartOpen(true);
@@ -927,6 +947,8 @@ function StorefrontApp() {
         onClose={() => setCartOpen(false)}
         cart={cart}
         settings={storeSettings}
+        customerDetails={customerDetails}
+        onCustomerDetailsChange={setCustomerDetails}
         onUpdateQty={handleUpdateQty}
         onRemove={handleRemove}
         onSubmit={handleCheckout}

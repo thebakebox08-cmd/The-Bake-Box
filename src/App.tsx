@@ -488,22 +488,57 @@ function StorefrontApp() {
     window.scrollTo({ top: 0 });
   }, [route]);
 
-  const [customerDetails, setCustomerDetails] = useState<SharedCustomerDetails>({
-    customerName: '',
-    customerPhone: '',
-    fulfillment: 'Store Pickup',
-    address: '',
-    requiredDate: '',
-    notes: '',
-    deliveryLat: null,
-    deliveryLng: null,
-    deliveryDistanceKm: null,
-    deliveryEstimated: false,
-    deliveryFee: 0,
-    locationConfirmed: false,
-    confirmedAddress: '',
-    confirmedLandmark: '',
+  const [customerDetails, setCustomerDetails] = useState<SharedCustomerDetails>(() => {
+    const defaults: SharedCustomerDetails = {
+      customerName: '',
+      customerPhone: '',
+      fulfillment: 'Store Pickup',
+      address: '',
+      requiredDate: '',
+      notes: '',
+      deliveryLat: null,
+      deliveryLng: null,
+      deliveryDistanceKm: null,
+      deliveryEstimated: false,
+      deliveryFee: 0,
+      locationConfirmed: false,
+      confirmedAddress: '',
+      confirmedLandmark: '',
+    };
+    if (typeof window === 'undefined') return defaults;
+    try {
+      const raw = window.localStorage.getItem('bakebox_customer_details');
+      if (!raw) return defaults;
+      const parsed = JSON.parse(raw) as Partial<SharedCustomerDetails>;
+      return {
+        ...defaults,
+        customerName: typeof parsed.customerName === 'string' ? parsed.customerName : '',
+        customerPhone: typeof parsed.customerPhone === 'string' ? parsed.customerPhone : '',
+        fulfillment: parsed.fulfillment === 'Home Delivery' ? 'Home Delivery' : 'Store Pickup',
+        address: typeof parsed.address === 'string' ? parsed.address : '',
+        deliveryLat: typeof parsed.deliveryLat === 'number' ? parsed.deliveryLat : null,
+        deliveryLng: typeof parsed.deliveryLng === 'number' ? parsed.deliveryLng : null,
+        deliveryDistanceKm: typeof parsed.deliveryDistanceKm === 'number' ? parsed.deliveryDistanceKm : null,
+        deliveryEstimated: Boolean(parsed.deliveryEstimated),
+        deliveryFee: typeof parsed.deliveryFee === 'number' ? parsed.deliveryFee : 0,
+        locationConfirmed: Boolean(parsed.locationConfirmed),
+        confirmedAddress: typeof parsed.confirmedAddress === 'string' ? parsed.confirmedAddress : '',
+        confirmedLandmark: typeof parsed.confirmedLandmark === 'string' ? parsed.confirmedLandmark : '',
+      };
+    } catch {
+      return defaults;
+    }
   });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const { requiredDate: _d, notes: _n, ...reusable } = customerDetails;
+      window.localStorage.setItem('bakebox_customer_details', JSON.stringify(reusable));
+    } catch {
+      // Storage may be full or blocked.
+    }
+  }, [customerDetails]);
 
   const activeProducts = products.length > 0 ? products : SEED_PREVIEW_PRODUCTS;
   const menuProducts = useMemo(

@@ -153,12 +153,14 @@ export async function updateCategory(
   const { error } = await supabase
     .from('categories')
     .update({ ...patch, updatedAt: new Date().toISOString() })
-    .eq('id', id);
+    .eq('id', id)
+    .select('id')
+    .single();
   if (error) throw error;
 }
 
 export async function deleteCategory(id: string): Promise<void> {
-  const { error } = await supabase.from('categories').delete().eq('id', id);
+  const { error } = await supabase.from('categories').delete().eq('id', id).select('id').single();
   if (error) throw error;
 }
 
@@ -170,7 +172,9 @@ export async function updateProduct(id: string, patch: Partial<Product>): Promis
   const { error } = await supabase
     .from('products')
     .update({ ...patch, updatedAt: new Date().toISOString() })
-    .eq('id', id);
+    .eq('id', id)
+    .select('id')
+    .single();
   if (error) throw error;
 }
 
@@ -188,7 +192,7 @@ export async function createProduct(
 }
 
 export async function deleteProduct(id: string): Promise<void> {
-  const { error } = await supabase.from('products').delete().eq('id', id);
+  const { error } = await supabase.from('products').delete().eq('id', id).select('id').single();
   if (error) throw error;
 }
 
@@ -210,7 +214,9 @@ export async function setOrderStatus(id: string, status: string): Promise<void> 
   const { error } = await supabase
     .from('orders')
     .update({ status, updatedAt: new Date().toISOString() })
-    .eq('id', id);
+    .eq('id', id)
+    .select('id')
+    .single();
   if (error) throw error;
 }
 

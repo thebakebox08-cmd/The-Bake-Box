@@ -6,6 +6,8 @@ import { getAdminStoreSettings, saveStoreSettings } from '../../lib/adminApi';
 import { normalizeInstagram, normalizeFacebook } from '../../lib/socialLinks';
 import { BakeryImage } from '../Brand';
 import { LocationPicker } from '../LocationPicker';
+import type { ToastTone } from '../ToastBanner';
+import { getErrorMessage } from './adminUtils';
 
 const HERO_CHOICES = [
   { label: 'Hero chocolate truffle', value: '/src/assets/images/hero_chocolate_truffle_1796994986907.webp' },
@@ -18,21 +20,19 @@ const HERO_CHOICES = [
 interface SettingsViewProps {
   settings: StoreSettings;
   onRefresh: () => Promise<void>;
-  showToast: (message: string) => void;
+  showToast: (message: string, tone?: ToastTone) => void;
 }
 
 export function SettingsView({ settings, onRefresh, showToast }: SettingsViewProps) {
   const [draft, setDraft] = useState<StoreSettings>(settings);
   const [adminWhatsapp, setAdminWhatsapp] = useState(settings.whatsappNumber ?? '');
   const [error, setError] = useState('');
+  const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    setDraft((prev) => ({
-      ...settings,
-      ...prev,
-    }));
-  }, [settings]);
+    if (!dirty) setDraft(settings);
+  }, [settings, dirty]);
 
   useEffect(() => {
     let active = true;
@@ -50,6 +50,7 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
   }, []);
 
   const update = <K extends keyof StoreSettings>(key: K, value: StoreSettings[K]) => {
+    setDirty(true);
     setDraft((prev) => ({ ...prev, [key]: value }));
   };
 
@@ -79,15 +80,21 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
 
     const whatsapp = normalizeWhatsAppNumber(adminWhatsapp);
     if (!whatsapp) {
-      setError('Enter a valid 10-digit mobile number (e.g. 9876543210).');
+      const message = 'Enter a valid 10-digit mobile number (e.g. 9876543210).';
+      setError(message);
+      showToast(message, 'error');
       return;
     }
     if (!draft.storeHours.trim()) {
-      setError('Please enter your opening hours.');
+      const message = 'Please enter your opening hours.';
+      setError(message);
+      showToast(message, 'error');
       return;
     }
     if (!draft.currencySymbol.trim()) {
-      setError('Please enter a currency symbol.');
+      const message = 'Please enter a currency symbol.';
+      setError(message);
+      showToast(message, 'error');
       return;
     }
 
@@ -120,9 +127,12 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
       });
       setAdminWhatsapp(whatsapp);
       await onRefresh();
-      showToast('Website & WhatsApp settings saved');
+      setDirty(false);
+      showToast('All changes saved', 'success');
     } catch (saveError) {
-      showToast(saveError instanceof Error ? saveError.message : 'Could not save the settings.');
+      const message = getErrorMessage(saveError, 'Could not save the settings.');
+      setError(message);
+      showToast(message, 'error');
     } finally {
       setBusy(false);
     }
@@ -148,7 +158,7 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
           disabled={busy}
           className="px-6 py-2.5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] text-[#F9F6F1] text-xs font-bold uppercase tracking-wider shadow-sm disabled:opacity-60"
         >
-          {busy ? 'Saving…' : 'Save All Changes'}
+          {busy ? 'Saving...' : 'Save All Changes'}
         </button>
       </div>
 
@@ -174,7 +184,10 @@ export function SettingsView({ settings, onRefresh, showToast }: SettingsViewPro
               id="settings-whatsapp"
               type="tel"
               value={adminWhatsapp}
-              onChange={(event) => setAdminWhatsapp(event.target.value)}
+              onChange={(event) => {
+                setDirty(true);
+                setAdminWhatsapp(event.target.value);
+              }}
               maxLength={BLUEPRINT_LIMITS.whatsappNumberMax}
               placeholder="10-digit mobile number (e.g. 9876543210)"
               className={fieldClass}

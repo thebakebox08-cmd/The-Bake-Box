@@ -20,6 +20,8 @@ import {
 } from '../../lib/adminApi';
 import { uploadProductImage } from '../../lib/resizeImage';
 import { BakeryImage, formatINR } from '../Brand';
+import type { ToastTone } from '../ToastBanner';
+import { getErrorMessage } from './adminUtils';
 
 const IMAGE_CHOICES = [
   { label: 'Hero chocolate truffle', value: '/src/assets/images/hero_chocolate_truffle_1796994986907.webp' },
@@ -34,7 +36,7 @@ interface ProductsViewProps {
   categories: Category[];
   currencySymbol: string;
   onRefresh: () => Promise<void>;
-  showToast: (message: string) => void;
+  showToast: (message: string, tone?: ToastTone) => void;
 }
 
 export function ProductsView({
@@ -64,15 +66,14 @@ export function ProductsView({
     try {
       if (id) {
         await updateProduct(id, draft);
-        showToast(`Updated "${draft.name}"`);
       } else {
         await createProduct(draft);
-        showToast(`Added "${draft.name}" to the menu`);
       }
       await onRefresh();
       setEditingProduct(null);
+      showToast('All changes saved', 'success');
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Could not save the product.');
+      showToast(getErrorMessage(error, 'Could not save the product.'), 'error');
     } finally {
       setBusy(false);
     }
@@ -88,9 +89,9 @@ export function ProductsView({
     try {
       await deleteProduct(product.id);
       await onRefresh();
-      showToast(`Deleted "${product.name}"`);
+      showToast(`Deleted "${product.name}"`, 'success');
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Could not delete the product.');
+      showToast(getErrorMessage(error, 'Could not delete the product.'), 'error');
     } finally {
       setBusy(false);
     }
@@ -101,9 +102,9 @@ export function ProductsView({
     try {
       await updateProduct(product.id, { [field]: !product[field] });
       await onRefresh();
-      showToast('Product status updated');
+      showToast('Product status updated', 'success');
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Could not update the product.');
+      showToast(getErrorMessage(error, 'Could not update the product.'), 'error');
     } finally {
       setBusy(false);
     }
@@ -114,7 +115,7 @@ export function ProductsView({
     const trimmed = newCategoryName.trim();
     if (!trimmed) return;
     if (categories.some((category) => category.name.toLowerCase() === trimmed.toLowerCase())) {
-      showToast('That category already exists');
+      showToast('That category already exists', 'error');
       return;
     }
 
@@ -123,9 +124,9 @@ export function ProductsView({
       await createCategory({ name: trimmed, description: `Freshly baked ${trimmed.toLowerCase()}.` });
       await onRefresh();
       setNewCategoryName('');
-      showToast(`Category "${trimmed}" added`);
+      showToast(`Category "${trimmed}" added`, 'success');
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Could not add the category.');
+      showToast(getErrorMessage(error, 'Could not add the category.'), 'error');
     } finally {
       setBusy(false);
     }
@@ -189,7 +190,7 @@ export function ProductsView({
             disabled={busy}
             className="px-4 py-2 rounded-full bg-[#6E4A3A] text-[#F9F6F1] text-xs font-bold uppercase tracking-wider disabled:opacity-60"
           >
-            Add
+            {busy ? 'Adding...' : 'Add'}
           </button>
         </form>
       </div>
@@ -383,7 +384,7 @@ function ProductEditor({
       const publicUrl = await uploadProductImage(file);
       update('image', publicUrl);
     } catch (error) {
-      setUploadError(error instanceof Error ? error.message : 'Could not upload that image.');
+      setUploadError(getErrorMessage(error, 'Could not upload that image.'));
     }
   };
 
@@ -663,7 +664,7 @@ function ProductEditor({
               disabled={busy}
               className="flex-1 py-2.5 rounded-full bg-[#6E4A3A] text-[#F9F6F1] text-xs font-bold uppercase tracking-wider disabled:opacity-60"
             >
-              {busy ? 'Saving…' : 'Save Product'}
+              {busy ? 'Saving...' : 'Save Product'}
             </button>
           </div>
         </form>

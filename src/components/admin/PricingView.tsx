@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import type { CustomStudioSettings, PricedOption } from '../../types/bakery';
 import { saveStudioSettings } from '../../lib/adminApi';
+import type { ToastTone } from '../ToastBanner';
+import { getErrorMessage } from './adminUtils';
 
 type OptionGroup = 'cakeFlavours' | 'cakeWeights' | 'cakeToppings';
 
@@ -16,7 +18,7 @@ interface PricingViewProps {
   customizations: CustomStudioSettings;
   currencySymbol: string;
   onRefresh: () => Promise<void>;
-  showToast: (message: string) => void;
+  showToast: (message: string, tone?: ToastTone) => void;
 }
 
 export function PricingView({
@@ -69,9 +71,9 @@ export function PricingView({
       });
       await onRefresh();
       setDirty(false);
-      showToast('Custom cake pricing saved');
+      showToast('All changes saved', 'success');
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Could not save the pricing.');
+      showToast(getErrorMessage(error, 'Could not save the pricing.'), 'error');
     } finally {
       setBusy(false);
     }
@@ -96,7 +98,7 @@ export function PricingView({
           disabled={busy}
           className="px-6 py-2.5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] text-[#F9F6F1] text-xs font-bold uppercase tracking-wider shadow-sm disabled:opacity-60"
         >
-          {busy ? 'Saving…' : 'Save Changes'}
+          {busy ? 'Saving...' : 'Save Changes'}
         </button>
       </div>
 

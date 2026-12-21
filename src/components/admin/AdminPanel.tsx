@@ -28,6 +28,7 @@ import { ProductsView } from './ProductsView';
 import { PricingView } from './PricingView';
 import { OrdersView } from './OrdersView';
 import { SettingsView } from './SettingsView';
+import type { ToastTone } from '../ToastBanner';
 
 type AdminTab = 'dashboard' | 'products' | 'pricing' | 'orders' | 'settings';
 
@@ -40,7 +41,7 @@ interface AdminPanelProps {
   studioSettings: CustomStudioSettings;
   onRefresh: () => Promise<void>;
   onExitToStore: () => void;
-  showToast: (message: string) => void;
+  showToast: (message: string, tone?: ToastTone) => void;
 }
 
 export function AdminPanel({

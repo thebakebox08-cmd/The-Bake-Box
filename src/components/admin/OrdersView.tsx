@@ -22,13 +22,14 @@ import {
 } from '../../lib/orders';
 import { googleMapsLink } from '../../lib/delivery';
 import { setOrderStatus } from '../../lib/adminApi';
-import { getStatusStyle } from './adminUtils';
+import type { ToastTone } from '../ToastBanner';
+import { getErrorMessage, getStatusStyle } from './adminUtils';
 
 interface OrdersViewProps {
   orders: Order[];
   settings: StoreSettings;
   onRefresh: () => Promise<void>;
-  showToast: (message: string) => void;
+  showToast: (message: string, tone?: ToastTone) => void;
 }
 
 function customerChatUrl(order: Order, settings: StoreSettings): string {
@@ -68,9 +69,9 @@ export function OrdersView({ orders, settings, onRefresh, showToast }: OrdersVie
       await setOrderStatus(order.id, status);
       await onRefresh();
       setSelectedOrder((prev) => (prev && prev.id === order.id ? { ...prev, status } : prev));
-      showToast(`Order for ${order.customerName} marked as ${status}`);
+      showToast(`Order for ${order.customerName} marked as ${status}`, 'success');
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Could not update the order.');
+      showToast(getErrorMessage(error, 'Could not update the order.'), 'error');
     } finally {
       setBusy(false);
     }

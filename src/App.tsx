@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
   AlertCircle,
@@ -32,6 +33,7 @@ import { MenuPage } from './components/MenuPage';
 import { OrderConfirmation } from './components/OrderConfirmation';
 import { ReceiptPrinterModal } from './components/ReceiptPrinterModal';
 import { ThermalPrinterFeed } from './components/ThermalPrinterFeed';
+import { ToastBanner, type ToastMessage, type ToastTone } from './components/ToastBanner';
 import {
   DEFAULT_CATEGORIES,
   DEFAULT_CUSTOM_STUDIO_SETTINGS,
@@ -322,12 +324,24 @@ function StorefrontApp() {
   const [cartOpen, setCartOpen] = useState(false);
   const [confirmation, setConfirmation] = useState<{ message: string } | null>(null);
 
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const toastTimer = useRef<number | null>(null);
 
-  const showToast = useCallback((message: string) => {
-    setToast(message);
-    window.setTimeout(() => setToast((current) => (current === message ? null : current)), 3600);
+  const showToast = useCallback((message: string, tone: ToastTone = 'success') => {
+    setToast({ id: Date.now(), message, tone });
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(
+      () => setToast(null),
+      tone === 'error' ? 6000 : 3600
+    );
   }, []);
+
+  const withToast = (node: ReactNode) => (
+    <>
+      {node}
+      <ToastBanner toast={toast} />
+    </>
+  );
 
   // Canonical & OpenGraph URL stay pinned to the site root. The storefront is a
   // single page with hash anchors, so any other path is not a real page.
@@ -509,7 +523,7 @@ function StorefrontApp() {
       order,
       bakeryName: storeSettings.bakeryName,
       currencySymbol: storeSettings.currencySymbol,
-    }).catch(() => showToast('Could not open WhatsApp. Please try again.'));
+    }).catch(() => showToast('Could not open WhatsApp. Please try again.', 'error'));
 
     setConfirmation({ message });
   };
@@ -540,7 +554,7 @@ function StorefrontApp() {
         openReceiptModal(receiptOrderFromResponse(data));
       } catch (error) {
         console.error('Invalid order response:', error);
-        showToast('Could not prepare your bill. Please try again.');
+        showToast('Could not prepare your bill. Please try again.', 'error');
       }
     },
     [showToast]
@@ -571,7 +585,7 @@ function StorefrontApp() {
 
   if (route === 'admin') {
     if (adminAuthStatus === 'checking') {
-      return (
+      return withToast(
         <div className="min-h-screen bg-[#EFE8DE] flex items-center justify-center">
           <p className="text-sm font-semibold text-[#6B5E55]">Verifying admin session…</p>
         </div>
@@ -579,7 +593,7 @@ function StorefrontApp() {
     }
 
     if (adminAuthStatus === 'denied') {
-      return (
+      return withToast(
         <div className="min-h-screen bg-[#EFE8DE] flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-[#F9F6F1] border border-[#E2D7C8] p-8 shadow-lg text-center space-y-4">
             <ShieldAlert className="w-10 h-10 text-[#A63A2B] mx-auto" aria-hidden="true" />
@@ -617,7 +631,7 @@ function StorefrontApp() {
     }
 
     if (adminAuthStatus !== 'authorized' || !isAdmin) {
-      return (
+      return withToast(
         <Suspense
           fallback={
             <div className="min-h-screen bg-[#EFE8DE] flex items-center justify-center">
@@ -630,7 +644,7 @@ function StorefrontApp() {
       );
     }
 
-    return (
+    return withToast(
       <Suspense
         fallback={
           <div className="min-h-screen bg-[#EFE8DE] flex items-center justify-center">
@@ -909,13 +923,7 @@ function StorefrontApp() {
         />
       )}
 
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-[60]" role="status" aria-live="polite">
-          <div className="flex items-center gap-2.5 px-4 py-3 rounded-full bg-[#3D1F16] text-[#F9F6F1] text-sm font-medium shadow-xl border border-[#6E4A3A]">
-            <span>{toast}</span>
-          </div>
-        </div>
-      )}
+      {toast && <ToastBanner toast={toast} />}
 
       {/* Receipt printer modal - only renders when open and has order data */}
       {receiptModal?.open && receiptModal.order && (

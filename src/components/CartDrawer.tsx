@@ -46,6 +46,34 @@ export function CartDrawer({
   const [locationConfirmed, setLocationConfirmed] = useState(customerDetails?.locationConfirmed ?? false);
   const [confirmedAddress, setConfirmedAddress] = useState(customerDetails?.confirmedAddress || '');
   const [confirmedLandmark, setConfirmedLandmark] = useState(customerDetails?.confirmedLandmark || '');
+  const [editingDetails, setEditingDetails] = useState(false);
+
+  const isDetailsComplete = (
+    name: string,
+    phone: string,
+    mode: string,
+    confirmed: boolean,
+    landmark: string,
+    lat: number | null,
+    lng: number | null
+  ) => {
+    const validName = name.trim().length >= 2;
+    const validPhone = phone.replace(/\D/g, '').length >= 10;
+    const validDelivery =
+      mode !== 'Home Delivery' ||
+      (confirmed && landmark.trim().length >= 3 && lat !== null && lng !== null);
+    return validName && validPhone && validDelivery;
+  };
+
+  const hasValidSavedDetails = isDetailsComplete(
+    customerName,
+    customerPhone,
+    fulfillment,
+    locationConfirmed,
+    confirmedLandmark,
+    deliveryLat,
+    deliveryLng
+  );
 
   useEffect(() => {
     if (!open || !customerDetails) return;
@@ -63,6 +91,17 @@ export function CartDrawer({
     setLocationConfirmed(customerDetails.locationConfirmed ?? false);
     setConfirmedAddress(customerDetails.confirmedAddress || '');
     setConfirmedLandmark(customerDetails.confirmedLandmark || '');
+    setEditingDetails(
+      !isDetailsComplete(
+        customerDetails.customerName || '',
+        customerDetails.customerPhone || '',
+        customerDetails.fulfillment || 'Store Pickup',
+        customerDetails.locationConfirmed ?? false,
+        customerDetails.confirmedLandmark || '',
+        customerDetails.deliveryLat ?? null,
+        customerDetails.deliveryLng ?? null
+      )
+    );
   }, [open]);
 
   useEffect(() => {
@@ -325,60 +364,95 @@ export function CartDrawer({
                 onSubmit={handleCheckout}
                 className="space-y-3.5 pt-2 border-t border-[#E5DACB]"
               >
-                <h3 className="font-heading text-sm font-bold uppercase tracking-wider text-[#3D1F16]">
-                  Order &amp; Fulfillment Details
-                </h3>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  {['Store Pickup', 'Home Delivery'].map((mode) => (
+                <div className="flex items-center justify-between">
+                  <h3 className="font-heading text-sm font-bold uppercase tracking-wider text-[#3D1F16]">
+                    Order &amp; Fulfillment Details
+                  </h3>
+                  {!editingDetails && hasValidSavedDetails && (
                     <button
                       type="button"
-                      key={mode}
-                      onClick={() => setFulfillment(mode)}
-                      aria-pressed={fulfillment === mode}
-                      className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
-                        fulfillment === mode
-                          ? 'bg-[#6E4A3A] text-white border-[#6E4A3A]'
-                          : 'bg-white text-[#4A251B] border-[#DFD3C3]'
-                      }`}
+                      onClick={() => setEditingDetails(true)}
+                      className="text-xs font-bold text-[#6E4A3A] underline underline-offset-2 hover:text-[#4A251B]"
                     >
-                      {mode === 'Store Pickup' ? (
-                        <Store className="w-3.5 h-3.5" aria-hidden="true" />
-                      ) : (
-                        <Truck className="w-3.5 h-3.5" aria-hidden="true" />
-                      )}
-                      <span>{mode}</span>
+                      Change
                     </button>
-                  ))}
+                  )}
                 </div>
 
-                <label className="sr-only" htmlFor="cart-name">
-                  Your full name
-                </label>
-                <input
-                  id="cart-name"
-                  type="text"
-                  value={customerName}
-                  onChange={(event) => setCustomerName(event.target.value)}
-                  maxLength={120}
-                  autoComplete="name"
-                  placeholder="Your Full Name *"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
-                />
+                {!editingDetails && hasValidSavedDetails ? (
+                  <div className="rounded-xl border border-[#DFD3C3] bg-[#FBF8F4] p-3.5 space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-[#3D1F16]">{customerName}</span>
+                      <span className="text-[#6B5E55] tabular-nums">{customerPhone}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[#4A251B] font-semibold">
+                      {fulfillment === 'Store Pickup' ? (
+                        <Store className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <Truck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{fulfillment}</span>
+                    </div>
+                    {fulfillment === 'Home Delivery' && (confirmedLandmark || confirmedAddress) && (
+                      <p className="text-[#6B5E55] leading-snug">
+                        {confirmedLandmark || confirmedAddress}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {['Store Pickup', 'Home Delivery'].map((mode) => (
+                        <button
+                          type="button"
+                          key={mode}
+                          onClick={() => setFulfillment(mode)}
+                          aria-pressed={fulfillment === mode}
+                          className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                            fulfillment === mode
+                              ? 'bg-[#6E4A3A] text-white border-[#6E4A3A]'
+                              : 'bg-white text-[#4A251B] border-[#DFD3C3]'
+                          }`}
+                        >
+                          {mode === 'Store Pickup' ? (
+                            <Store className="w-3.5 h-3.5" aria-hidden="true" />
+                          ) : (
+                            <Truck className="w-3.5 h-3.5" aria-hidden="true" />
+                          )}
+                          <span>{mode}</span>
+                        </button>
+                      ))}
+                    </div>
 
-                <label className="sr-only" htmlFor="cart-phone">
-                  Phone or WhatsApp number
-                </label>
-                <input
-                  id="cart-phone"
-                  type="tel"
-                  value={customerPhone}
-                  onChange={(event) => setCustomerPhone(event.target.value)}
-                  maxLength={30}
-                  autoComplete="tel"
-                  placeholder="10-digit mobile number (e.g. 9876543210) *"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
-                />
+                    <label className="sr-only" htmlFor="cart-name">
+                      Your full name
+                    </label>
+                    <input
+                      id="cart-name"
+                      type="text"
+                      value={customerName}
+                      onChange={(event) => setCustomerName(event.target.value)}
+                      maxLength={120}
+                      autoComplete="name"
+                      placeholder="Your Full Name *"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
+                    />
+
+                    <label className="sr-only" htmlFor="cart-phone">
+                      Phone or WhatsApp number
+                    </label>
+                    <input
+                      id="cart-phone"
+                      type="tel"
+                      value={customerPhone}
+                      onChange={(event) => setCustomerPhone(event.target.value)}
+                      maxLength={30}
+                      autoComplete="tel"
+                      placeholder="10-digit mobile number (e.g. 9876543210) *"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
+                    />
+                  </>
+                )}
 
                 <div>
                   <label
@@ -397,7 +471,7 @@ export function CartDrawer({
                   />
                 </div>
 
-                {fulfillment === 'Home Delivery' && (
+                {(editingDetails || !hasValidSavedDetails) && fulfillment === 'Home Delivery' && (
                   <>
                     <label className="sr-only" htmlFor="cart-address">
                       Delivery address

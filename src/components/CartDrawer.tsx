@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MessageCircle, Minus, Plus, ShoppingBag, Store, Trash2, Truck, X } from 'lucide-react';
 import type { CartItem, CheckoutDetails, StoreSettings } from '../types/bakery';
 import { cartTotal, todayIso, validateCheckout, type SharedCustomerDetails } from '../bakeBoxLogic';
@@ -463,110 +464,116 @@ export function CartDrawer({
             </p>
           </div>
         )}
-        {detailsModalOpen && (
-          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-            <div className="w-full max-w-md bg-[#F9F6F1] rounded-t-2xl sm:rounded-2xl shadow-2xl border border-[#E2D7C8] max-h-[90vh] flex flex-col">
-              <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2D7C8]">
-                <h3 className="font-heading text-base font-bold text-[#3D1F16]">
-                  {pendingCheckout ? 'Enter Your Details to Order' : 'Edit Contact & Delivery Details'}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDetailsModalOpen(false);
-                    setPendingCheckout(false);
-                  }}
-                  className="p-1.5 rounded-full hover:bg-[#E5DACB]/60 text-[#4A251B]"
-                  aria-label="Close details"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <form onSubmit={handleSaveDetailsModal} className="p-5 overflow-y-auto space-y-3.5">
-                <div className="grid grid-cols-2 gap-2.5">
-                  {['Store Pickup', 'Home Delivery'].map((mode) => (
-                    <button
-                      type="button"
-                      key={mode}
-                      onClick={() => setFulfillment(mode)}
-                      aria-pressed={fulfillment === mode}
-                      className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
-                        fulfillment === mode
-                          ? 'bg-[#6E4A3A] text-white border-[#6E4A3A]'
-                          : 'bg-white text-[#4A251B] border-[#DFD3C3]'
-                      }`}
-                    >
-                      {mode === 'Store Pickup' ? (
-                        <Store className="w-3.5 h-3.5" aria-hidden="true" />
-                      ) : (
-                        <Truck className="w-3.5 h-3.5" aria-hidden="true" />
-                      )}
-                      <span>{mode}</span>
-                    </button>
-                  ))}
+        {detailsModalOpen &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div className="fixed inset-0 z-[70] bg-black/55 backdrop-blur-sm flex items-stretch sm:items-center justify-center p-0 sm:p-4">
+              <div className="w-full h-[100dvh] sm:h-auto sm:max-h-[90vh] sm:max-w-lg bg-[#F9F6F1] rounded-none sm:rounded-2xl shadow-2xl border-0 sm:border sm:border-[#E2D7C8] flex flex-col overflow-hidden">
+                <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-[#E2D7C8] bg-[#EFE8DE]">
+                  <h3 className="font-heading text-base font-bold text-[#3D1F16]">
+                    {pendingCheckout ? 'Enter Your Details to Order' : 'Edit Contact & Delivery Details'}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDetailsModalOpen(false);
+                      setPendingCheckout(false);
+                    }}
+                    className="p-1.5 rounded-full hover:bg-[#E5DACB]/60 text-[#4A251B]"
+                    aria-label="Close details"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-                <input
-                  type="text"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  maxLength={120}
-                  autoComplete="name"
-                  placeholder="Your Full Name *"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
-                />
-                <input
-                  type="tel"
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  maxLength={30}
-                  autoComplete="tel"
-                  placeholder="10-digit mobile number (e.g. 9876543210) *"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
-                />
-                {fulfillment === 'Home Delivery' && (
-                  <LocationPicker
-                    showSearch={true}
-                    initialLat={deliveryLat}
-                    initialLng={deliveryLng}
-                    fallbackLat={settings.baker_lat}
-                    fallbackLng={settings.baker_lng}
-                    distanceKm={hasBakerLocation ? deliveryDistanceKm : undefined}
-                    deliveryFee={activeDeliveryFee}
-                    calculating={calcBusy}
-                    estimated={deliveryEstimated}
-                    showConfirmButton={true}
-                    heightClass="h-64"
-                    onChange={(loc) => {
-                      setDeliveryLat(loc.lat);
-                      setDeliveryLng(loc.lng);
-                      if (loc.address && !address.trim()) setAddress(loc.address);
-                    }}
-                    onConfirm={(loc) => {
-                      setDeliveryLat(loc.lat);
-                      setDeliveryLng(loc.lng);
-                      setConfirmedAddress(loc.address);
-                      setConfirmedLandmark(loc.landmark ?? '');
-                      if (loc.address) setAddress(loc.address);
-                      setLocationConfirmed(true);
-                      setError('');
-                    }}
+                <form id="cart-details-modal-form" onSubmit={handleSaveDetailsModal} className="flex-1 overflow-y-auto p-5 space-y-3.5">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {['Store Pickup', 'Home Delivery'].map((mode) => (
+                      <button
+                        type="button"
+                        key={mode}
+                        onClick={() => setFulfillment(mode)}
+                        aria-pressed={fulfillment === mode}
+                        className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                          fulfillment === mode
+                            ? 'bg-[#6E4A3A] text-white border-[#6E4A3A]'
+                            : 'bg-white text-[#4A251B] border-[#DFD3C3]'
+                        }`}
+                      >
+                        {mode === 'Store Pickup' ? (
+                          <Store className="w-3.5 h-3.5" aria-hidden="true" />
+                        ) : (
+                          <Truck className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        <span>{mode}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="text"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    maxLength={120}
+                    autoComplete="name"
+                    placeholder="Your Full Name *"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
                   />
-                )}
-                {error && (
-                  <p role="alert" className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                    {error}
-                  </p>
-                )}
-                <button
-                  type="submit"
-                  className="w-full py-3 px-5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] text-[#F9F6F1] text-xs font-bold uppercase tracking-[0.12em] transition-colors"
-                >
-                  {pendingCheckout ? 'Save & Send Order' : 'Save Details'}
-                </button>
-              </form>
-            </div>
-          </div>
-        )}
+                  <input
+                    type="tel"
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    maxLength={30}
+                    autoComplete="tel"
+                    placeholder="10-digit mobile number (e.g. 9876543210) *"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
+                  />
+                  {fulfillment === 'Home Delivery' && (
+                    <LocationPicker
+                      showSearch={true}
+                      initialLat={deliveryLat}
+                      initialLng={deliveryLng}
+                      fallbackLat={settings.baker_lat}
+                      fallbackLng={settings.baker_lng}
+                      distanceKm={hasBakerLocation ? deliveryDistanceKm : undefined}
+                      deliveryFee={activeDeliveryFee}
+                      calculating={calcBusy}
+                      estimated={deliveryEstimated}
+                      showConfirmButton={true}
+                      heightClass="h-64"
+                      onChange={(loc) => {
+                        setDeliveryLat(loc.lat);
+                        setDeliveryLng(loc.lng);
+                        if (loc.address && !address.trim()) setAddress(loc.address);
+                      }}
+                      onConfirm={(loc) => {
+                        setDeliveryLat(loc.lat);
+                        setDeliveryLng(loc.lng);
+                        setConfirmedAddress(loc.address);
+                        setConfirmedLandmark(loc.landmark ?? '');
+                        if (loc.address) setAddress(loc.address);
+                        setLocationConfirmed(true);
+                        setError('');
+                      }}
+                    />
+                  )}
+                  {error && (
+                    <p role="alert" className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                      {error}
+                    </p>
+                  )}
+                </form>
+                <div className="shrink-0 p-4 border-t border-[#E2D7C8] bg-[#EFE8DE] pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                  <button
+                    type="submit"
+                    form="cart-details-modal-form"
+                    className="w-full py-3.5 px-5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] text-[#F9F6F1] text-xs font-bold uppercase tracking-[0.12em] transition-colors"
+                  >
+                    {pendingCheckout ? 'Save & Send Order' : 'Save Details'}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )}
       </div>
     </div>
   );

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageCircle, Minus, Plus, ShoppingBag, Store, Trash2, Truck, X } from 'lucide-react';
 import type { CartItem, CheckoutDetails, StoreSettings } from '../types/bakery';
-import { cartTotal, todayIso, validateCheckout, type SharedCustomerDetails } from '../bakeBoxLogic';
+import { cartTotal, todayIso, validateCheckout, type SavedAddress, type SharedCustomerDetails } from '../bakeBoxLogic';
 import { calculateDeliveryFee, DEFAULT_MAP_CENTER, fetchRoadDistanceKm, splitAddress } from '../lib/delivery';
 import { LocationPicker } from './LocationPicker';
 import { BakeryImage, formatINR } from './Brand';
@@ -47,6 +47,13 @@ export function CartDrawer({
   const [locationConfirmed, setLocationConfirmed] = useState(customerDetails?.locationConfirmed ?? false);
   const [confirmedAddress, setConfirmedAddress] = useState(customerDetails?.confirmedAddress || '');
   const [confirmedLandmark, setConfirmedLandmark] = useState(customerDetails?.confirmedLandmark || '');
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>(customerDetails?.savedAddresses || []);
+  const [selectedAddressId, setSelectedAddressId] = useState(customerDetails?.selectedAddressId || '');
+  const [addingNewAddress, setAddingNewAddress] = useState(false);
+  const [newAddressLabel, setNewAddressLabel] = useState('Home');
+  const [orderingForSomeoneElse, setOrderingForSomeoneElse] = useState(false);
+  const [recipientName, setRecipientName] = useState('');
+  const [recipientPhone, setRecipientPhone] = useState('');
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [pendingCheckout, setPendingCheckout] = useState(false);
 
@@ -93,6 +100,9 @@ export function CartDrawer({
     setLocationConfirmed(customerDetails.locationConfirmed ?? false);
     setConfirmedAddress(customerDetails.confirmedAddress || '');
     setConfirmedLandmark(customerDetails.confirmedLandmark || '');
+    setSavedAddresses(customerDetails.savedAddresses || []);
+    setSelectedAddressId(customerDetails.selectedAddressId || '');
+    setAddingNewAddress(false);
     setDetailsModalOpen(false);
     setPendingCheckout(false);
   }, [open]);
@@ -114,6 +124,8 @@ export function CartDrawer({
       locationConfirmed,
       confirmedAddress,
       confirmedLandmark,
+      savedAddresses,
+      selectedAddressId,
     });
   }, [
     customerName,
@@ -130,6 +142,8 @@ export function CartDrawer({
     locationConfirmed,
     confirmedAddress,
     confirmedLandmark,
+    savedAddresses,
+    selectedAddressId,
     onCustomerDetailsChange,
   ]);
 
@@ -185,26 +199,37 @@ export function CartDrawer({
   const activeDeliveryFee = fulfillment === 'Home Delivery' ? deliveryFee : 0;
   const total = subtotal + activeDeliveryFee;
 
-  const buildCheckoutDetails = (): CheckoutDetails => ({
-    customerName: customerName.trim(),
-    customerPhone: customerPhone.trim(),
-    fulfillment,
-    address:
-      fulfillment === 'Home Delivery'
-        ? address.trim()
-        : `Store Pickup — ${settings.address}`,
-    requiredDate,
-    notes: notes.trim(),
-    delivery_lat: fulfillment === 'Home Delivery' ? deliveryLat : null,
-    delivery_lng: fulfillment === 'Home Delivery' ? deliveryLng : null,
-    delivery_distance_km: fulfillment === 'Home Delivery' ? deliveryDistanceKm : null,
-    delivery_fee: activeDeliveryFee,
-  });
+  const buildCheckoutDetails = (): CheckoutDetails => {
+    const recipientNote =
+      orderingForSomeoneElse && (recipientName.trim() || recipientPhone.trim())
+        ? `Recipient: ${recipientName.trim() || 'Guest'}${recipientPhone.trim() ? ` (${recipientPhone.trim()})` : ''}`
+        : '';
+    const combinedNotes = [notes.trim(), recipientNote].filter(Boolean).join(' · ');
+    return {
+      customerName: customerName.trim(),
+      customerPhone: customerPhone.trim(),
+      fulfillment,
+      address:
+        fulfillment === 'Home Delivery'
+          ? address.trim()
+          : `Store Pickup — ${settings.address}`,
+      requiredDate,
+      notes: combinedNotes,
+      delivery_lat: fulfillment === 'Home Delivery' ? deliveryLat : null,
+      delivery_lng: fulfillment === 'Home Delivery' ? deliveryLng : null,
+      delivery_distance_km: fulfillment === 'Home Delivery' ? deliveryDistanceKm : null,
+      delivery_fee: activeDeliveryFee,
+    };
+  };
 
   const validateDetailsForm = (details: CheckoutDetails): boolean => {
     const message = validateCheckout(details, { hasItems: cart.length > 0 });
     if (message) {
       setError(message);
+      return false;
+    }
+    if (orderingForSomeoneElse && recipientPhone.trim() && recipientPhone.replace(/\D/g, '').length < 10) {
+      setError('Please enter a valid 10-digit recipient phone number.');
       return false;
     }
     if (fulfillment === 'Home Delivery' && !locationConfirmed) {
@@ -527,59 +552,189 @@ export function CartDrawer({
                     className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
                   />
                   {fulfillment === 'Home Delivery' && (
-                    !locationConfirmed ? (
-                      <LocationPicker
-                        showSearch={true}
-                        initialLat={deliveryLat}
-                        initialLng={deliveryLng}
-                        fallbackLat={settings.baker_lat}
-                        fallbackLng={settings.baker_lng}
-                        distanceKm={hasBakerLocation ? deliveryDistanceKm : undefined}
-                        deliveryFee={activeDeliveryFee}
-                        calculating={calcBusy}
-                        estimated={deliveryEstimated}
-                        showConfirmButton={true}
-                        heightClass="h-64"
-                        onChange={(loc) => {
-                          setDeliveryLat(loc.lat);
-                          setDeliveryLng(loc.lng);
-                          if (loc.address && !address.trim()) setAddress(loc.address);
-                        }}
-                        onConfirm={(loc) => {
-                          setDeliveryLat(loc.lat);
-                          setDeliveryLng(loc.lng);
-                          setConfirmedAddress(loc.address);
-                          setConfirmedLandmark(loc.landmark ?? '');
-                          if (loc.address) setAddress(loc.address);
-                          setLocationConfirmed(true);
-                          setError('');
-                        }}
-                      />
-                    ) : (
-                      <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-3.5 space-y-1.5 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-emerald-900">Location Confirmed</span>
-                          <button
-                            type="button"
-                            onClick={() => setLocationConfirmed(false)}
-                            className="font-bold text-[#6E4A3A] underline underline-offset-2 hover:text-[#4A251B]"
-                          >
-                            Change Location
-                          </button>
+                    <div className="space-y-2.5">
+                      {savedAddresses.length > 0 && !addingNewAddress && (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-[#6B5E55]">
+                              Saved Addresses ({savedAddresses.length}/5)
+                            </span>
+                            <button
+                              type="button"
+                              disabled={savedAddresses.length >= 5}
+                              onClick={() => {
+                                setAddingNewAddress(true);
+                                setLocationConfirmed(false);
+                              }}
+                              className="text-xs font-bold text-[#6E4A3A] underline underline-offset-2 disabled:opacity-40 disabled:no-underline"
+                              title={savedAddresses.length >= 5 ? 'Delete an address to add a new one' : 'Add a new address'}
+                            >
+                              + Add New Address
+                            </button>
+                          </div>
+                          {savedAddresses.length >= 5 && (
+                            <p className="text-[11px] text-[#8C6D58]">Maximum 5 addresses saved. Delete one to add another.</p>
+                          )}
+                          <div className="space-y-1.5">
+                            {savedAddresses.map((addr) => {
+                              const selected = selectedAddressId === addr.id && locationConfirmed;
+                              return (
+                                <div
+                                  key={addr.id}
+                                  className={`flex items-start justify-between gap-2 rounded-xl border p-3 text-xs transition-colors ${
+                                    selected ? 'border-[#6E4A3A] bg-white' : 'border-[#DFD3C3] bg-[#FBF8F4]'
+                                  }`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedAddressId(addr.id);
+                                      setDeliveryLat(addr.lat);
+                                      setDeliveryLng(addr.lng);
+                                      setDeliveryDistanceKm(addr.distanceKm);
+                                      setDeliveryFee(addr.deliveryFee);
+                                      setConfirmedAddress(addr.address);
+                                      setConfirmedLandmark(addr.landmark);
+                                      setAddress(addr.address);
+                                      setLocationConfirmed(true);
+                                      setError('');
+                                    }}
+                                    className="min-w-0 flex-1 text-left space-y-0.5"
+                                  >
+                                    <div className="flex items-center gap-1.5 font-bold text-[#3D1F16]">
+                                      <span>{addr.label || 'Saved'}</span>
+                                      {selected && <span className="text-[10px] text-emerald-700">✓ Selected</span>}
+                                    </div>
+                                    <p className="font-medium text-[#4A251B] truncate">{addr.landmark}</p>
+                                    <p className="text-[#6B5E55] truncate">{addr.address}</p>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = savedAddresses.filter((a) => a.id !== addr.id);
+                                      setSavedAddresses(next);
+                                      if (selectedAddressId === addr.id) {
+                                        setSelectedAddressId('');
+                                        setLocationConfirmed(false);
+                                      }
+                                    }}
+                                    className="p-1 text-[#8C6D58] hover:text-red-700"
+                                    aria-label={`Delete ${addr.label || 'saved'} address`}
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
-                        {confirmedLandmark && (
-                          <p className="font-semibold text-[#3D1F16]">{confirmedLandmark}</p>
-                        )}
-                        {confirmedAddress && (
-                          <p className="text-[#5C4A3E] leading-snug">{confirmedAddress}</p>
-                        )}
-                        <p className="text-[#6B5E55] tabular-nums">
-                          {deliveryDistanceKm !== null ? `${deliveryDistanceKm.toFixed(1)} km · ` : ''}
-                          Delivery Fee: {formatINR(activeDeliveryFee, currencySymbol)}
-                        </p>
-                      </div>
-                    )
+                      )}
+
+                      {(addingNewAddress || savedAddresses.length === 0 || !locationConfirmed) && (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                              {['Home', 'Work', 'Other'].map((lbl) => (
+                                <button
+                                  type="button"
+                                  key={lbl}
+                                  onClick={() => setNewAddressLabel(lbl)}
+                                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                                    newAddressLabel === lbl
+                                      ? 'bg-[#6E4A3A] text-white border-[#6E4A3A]'
+                                      : 'bg-white text-[#5C4A3E] border-[#DFD3C3]'
+                                  }`}
+                                >
+                                  {lbl}
+                                </button>
+                              ))}
+                            </div>
+                            {addingNewAddress && savedAddresses.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setAddingNewAddress(false)}
+                                className="text-xs font-bold text-[#6B5E55] underline"
+                              >
+                                Cancel
+                              </button>
+                            )}
+                          </div>
+                          <LocationPicker
+                            showSearch={true}
+                            initialLat={deliveryLat}
+                            initialLng={deliveryLng}
+                            fallbackLat={settings.baker_lat}
+                            fallbackLng={settings.baker_lng}
+                            distanceKm={hasBakerLocation ? deliveryDistanceKm : undefined}
+                            deliveryFee={activeDeliveryFee}
+                            calculating={calcBusy}
+                            estimated={deliveryEstimated}
+                            showConfirmButton={true}
+                            heightClass="h-64"
+                            onChange={(loc) => {
+                              setDeliveryLat(loc.lat);
+                              setDeliveryLng(loc.lng);
+                              if (loc.address && !address.trim()) setAddress(loc.address);
+                            }}
+                            onConfirm={(loc) => {
+                              setDeliveryLat(loc.lat);
+                              setDeliveryLng(loc.lng);
+                              setConfirmedAddress(loc.address);
+                              setConfirmedLandmark(loc.landmark ?? '');
+                              if (loc.address) setAddress(loc.address);
+                              setLocationConfirmed(true);
+                              setAddingNewAddress(false);
+                              const newEntry: SavedAddress = {
+                                id: `addr_${Date.now()}`,
+                                label: newAddressLabel,
+                                address: loc.address,
+                                landmark: loc.landmark ?? '',
+                                lat: loc.lat,
+                                lng: loc.lng,
+                                distanceKm: deliveryDistanceKm,
+                                deliveryFee: activeDeliveryFee,
+                              };
+                              setSavedAddresses((prev) => [newEntry, ...prev].slice(0, 5));
+                              setSelectedAddressId(newEntry.id);
+                              setError('');
+                            }}
+                          />
+                        </div>
+                      )}
+                    </div>
                   )}
+
+                  <div className="pt-1 space-y-2 border-t border-[#E5DACB]">
+                    <label className="flex items-center gap-2 text-xs font-semibold text-[#3D1F16] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={orderingForSomeoneElse}
+                        onChange={(e) => setOrderingForSomeoneElse(e.target.checked)}
+                        className="rounded border-[#DFD3C3] text-[#6E4A3A] focus:ring-[#6E4A3A]"
+                      />
+                      <span>Ordering for someone else?</span>
+                    </label>
+                    {orderingForSomeoneElse && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={recipientName}
+                          onChange={(e) => setRecipientName(e.target.value)}
+                          maxLength={80}
+                          placeholder="Recipient Name (optional)"
+                          className="w-full px-3 py-2 rounded-xl bg-white border border-[#DFD3C3] text-xs focus:outline-none focus:border-[#6E4A3A]"
+                        />
+                        <input
+                          type="tel"
+                          value={recipientPhone}
+                          onChange={(e) => setRecipientPhone(e.target.value)}
+                          maxLength={20}
+                          placeholder="10-digit Recipient Phone"
+                          className="w-full px-3 py-2 rounded-xl bg-white border border-[#DFD3C3] text-xs focus:outline-none focus:border-[#6E4A3A]"
+                        />
+                      </div>
+                    )}
+                  </div>
                   {error && (
                     <p role="alert" className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
                       {error}

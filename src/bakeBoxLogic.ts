@@ -437,6 +437,19 @@ export function openWhatsAppMessage(message: string): { ok: boolean; url: string
 
 
 
+export interface SavedAddress {
+  id: string;
+  label?: string;
+  address: string;
+  landmark: string;
+  lat: number;
+  lng: number;
+  distanceKm: number | null;
+  deliveryFee: number;
+  recipientName?: string;
+  recipientPhone?: string;
+}
+
 export interface SharedCustomerDetails {
   customerName: string;
   customerPhone: string;
@@ -452,4 +465,6 @@ export interface SharedCustomerDetails {
   locationConfirmed: boolean;
   confirmedAddress: string;
   confirmedLandmark: string;
+  savedAddresses?: SavedAddress[];
+  selectedAddressId?: string;
 }

@@ -524,6 +524,8 @@ function StorefrontApp() {
         locationConfirmed: Boolean(parsed.locationConfirmed),
         confirmedAddress: typeof parsed.confirmedAddress === 'string' ? parsed.confirmedAddress : '',
         confirmedLandmark: typeof parsed.confirmedLandmark === 'string' ? parsed.confirmedLandmark : '',
+        savedAddresses: Array.isArray(parsed.savedAddresses) ? parsed.savedAddresses.slice(0, 5) : [],
+        selectedAddressId: typeof parsed.selectedAddressId === 'string' ? parsed.selectedAddressId : '',
       };
     } catch {
       return defaults;

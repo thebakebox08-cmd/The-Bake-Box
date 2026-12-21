@@ -527,33 +527,58 @@ export function CartDrawer({
                     className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
                   />
                   {fulfillment === 'Home Delivery' && (
-                    <LocationPicker
-                      showSearch={true}
-                      initialLat={deliveryLat}
-                      initialLng={deliveryLng}
-                      fallbackLat={settings.baker_lat}
-                      fallbackLng={settings.baker_lng}
-                      distanceKm={hasBakerLocation ? deliveryDistanceKm : undefined}
-                      deliveryFee={activeDeliveryFee}
-                      calculating={calcBusy}
-                      estimated={deliveryEstimated}
-                      showConfirmButton={true}
-                      heightClass="h-64"
-                      onChange={(loc) => {
-                        setDeliveryLat(loc.lat);
-                        setDeliveryLng(loc.lng);
-                        if (loc.address && !address.trim()) setAddress(loc.address);
-                      }}
-                      onConfirm={(loc) => {
-                        setDeliveryLat(loc.lat);
-                        setDeliveryLng(loc.lng);
-                        setConfirmedAddress(loc.address);
-                        setConfirmedLandmark(loc.landmark ?? '');
-                        if (loc.address) setAddress(loc.address);
-                        setLocationConfirmed(true);
-                        setError('');
-                      }}
-                    />
+                    !locationConfirmed ? (
+                      <LocationPicker
+                        showSearch={true}
+                        initialLat={deliveryLat}
+                        initialLng={deliveryLng}
+                        fallbackLat={settings.baker_lat}
+                        fallbackLng={settings.baker_lng}
+                        distanceKm={hasBakerLocation ? deliveryDistanceKm : undefined}
+                        deliveryFee={activeDeliveryFee}
+                        calculating={calcBusy}
+                        estimated={deliveryEstimated}
+                        showConfirmButton={true}
+                        heightClass="h-64"
+                        onChange={(loc) => {
+                          setDeliveryLat(loc.lat);
+                          setDeliveryLng(loc.lng);
+                          if (loc.address && !address.trim()) setAddress(loc.address);
+                        }}
+                        onConfirm={(loc) => {
+                          setDeliveryLat(loc.lat);
+                          setDeliveryLng(loc.lng);
+                          setConfirmedAddress(loc.address);
+                          setConfirmedLandmark(loc.landmark ?? '');
+                          if (loc.address) setAddress(loc.address);
+                          setLocationConfirmed(true);
+                          setError('');
+                        }}
+                      />
+                    ) : (
+                      <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-3.5 space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-emerald-900">Location Confirmed</span>
+                          <button
+                            type="button"
+                            onClick={() => setLocationConfirmed(false)}
+                            className="font-bold text-[#6E4A3A] underline underline-offset-2 hover:text-[#4A251B]"
+                          >
+                            Change Location
+                          </button>
+                        </div>
+                        {confirmedLandmark && (
+                          <p className="font-semibold text-[#3D1F16]">{confirmedLandmark}</p>
+                        )}
+                        {confirmedAddress && (
+                          <p className="text-[#5C4A3E] leading-snug">{confirmedAddress}</p>
+                        )}
+                        <p className="text-[#6B5E55] tabular-nums">
+                          {deliveryDistanceKm !== null ? `${deliveryDistanceKm.toFixed(1)} km · ` : ''}
+                          Delivery Fee: {formatINR(activeDeliveryFee, currencySymbol)}
+                        </p>
+                      </div>
+                    )
                   )}
                   {error && (
                     <p role="alert" className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">

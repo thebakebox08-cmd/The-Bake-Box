@@ -101,6 +101,7 @@ export function LocationPicker({
   const [searching, setSearching] = useState(false);
   const [confirmedFlash, setConfirmedFlash] = useState(false);
   const [landmark, setLandmark] = useState('');
+  const landmarkInputRef = useRef<HTMLInputElement | null>(null);
   const watchIdRef = useRef<number | null>(null);
   const gpsTimerRef = useRef<number | null>(null);
 
@@ -432,6 +433,7 @@ export function LocationPicker({
     const cleanLandmark = landmark.trim();
     if (showConfirmButton && cleanLandmark.length < 3) {
       setGpsError('Please enter your House No., Flat, or Landmark (at least 3 characters) so our rider can find you.');
+      landmarkInputRef.current?.focus();
       return;
     }
     setGpsError('');
@@ -627,6 +629,7 @@ export function LocationPicker({
         </div>
 
         <input
+          ref={landmarkInputRef}
           type="text"
           value={landmark}
           onChange={(e) => {

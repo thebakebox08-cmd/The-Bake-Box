@@ -13,6 +13,7 @@ interface MenuPageProps {
   searchQuery: string;
   onSearchChange: (query: string) => void;
   onSelectProduct: (product: Product) => void;
+  onNavigate?: (path: '/' | '/menu' | '/custom' | '/info') => void;
   isPaused?: boolean;
 }
 
@@ -32,6 +33,7 @@ export function MenuPage({
   searchQuery,
   onSearchChange,
   onSelectProduct,
+  onNavigate,
   isPaused = false,
 }: MenuPageProps) {
   const [egglessOnly, setEgglessOnly] = useState(false);
@@ -170,7 +172,13 @@ export function MenuPage({
               Reset Filters
             </button>
             <a
-              href="#custom"
+              href="/custom"
+              onClick={(e) => {
+                if (onNavigate) {
+                  e.preventDefault();
+                  onNavigate('/custom');
+                }
+              }}
               className="px-5 py-2 rounded-full bg-[#6E4A3A] text-[#F9F6F1] text-xs font-bold uppercase tracking-wider"
             >
               Build Custom Cake

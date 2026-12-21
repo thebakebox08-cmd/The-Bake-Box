@@ -532,42 +532,19 @@ function StorefrontApp() {
     if (cart.length === 0) return;
     primePrinterAudio();
     const order = buildOrderPayload({ cart, details });
+    try {
+      await handleCustomCakeOrder(order);
+    } catch (error) {
+      showToast(
+        error instanceof Error && error.message
+          ? error.message
+          : 'We could not save your order. Please try again.',
+        'error'
+      );
+      return;
+    }
     setCart([]);
     setCartOpen(false);
-    await handleCustomCakeOrder(order);
-  };
-
-  const handleCustomCakeOrder = useCallback(
-    async (order: OrderPayload) => {
-      const resp = await fetch('/api/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(order),
-      });
-      if (!resp.ok) {
-        const txt = await resp.text();
-        console.error('Order save failed:', txt);
-        return;
-      }
-      const data = await resp.json();
-      try {
-        openReceiptModal(receiptOrderFromResponse(data));
-      } catch (error) {
-        console.error('Invalid order response:', error);
-        showToast('Could not prepare your bill. Please try again.', 'error');
-      }
-    },
-    [showToast]
-  );
-
-  const goToAdmin = () => {
-    window.location.hash = '#admin';
-    setRoute('admin');
-  };
-
-  const exitAdmin = () => {
-    window.location.hash = '#home';
-    setRoute('home');
   };
 
   // Open the receipt printer modal with order data from the server
@@ -582,6 +559,55 @@ function StorefrontApp() {
   const closeReceiptModal = useCallback(() => {
     setReceiptModal(null);
   }, []);
+
+  const handleCustomCakeOrder = useCallback(
+    async (order: OrderPayload) => {
+      let resp: Response;
+      try {
+        resp = await fetch('/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(order),
+        });
+      } catch (error) {
+        console.error('Order save failed:', error);
+        throw new Error(
+          'Could not reach the bakery to save your order. Please check your connection and try again.'
+        );
+      }
+      if (!resp.ok) {
+        const txt = await resp.text().catch(() => '');
+        console.error('Order save failed:', txt);
+        throw new Error('We could not save your order. Please try again.');
+      }
+      let data: unknown;
+      try {
+        data = await resp.json();
+      } catch (error) {
+        console.error('Invalid order response:', error);
+        throw new Error('Could not prepare your bill. Please try again.');
+      }
+      let receipt: ReceiptOrder;
+      try {
+        receipt = receiptOrderFromResponse(data);
+      } catch (error) {
+        console.error('Invalid order response:', error);
+        throw new Error('Could not prepare your bill. Please try again.');
+      }
+      openReceiptModal(receipt);
+    },
+    [openReceiptModal]
+  );
+
+  const goToAdmin = () => {
+    window.location.hash = '#admin';
+    setRoute('admin');
+  };
+
+  const exitAdmin = () => {
+    window.location.hash = '#home';
+    setRoute('home');
+  };
 
   if (route === 'admin') {
     if (adminAuthStatus === 'checking') {
@@ -702,7 +728,11 @@ function StorefrontApp() {
               <Facebook className="w-3.5 h-3.5" aria-hidden="true" />
             </a>
             <a
-              href="#contact"
+              href="/info"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateStore('/info');
+              }}
               aria-label="WhatsApp and contact details"
               className="hover:text-[#3D1F16] transition-colors p-2"
             >
@@ -835,6 +865,7 @@ function StorefrontApp() {
             searchQuery={menuSearchQuery}
             onSearchChange={setMenuSearchQuery}
             onSelectProduct={setSelectedItem}
+            onNavigate={navigateStore}
             isPaused={cartOpen || Boolean(selectedItem)}
           />
         )}

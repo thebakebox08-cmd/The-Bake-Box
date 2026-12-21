@@ -47,14 +47,16 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       }
 
       return (
-        <div className="min-h-screen bg-vanilla text-espresso flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-cream rounded-[24px] border border-espresso/15 p-7 text-center space-y-4">
-            <h1 className="font-display-tight text-2xl text-espresso">Something went wrong</h1>
-            <p className="text-sm text-cocoa leading-relaxed break-words">{friendlyDetail}</p>
+        <div className="min-h-screen bg-[#EFE8DE] text-[#3D1F16] flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-[#F9F6F1] rounded-[24px] border border-[#E2D7C8] p-7 text-center space-y-4">
+            <h1 className="font-heading text-2xl font-extrabold tracking-tight text-[#3D1F16]">
+              Something went wrong
+            </h1>
+            <p className="text-sm text-[#6B5E55] leading-relaxed break-words">{friendlyDetail}</p>
             <button
               type="button"
               onClick={this.handleReset}
-              className="px-6 py-2.5 rounded-lg bg-cherry hover:bg-cherry-dark text-vanilla text-sm font-semibold transition-colors"
+              className="px-6 py-2.5 rounded-lg bg-[#6E4A3A] hover:bg-[#4A251B] text-[#F9F6F1] text-sm font-semibold transition-colors"
             >
               Return to Storefront
             </button>

@@ -5,11 +5,9 @@ import { calculateDeliveryFee, DEFAULT_MAP_CENTER, fetchRoadDistanceKm } from '.
 import {
   AlertCircle,
   Check,
-  ExternalLink,
   ImagePlus,
   Loader2,
   MessageCircle,
-  RotateCcw,
   Store,
   Truck,
   X,
@@ -158,10 +156,6 @@ export function CustomCakePage({
   const [pictureError, setPictureError] = useState('');
   const [pictureStatus, setPictureStatus] = useState('');
   const [isSending, setIsSending] = useState(false);
-  const [handoff, setHandoff] = useState<{
-    whatsappUrl?: string;
-    orderRef: string | null;
-  } | null>(null);
 
   // ── NEW: local photo state + interactive cropper ──
   const [localPhotoPreview, setLocalPhotoPreview] = useState<string | null>(null);
@@ -346,39 +340,15 @@ export function CustomCakePage({
       });
 
       await onSendOrder(order);
+    } catch (error) {
+      setFormError(
+        error instanceof Error && error.message
+          ? error.message
+          : 'We could not save your custom cake order. Please try again.'
+      );
     } finally {
       setIsSending(false);
     }
-  };
-
-  const handleStartNewOrder = () => {
-    setHandoff(null);
-    setFormError('');
-    setPictureError('');
-    setPictureStatus('');
-    setDeliveryLat(null);
-    setDeliveryLng(null);
-    setDeliveryDistanceKm(null);
-    setDeliveryFee(0);
-    setLocationConfirmed(false);
-    setConfirmedLandmark('');
-    
-    setPicturePreview('');
-    setPictureFile(null);
-    setLocalPhotoPreview(null);
-    setLocalHasPhoto(false);
-    setUploadedPicture(null);
-    setUploadSessionId(crypto.randomUUID());
-    setSelectedFlavourId(activeFlavours[0]?.id || '');
-    setSelectedWeightId(activeWeights[0]?.id || '');
-    setSelectedToppingIds([]);
-    setIsEggless(customizations.egglessEnabled);
-    setCustomTopping('');
-    setOccasion(customizations.occasions[0] ?? 'Birthday');
-    setRequiredDate(minimumOrderDate(1));
-    setCakeMessage('');
-    setCustomerName('');
-    setCustomerPhone('');
   };
 
   return (
@@ -872,175 +842,137 @@ export function CustomCakePage({
           </section>
         </form>
 
-        {/* Sticky Live Summary & Handoff */}
+        {/* Sticky Live Summary */}
         <aside className="lg:col-span-4 min-w-0 lg:sticky lg:top-24 lg:self-start">
-          {handoff ? (
-            <div
-              role="status"
-              aria-live="polite"
-              className="border-2 border-[#6E4A3A] bg-[#F9F6F1] p-6 space-y-4"
-            >
-              <p className="font-heading text-base font-bold text-[#3D1F16]">
-                Order saved. One last step in WhatsApp.
-              </p>
-              <p className="text-sm leading-relaxed text-[#5C4A3E]">
-                Open WhatsApp, tap the attach button, and choose your reference cake photo
-                before sending the order message.
-              </p>
-              {handoff.orderRef && (
-                <p className="text-[11px] text-[#8C6D58]">
-                  Order reference: <strong>{handoff.orderRef}</strong>
-                </p>
-              )}
-              <a
-                href={handoff.whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#25D366] px-5 py-3.5 text-xs font-bold uppercase tracking-[0.1em] text-[#3D1F16] shadow-sm transition-colors hover:bg-[#1FB858] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1]"
-              >
-                <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                <span>Open WhatsApp &amp; attach photo</span>
-              </a>
-              <button
-                type="button"
-                onClick={handleStartNewOrder}
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-[#6E4A3A] px-5 py-3 text-xs font-bold uppercase tracking-[0.1em] text-[#4A251B] transition-colors hover:bg-[#EFE8DE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1]"
-              >
-                <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                <span>Start a new order</span>
-              </button>
+          <div className="space-y-4 rounded-none border border-[#E2D7C8] bg-[#F9F6F1] p-6">
+            <div className="space-y-1">
+              <p className={EYEBROW}>Almost there</p>
+              <h3 className="font-heading text-xl font-bold text-[#3D1F16]">Live Order Summary</h3>
             </div>
-          ) : (
-            <div className="space-y-4 rounded-none border border-[#E2D7C8] bg-[#F9F6F1] p-6">
-              <div className="space-y-1">
-                <p className={EYEBROW}>Almost there</p>
-                <h3 className="font-heading text-xl font-bold text-[#3D1F16]">Live Order Summary</h3>
+
+            <div className="space-y-3 text-sm">
+              <div className="flex items-start justify-between gap-4">
+                <span className="shrink-0 text-[#6B5E55]">Weight &amp; Size</span>
+                <span className="min-w-0 text-right font-semibold tabular-nums text-[#3D1F16]">
+                  {selectedWeight
+                    ? `${selectedWeight.name} · ${formatINR(weightPrice, currencySymbol)}`
+                    : 'Not selected'}
+                </span>
               </div>
 
-              <div className="space-y-3 text-sm">
+              <div className="flex items-start justify-between gap-4">
+                <span className="shrink-0 text-[#6B5E55]">Flavour</span>
+                <span className="min-w-0 text-right">
+                  <span className="block break-words font-semibold text-[#3D1F16]">
+                    {selectedFlavour?.name || 'Not selected'}
+                  </span>
+                  <span className="mt-0.5 block text-[11px] font-medium tabular-nums text-[#8C6D58]">
+                    {flavourAddon > 0 ? `+${formatINR(flavourAddon, currencySymbol)}` : 'Included'}
+                  </span>
+                </span>
+              </div>
+
+              <div>
                 <div className="flex items-start justify-between gap-4">
-                  <span className="shrink-0 text-[#6B5E55]">Weight &amp; Size</span>
+                  <span className="shrink-0 text-[#6B5E55]">Toppings</span>
                   <span className="min-w-0 text-right font-semibold tabular-nums text-[#3D1F16]">
-                    {selectedWeight
-                      ? `${selectedWeight.name} · ${formatINR(weightPrice, currencySymbol)}`
-                      : 'Not selected'}
+                    {selectedToppings.length > 0
+                      ? toppingsTotal > 0
+                        ? formatINR(toppingsTotal, currencySymbol)
+                        : 'Included'
+                      : 'None'}
                   </span>
                 </div>
-
-                <div className="flex items-start justify-between gap-4">
-                  <span className="shrink-0 text-[#6B5E55]">Flavour</span>
-                  <span className="min-w-0 text-right">
-                    <span className="block break-words font-semibold text-[#3D1F16]">
-                      {selectedFlavour?.name || 'Not selected'}
-                    </span>
-                    <span className="mt-0.5 block text-[11px] font-medium tabular-nums text-[#8C6D58]">
-                      {flavourAddon > 0 ? `+${formatINR(flavourAddon, currencySymbol)}` : 'Included'}
-                    </span>
-                  </span>
-                </div>
-
-                <div>
-                  <div className="flex items-start justify-between gap-4">
-                    <span className="shrink-0 text-[#6B5E55]">Toppings</span>
-                    <span className="min-w-0 text-right font-semibold tabular-nums text-[#3D1F16]">
-                      {selectedToppings.length > 0
-                        ? toppingsTotal > 0
-                          ? formatINR(toppingsTotal, currencySymbol)
-                          : 'Included'
-                        : 'None'}
-                    </span>
-                  </div>
-                  {selectedToppings.length > 0 && (
-                    <ul className="mt-2 space-y-1.5 border-l border-[#E2D7C8] pl-3">
-                      {selectedToppings.map((option) => (
-                        <li key={option.id} className="flex items-start justify-between gap-3 text-xs">
-                          <span className="min-w-0 break-words text-[#6B5E55]">{option.name}</span>
-                          <span className="shrink-0 whitespace-nowrap font-medium tabular-nums text-[#6E4A3A]">
-                            {optionLabel(option, currencySymbol, 'Included')}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-
-                {customTopping.trim() && (
-                  <div className="flex items-start justify-between gap-4">
-                    <span className="shrink-0 text-[#6B5E55]">Custom request</span>
-                    <span className="min-w-0 break-words text-right font-medium text-[#3D1F16]">
-                      {customTopping.trim()}
-                    </span>
-                  </div>
+                {selectedToppings.length > 0 && (
+                  <ul className="mt-2 space-y-1.5 border-l border-[#E2D7C8] pl-3">
+                    {selectedToppings.map((option) => (
+                      <li key={option.id} className="flex items-start justify-between gap-3 text-xs">
+                        <span className="min-w-0 break-words text-[#6B5E55]">{option.name}</span>
+                        <span className="shrink-0 whitespace-nowrap font-medium tabular-nums text-[#6E4A3A]">
+                          {optionLabel(option, currencySymbol, 'Included')}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 )}
+              </div>
 
+              {customTopping.trim() && (
                 <div className="flex items-start justify-between gap-4">
-                  <span className="shrink-0 text-[#6B5E55]">Eggless</span>
-                  <span className="min-w-0 text-right font-semibold tabular-nums text-[#3D1F16]">
-                    {!customizations.egglessEnabled
-                      ? 'Unavailable'
-                      : isEggless
-                        ? egglessAddon > 0
-                          ? `+${formatINR(egglessAddon, currencySymbol)}`
-                          : 'Included'
-                        : 'Not selected'}
+                  <span className="shrink-0 text-[#6B5E55]">Custom request</span>
+                  <span className="min-w-0 break-words text-right font-medium text-[#3D1F16]">
+                    {customTopping.trim()}
+                  </span>
+                </div>
+              )}
+
+              <div className="flex items-start justify-between gap-4">
+                <span className="shrink-0 text-[#6B5E55]">Eggless</span>
+                <span className="min-w-0 text-right font-semibold tabular-nums text-[#3D1F16]">
+                  {!customizations.egglessEnabled
+                    ? 'Unavailable'
+                    : isEggless
+                      ? egglessAddon > 0
+                        ? `+${formatINR(egglessAddon, currencySymbol)}`
+                        : 'Included'
+                      : 'Not selected'}
+                </span>
+              </div>
+            </div>
+
+            {fulfillment === 'Home Delivery' && activeDeliveryFee > 0 && (
+              <div className="space-y-1 border-t border-[#E2D7C8] pt-3 text-xs text-[#6B5E55]">
+                <div className="flex items-baseline justify-between gap-4">
+                  <span>Subtotal</span>
+                  <span className="tabular-nums font-medium text-[#3D1F16]">
+                    {formatINR(totalPrice, currencySymbol)}
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between gap-4">
+                  <span>
+                    Delivery Fee
+                    {typeof deliveryDistanceKm === 'number' ? ` (${deliveryDistanceKm.toFixed(1)} km)` : ''}
+                  </span>
+                  <span className="tabular-nums font-medium text-[#3D1F16]">
+                    {calcBusy ? '…' : formatINR(activeDeliveryFee, currencySymbol)}
                   </span>
                 </div>
               </div>
+            )}
 
-              {fulfillment === 'Home Delivery' && activeDeliveryFee > 0 && (
-                <div className="space-y-1 border-t border-[#E2D7C8] pt-3 text-xs text-[#6B5E55]">
-                  <div className="flex items-baseline justify-between gap-4">
-                    <span>Subtotal</span>
-                    <span className="tabular-nums font-medium text-[#3D1F16]">
-                      {formatINR(totalPrice, currencySymbol)}
-                    </span>
-                  </div>
-                  <div className="flex items-baseline justify-between gap-4">
-                    <span>
-                      Delivery Fee
-                      {typeof deliveryDistanceKm === 'number' ? ` (${deliveryDistanceKm.toFixed(1)} km)` : ''}
-                    </span>
-                    <span className="tabular-nums font-medium text-[#3D1F16]">
-                      {calcBusy ? '…' : formatINR(activeDeliveryFee, currencySymbol)}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              <div className="flex items-baseline justify-between gap-4 border-t border-[#E2D7C8] pt-4">
-                <span className="font-heading text-sm font-bold uppercase tracking-[0.08em] text-[#3D1F16]">
-                  Estimated Total
-                </span>
-                <span className="font-heading text-2xl font-extrabold tabular-nums text-[#3D1F16]">
-                  {formatINR(grandTotal, currencySymbol)}
-                </span>
-              </div>
-
-              {formError && (
-                <p
-                  role="alert"
-                  className="flex items-start gap-2 rounded-xl border border-[#E63946]/30 bg-[#E63946]/5 p-3 text-xs font-medium leading-relaxed text-[#A63A2B]"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{formError}</span>
-                </p>
-              )}
-
-              <button
-                type="button"
-                onClick={handleAddToCart}
-                disabled={isSending}
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#6E4A3A] px-5 py-3.5 text-xs font-bold uppercase tracking-[0.1em] text-[#F9F6F1] shadow-sm transition-colors hover:bg-[#4A251B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <span>Add Custom Cake to Box &amp; Checkout</span>
-              </button>
-
-              <p className="text-center text-[11px] leading-relaxed text-[#8C6D58]">
-                Delivery, landmark pin &amp; final bill are confirmed in your box · Earliest date:{' '}
-                <span className="font-semibold tabular-nums">{minDate || todayIso()}</span>
-              </p>
+            <div className="flex items-baseline justify-between gap-4 border-t border-[#E2D7C8] pt-4">
+              <span className="font-heading text-sm font-bold uppercase tracking-[0.08em] text-[#3D1F16]">
+                Estimated Total
+              </span>
+              <span className="font-heading text-2xl font-extrabold tabular-nums text-[#3D1F16]">
+                {formatINR(grandTotal, currencySymbol)}
+              </span>
             </div>
-          )}
+
+            {formError && (
+              <p
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-[#E63946]/30 bg-[#E63946]/5 p-3 text-xs font-medium leading-relaxed text-[#A63A2B]"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{formError}</span>
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={handleAddToCart}
+              disabled={isSending}
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#6E4A3A] px-5 py-3.5 text-xs font-bold uppercase tracking-[0.1em] text-[#F9F6F1] shadow-sm transition-colors hover:bg-[#4A251B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4A3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F6F1] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <span>Add Custom Cake to Box &amp; Checkout</span>
+            </button>
+
+            <p className="text-center text-[11px] leading-relaxed text-[#8C6D58]">
+              Delivery, landmark pin &amp; final bill are confirmed in your box · Earliest date:{' '}
+              <span className="font-semibold tabular-nums">{minDate || todayIso()}</span>
+            </p>
+          </div>
         </aside>
       </div>
 

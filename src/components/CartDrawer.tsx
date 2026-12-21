@@ -46,7 +46,8 @@ export function CartDrawer({
   const [locationConfirmed, setLocationConfirmed] = useState(customerDetails?.locationConfirmed ?? false);
   const [confirmedAddress, setConfirmedAddress] = useState(customerDetails?.confirmedAddress || '');
   const [confirmedLandmark, setConfirmedLandmark] = useState(customerDetails?.confirmedLandmark || '');
-  const [editingDetails, setEditingDetails] = useState(false);
+  const [detailsModalOpen, setDetailsModalOpen] = useState(false);
+  const [pendingCheckout, setPendingCheckout] = useState(false);
 
   const isDetailsComplete = (
     name: string,
@@ -91,17 +92,8 @@ export function CartDrawer({
     setLocationConfirmed(customerDetails.locationConfirmed ?? false);
     setConfirmedAddress(customerDetails.confirmedAddress || '');
     setConfirmedLandmark(customerDetails.confirmedLandmark || '');
-    setEditingDetails(
-      !isDetailsComplete(
-        customerDetails.customerName || '',
-        customerDetails.customerPhone || '',
-        customerDetails.fulfillment || 'Store Pickup',
-        customerDetails.locationConfirmed ?? false,
-        customerDetails.confirmedLandmark || '',
-        customerDetails.deliveryLat ?? null,
-        customerDetails.deliveryLng ?? null
-      )
-    );
+    setDetailsModalOpen(false);
+    setPendingCheckout(false);
   }, [open]);
 
   useEffect(() => {
@@ -192,56 +184,68 @@ export function CartDrawer({
   const activeDeliveryFee = fulfillment === 'Home Delivery' ? deliveryFee : 0;
   const total = subtotal + activeDeliveryFee;
 
-  const handleCheckout = (event: React.FormEvent) => {
-    event.preventDefault();
-    setError('');
+  const buildCheckoutDetails = (): CheckoutDetails => ({
+    customerName: customerName.trim(),
+    customerPhone: customerPhone.trim(),
+    fulfillment,
+    address:
+      fulfillment === 'Home Delivery'
+        ? address.trim()
+        : `Store Pickup — ${settings.address}`,
+    requiredDate,
+    notes: notes.trim(),
+    delivery_lat: fulfillment === 'Home Delivery' ? deliveryLat : null,
+    delivery_lng: fulfillment === 'Home Delivery' ? deliveryLng : null,
+    delivery_distance_km: fulfillment === 'Home Delivery' ? deliveryDistanceKm : null,
+    delivery_fee: activeDeliveryFee,
+  });
 
-    const details: CheckoutDetails = {
-      customerName: customerName.trim(),
-      customerPhone: customerPhone.trim(),
-      fulfillment,
-      address:
-        fulfillment === 'Home Delivery'
-          ? address.trim()
-          : `Store Pickup — ${settings.address}`,
-      requiredDate,
-      notes: notes.trim(),
-      delivery_lat: fulfillment === 'Home Delivery' ? deliveryLat : null,
-      delivery_lng: fulfillment === 'Home Delivery' ? deliveryLng : null,
-      delivery_distance_km: fulfillment === 'Home Delivery' ? deliveryDistanceKm : null,
-      delivery_fee: activeDeliveryFee,
-    };
-
+  const validateDetailsForm = (details: CheckoutDetails): boolean => {
     const message = validateCheckout(details, { hasItems: cart.length > 0 });
     if (message) {
       setError(message);
-      return;
+      return false;
     }
     if (fulfillment === 'Home Delivery' && !locationConfirmed) {
       setError('Please tap "Confirm Location" on the map before placing your delivery order.');
-      return;
+      return false;
     }
     if (fulfillment === 'Home Delivery' && confirmedLandmark.trim().length < 3) {
       setError('Please enter your House No., Flat, or Landmark (at least 3 characters) and confirm your location.');
-      return;
+      return false;
     }
     if (fulfillment === 'Home Delivery' && calcBusy) {
       setError('Calculating delivery fee — please wait a moment and try again.');
+      return false;
+    }
+    return true;
+  };
+
+  const handleCheckout = (event: React.FormEvent) => {
+    event.preventDefault();
+    setError('');
+    if (!hasValidSavedDetails) {
+      setPendingCheckout(true);
+      setDetailsModalOpen(true);
       return;
     }
-
+    const details = buildCheckoutDetails();
+    if (!validateDetailsForm(details)) return;
     onSubmit(details);
-    setCustomerName('');
-    setCustomerPhone('');
-    setAddress('');
     setNotes('');
-    setDeliveryLat(null);
-    setDeliveryLng(null);
-    setDeliveryDistanceKm(null);
-    setDeliveryFee(0);
-    setLocationConfirmed(false);
-    setConfirmedAddress('');
-    setConfirmedLandmark('');
+  };
+
+  const handleSaveDetailsModal = (event: React.FormEvent) => {
+    event.preventDefault();
+    setError('');
+    const details = buildCheckoutDetails();
+    if (!validateDetailsForm(details)) return;
+    setDetailsModalOpen(false);
+    if (pendingCheckout) {
+      setPendingCheckout(false);
+      onSubmit(details);
+      setNotes('');
+    }
   };
 
   return (
@@ -364,94 +368,23 @@ export function CartDrawer({
                 onSubmit={handleCheckout}
                 className="space-y-3.5 pt-2 border-t border-[#E5DACB]"
               >
-                <div className="flex items-center justify-between">
-                  <h3 className="font-heading text-sm font-bold uppercase tracking-wider text-[#3D1F16]">
-                    Order &amp; Fulfillment Details
-                  </h3>
-                  {!editingDetails && hasValidSavedDetails && (
+                {hasValidSavedDetails && (
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#5C4A3E] bg-[#FBF8F4] border border-[#E5DACB] rounded-xl px-3 py-2">
+                    <span className="truncate">
+                      <strong className="text-[#3D1F16]">{customerName}</strong> · {fulfillment}
+                    </span>
                     <button
                       type="button"
-                      onClick={() => setEditingDetails(true)}
-                      className="text-xs font-bold text-[#6E4A3A] underline underline-offset-2 hover:text-[#4A251B]"
+                      onClick={() => {
+                        setPendingCheckout(false);
+                        setError('');
+                        setDetailsModalOpen(true);
+                      }}
+                      className="shrink-0 font-bold text-[#6E4A3A] underline underline-offset-2 hover:text-[#4A251B]"
                     >
                       Change
                     </button>
-                  )}
-                </div>
-
-                {!editingDetails && hasValidSavedDetails ? (
-                  <div className="rounded-xl border border-[#DFD3C3] bg-[#FBF8F4] p-3.5 space-y-1.5 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-[#3D1F16]">{customerName}</span>
-                      <span className="text-[#6B5E55] tabular-nums">{customerPhone}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-[#4A251B] font-semibold">
-                      {fulfillment === 'Store Pickup' ? (
-                        <Store className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      ) : (
-                        <Truck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      )}
-                      <span>{fulfillment}</span>
-                    </div>
-                    {fulfillment === 'Home Delivery' && (confirmedLandmark || confirmedAddress) && (
-                      <p className="text-[#6B5E55] leading-snug">
-                        {confirmedLandmark || confirmedAddress}
-                      </p>
-                    )}
                   </div>
-                ) : (
-                  <>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      {['Store Pickup', 'Home Delivery'].map((mode) => (
-                        <button
-                          type="button"
-                          key={mode}
-                          onClick={() => setFulfillment(mode)}
-                          aria-pressed={fulfillment === mode}
-                          className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
-                            fulfillment === mode
-                              ? 'bg-[#6E4A3A] text-white border-[#6E4A3A]'
-                              : 'bg-white text-[#4A251B] border-[#DFD3C3]'
-                          }`}
-                        >
-                          {mode === 'Store Pickup' ? (
-                            <Store className="w-3.5 h-3.5" aria-hidden="true" />
-                          ) : (
-                            <Truck className="w-3.5 h-3.5" aria-hidden="true" />
-                          )}
-                          <span>{mode}</span>
-                        </button>
-                      ))}
-                    </div>
-
-                    <label className="sr-only" htmlFor="cart-name">
-                      Your full name
-                    </label>
-                    <input
-                      id="cart-name"
-                      type="text"
-                      value={customerName}
-                      onChange={(event) => setCustomerName(event.target.value)}
-                      maxLength={120}
-                      autoComplete="name"
-                      placeholder="Your Full Name *"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
-                    />
-
-                    <label className="sr-only" htmlFor="cart-phone">
-                      Phone or WhatsApp number
-                    </label>
-                    <input
-                      id="cart-phone"
-                      type="tel"
-                      value={customerPhone}
-                      onChange={(event) => setCustomerPhone(event.target.value)}
-                      maxLength={30}
-                      autoComplete="tel"
-                      placeholder="10-digit mobile number (e.g. 9876543210) *"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
-                    />
-                  </>
                 )}
 
                 <div>
@@ -470,112 +403,6 @@ export function CartDrawer({
                     className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
                   />
                 </div>
-
-                {(editingDetails || !hasValidSavedDetails) && fulfillment === 'Home Delivery' && (
-                  <>
-                    <label className="sr-only" htmlFor="cart-address">
-                      Delivery address
-                    </label>
-                    {!locationConfirmed ? (
-                      <LocationPicker
-                        showSearch={true}
-                        initialLat={deliveryLat}
-                        initialLng={deliveryLng}
-                        fallbackLat={settings.baker_lat}
-                        fallbackLng={settings.baker_lng}
-                        distanceKm={hasBakerLocation ? deliveryDistanceKm : undefined}
-                        deliveryFee={activeDeliveryFee}
-                        calculating={calcBusy}
-                        estimated={deliveryEstimated}
-                        showConfirmButton={true}
-                        heightClass="h-80 sm:h-96"
-                        onChange={(loc) => {
-                          setDeliveryLat(loc.lat);
-                          setDeliveryLng(loc.lng);
-                          if (loc.address && !address.trim()) {
-                            setAddress(loc.address);
-                          }
-                        }}
-                        onConfirm={(loc) => {
-                          setDeliveryLat(loc.lat);
-                          setDeliveryLng(loc.lng);
-                          setConfirmedAddress(loc.address);
-                          setConfirmedLandmark(loc.landmark ?? '');
-                          if (loc.address) {
-                            setAddress(loc.address);
-                          }
-                          setLocationConfirmed(true);
-                          setError('');
-                        }}
-                      />
-                    ) : (
-                      <div className="rounded-xl border border-[#DFD3C3] bg-white p-3 space-y-2">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0 flex-1">
-                            {(() => {
-                              const split = splitAddress(confirmedAddress || address);
-                              return (
-                                <>
-                                  <p className="truncate text-sm font-bold text-[#442116]">
-                                    {split.title || 'Pinned Delivery Location'}
-                                  </p>
-                                  {split.subtitle && (
-                                    <p className="mt-0.5 line-clamp-2 text-[11px] text-[#6B5E55]">
-                                      {split.subtitle}
-                                    </p>
-                                  )}
-                                </>
-                              );
-                            })()}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setLocationConfirmed(false)}
-                            className="shrink-0 rounded-lg border border-[#442116] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#442116] hover:bg-[#EFE8DE]"
-                          >
-                            Change
-                          </button>
-                        </div>
-                        {hasBakerLocation && deliveryDistanceKm !== null && (
-                          <div className="flex items-center justify-between border-t border-[#EFE8DE] pt-2 text-xs">
-                            <span className="text-[#5C4A3E]">
-                              Road Distance: <strong>{deliveryDistanceKm.toFixed(1)} km</strong>
-                              {deliveryEstimated ? ' (est.)' : ''}
-                            </span>
-                            <span className="font-bold text-[#3D1F16] tabular-nums">
-                              {calcBusy ? '…' : formatINR(activeDeliveryFee, currencySymbol)}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                    {!hasBakerLocation && (
-                      <p className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1.5">
-                        Delivery fee will be confirmed on WhatsApp.
-                      </p>
-                    )}
-                    {hasBakerLocation && deliveryDistanceKm !== null && (
-                      <div className="flex items-center justify-between border border-[#DFD3C3] bg-white px-3 py-2 text-xs">
-                        <span className="text-[#5C4A3E]">
-                          Road Distance: <strong>{deliveryDistanceKm.toFixed(1)} km</strong>
-                          {deliveryEstimated ? ' (estimated)' : ''}
-                        </span>
-                        <span className="font-bold text-[#3D1F16] tabular-nums">
-                          {calcBusy ? '…' : formatINR(activeDeliveryFee, currencySymbol)}
-                        </span>
-                      </div>
-                    )}
-                    <textarea
-                      id="cart-address"
-                      rows={2}
-                      value={address}
-                      onChange={(event) => setAddress(event.target.value)}
-                      maxLength={500}
-                      placeholder="Flat / House No., Building & Landmark *"
-                      className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
-                    />
-                  </>
-                )}
 
                 <label className="sr-only" htmlFor="cart-notes">
                   Special notes
@@ -634,6 +461,110 @@ export function CartDrawer({
             <p className="text-[11px] text-[#6B5E55] text-center leading-relaxed">
               Your order is sent to our kitchen on WhatsApp for confirmation.
             </p>
+          </div>
+        )}
+        {detailsModalOpen && (
+          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div className="w-full max-w-md bg-[#F9F6F1] rounded-t-2xl sm:rounded-2xl shadow-2xl border border-[#E2D7C8] max-h-[90vh] flex flex-col">
+              <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2D7C8]">
+                <h3 className="font-heading text-base font-bold text-[#3D1F16]">
+                  {pendingCheckout ? 'Enter Your Details to Order' : 'Edit Contact & Delivery Details'}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailsModalOpen(false);
+                    setPendingCheckout(false);
+                  }}
+                  className="p-1.5 rounded-full hover:bg-[#E5DACB]/60 text-[#4A251B]"
+                  aria-label="Close details"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <form onSubmit={handleSaveDetailsModal} className="p-5 overflow-y-auto space-y-3.5">
+                <div className="grid grid-cols-2 gap-2.5">
+                  {['Store Pickup', 'Home Delivery'].map((mode) => (
+                    <button
+                      type="button"
+                      key={mode}
+                      onClick={() => setFulfillment(mode)}
+                      aria-pressed={fulfillment === mode}
+                      className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                        fulfillment === mode
+                          ? 'bg-[#6E4A3A] text-white border-[#6E4A3A]'
+                          : 'bg-white text-[#4A251B] border-[#DFD3C3]'
+                      }`}
+                    >
+                      {mode === 'Store Pickup' ? (
+                        <Store className="w-3.5 h-3.5" aria-hidden="true" />
+                      ) : (
+                        <Truck className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      <span>{mode}</span>
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  maxLength={120}
+                  autoComplete="name"
+                  placeholder="Your Full Name *"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
+                />
+                <input
+                  type="tel"
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  maxLength={30}
+                  autoComplete="tel"
+                  placeholder="10-digit mobile number (e.g. 9876543210) *"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
+                />
+                {fulfillment === 'Home Delivery' && (
+                  <LocationPicker
+                    showSearch={true}
+                    initialLat={deliveryLat}
+                    initialLng={deliveryLng}
+                    fallbackLat={settings.baker_lat}
+                    fallbackLng={settings.baker_lng}
+                    distanceKm={hasBakerLocation ? deliveryDistanceKm : undefined}
+                    deliveryFee={activeDeliveryFee}
+                    calculating={calcBusy}
+                    estimated={deliveryEstimated}
+                    showConfirmButton={true}
+                    heightClass="h-64"
+                    onChange={(loc) => {
+                      setDeliveryLat(loc.lat);
+                      setDeliveryLng(loc.lng);
+                      if (loc.address && !address.trim()) setAddress(loc.address);
+                    }}
+                    onConfirm={(loc) => {
+                      setDeliveryLat(loc.lat);
+                      setDeliveryLng(loc.lng);
+                      setConfirmedAddress(loc.address);
+                      setConfirmedLandmark(loc.landmark ?? '');
+                      if (loc.address) setAddress(loc.address);
+                      setLocationConfirmed(true);
+                      setError('');
+                    }}
+                  />
+                )}
+                {error && (
+                  <p role="alert" className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                    {error}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  className="w-full py-3 px-5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] text-[#F9F6F1] text-xs font-bold uppercase tracking-[0.12em] transition-colors"
+                >
+                  {pendingCheckout ? 'Save & Send Order' : 'Save Details'}
+                </button>
+              </form>
+            </div>
           </div>
         )}
       </div>

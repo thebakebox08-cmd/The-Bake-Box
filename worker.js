@@ -702,8 +702,8 @@ async function handleOrderWhatsApp(request, env, orderId) {
   if (!waNumber) {
     return new Response('WhatsApp not configured', { status: 503, headers: SECURITY_HEADERS });
   }
-  // Read the order to build a concise summary
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&deleted_at=is.null&select=ref,type,fulfillment,address,delivery_fee,delivery_distance_km,requiredDate,items,total,hasReferencePhoto,createdAt,id`, {
+  // Read the order to build a minimal 4-line WhatsApp receipt message
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?id=eq.${orderId}&deleted_at=is.null&select=ref,customerName,items,total,id`, {
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY,
       Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
@@ -718,26 +718,17 @@ async function handleOrderWhatsApp(request, env, orderId) {
   }
   const r = rows[0];
   const items = Array.isArray(r.items) ? r.items : JSON.parse(r.items || '[]');
-  const itemLines = items.slice(0, 3).map((it, i) => {
-    const name = it.name ? it.name.slice(0, 20) : 'Item';
-    const qty = Math.max(1, Number(it.quantity) || 1);
-    const lineTotal = Number(it.unitPrice || 0) * qty;
-    return `${i + 1}. ${name} × ${qty} — ₹${lineTotal.toLocaleString('en-IN')}`;
-  });
-  const deliveryFee = Number(r.delivery_fee || 0);
-  const feeLine =
-    r.fulfillment === 'Home Delivery' && deliveryFee > 0
-      ? `Delivery Fee${typeof r.delivery_distance_km === 'number' ? ` (${r.delivery_distance_km.toFixed(1)} km)` : ''}: ₹${Math.round(deliveryFee).toLocaleString('en-IN')}`
-      : '';
-  let summary = '';
-  if (r.fulfillment === 'Home Delivery' && r.address) {
-    summary = `Order ${r.ref} • ${items.length} item(s)${feeLine ? ` • ${feeLine}` : ''} • Total ₹${Number(r.total || 0).toLocaleString('en-IN')} • Delivery • ${r.address.slice(0, 40)}`;
-  } else {
-    summary = `Order ${r.ref} • ${items.length} item(s) • Total ₹${Number(r.total || 0).toLocaleString('en-IN')} • ${r.fulfillment}`;
-  }
+  const productNames = items.map((it) => (it && it.name ? String(it.name).trim() : 'Item')).filter(Boolean).join(', ') || 'Order';
+  const totalFormatted = `₹${Number(r.total || 0).toLocaleString('en-IN')}`;
   const baseUrl = env.SITE_URL || new URL(request.url).origin;
-  const billUrl = r.ref ? `${baseUrl}/b/${r.ref}` : `${baseUrl}/bill/${r.id}`;
-  const whatsappText = [...itemLines, summary, billUrl].filter(Boolean).join('\n');
+  const shortCode = r.ref || String(r.id || '').replace(/-/g, '').slice(0, 12);
+  const billUrl = shortCode ? `${baseUrl}/b/${shortCode}` : `${baseUrl}/bill/${r.id}`;
+  const whatsappText = [
+    `Customer: ${r.customerName || 'Guest'}`,
+    `Items: ${productNames}`,
+    `Total: ${totalFormatted}`,
+    billUrl,
+  ].join('\n');
   return Response.redirect(`https://wa.me/${waNumber}?text=${encodeURIComponent(whatsappText)}`, 302);
 }
 

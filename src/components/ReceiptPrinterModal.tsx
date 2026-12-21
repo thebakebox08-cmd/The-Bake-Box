@@ -47,11 +47,19 @@ export function ReceiptPrinterModal({
     typeof window !== 'undefined'
       ? window.location.origin
       : 'https://the-bake-box.thebakebox08.workers.dev';
-  const shortBillUrl = order.ref ? `${origin}/b/${order.ref}` : origin;
+  const shortCode = order.ref || (order.id ? order.id.replace(/-/g, '').slice(0, 12) : '');
+  const shortBillUrl = shortCode ? `${origin}/b/${shortCode}` : origin;
+  const productNames = order.items.map((it) => it.name?.trim() || 'Item').join(', ') || 'Order';
+  const fallbackText = [
+    `Customer: ${order.customerName || 'Guest'}`,
+    `Items: ${productNames}`,
+    `Total: ₹${Number(order.total || 0).toLocaleString('en-IN')}`,
+    shortBillUrl,
+  ].join('\n');
   const whatsappHref = order.id
     ? `/api/orders/${order.id}/whatsapp`
     : normalizedWhatsApp
-      ? `https://wa.me/${normalizedWhatsApp}?text=${encodeURIComponent(shortBillUrl)}`
+      ? `https://wa.me/${normalizedWhatsApp}?text=${encodeURIComponent(fallbackText)}`
       : `/api/whatsapp-chat`;
 
   return (

@@ -65,7 +65,6 @@ export function AdminPanel({
       <AdminLogin
         bakeryName={storeSettings.bakeryName}
         onBackToStore={onExitToStore}
-        onSignedIn={() => showToast('Welcome back to THE BAKE BOX Admin')}
       />
     );
   }
@@ -77,15 +76,15 @@ export function AdminPanel({
           <ShieldAlert className="w-10 h-10 text-amber-700 mx-auto" aria-hidden="true" />
           <h1 className="font-heading text-lg font-extrabold text-[#3D1F16]">Admin Access Required</h1>
           <p className="text-sm text-[#6B5E55] leading-relaxed">
-            {authUser.email} is signed in but does not have the admin role. Ask the bakery owner to
-            grant <code className="text-xs">app_metadata.role = &quot;admin&quot;</code> in Supabase,
-            then sign in again.
+            {authUser.email} is signed in but is not the authorised admin Google account. Only the
+            bakery owner&apos;s account with the <code className="text-xs">admin</code> role can
+            access this panel.
           </p>
           <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
             <button
               type="button"
               onClick={async () => {
-                await supabase.auth.signOut();
+                await supabase.auth.signOut({ scope: 'global' });
                 showToast('Signed out');
               }}
               className="flex-1 py-2.5 rounded-full bg-[#6E4A3A] text-[#F9F6F1] text-xs font-bold uppercase tracking-wider"
@@ -213,7 +212,7 @@ export function AdminPanel({
           <button
             type="button"
             onClick={async () => {
-              await supabase.auth.signOut();
+              await supabase.auth.signOut({ scope: 'global' });
               onExitToStore();
             }}
             className="w-full py-2 px-4 rounded-full text-[#6B5E55] hover:text-red-700 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"

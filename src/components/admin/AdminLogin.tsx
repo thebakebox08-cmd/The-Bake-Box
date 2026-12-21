@@ -7,23 +7,25 @@ import { BrandLogo } from '../Brand';
 interface AdminLoginProps {
   bakeryName: string;
   onBackToStore: () => void;
-  onSignedIn: () => void;
 }
 
-export function AdminLogin({ bakeryName, onBackToStore, onSignedIn }: AdminLoginProps) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+export function AdminLogin({ bakeryName, onBackToStore }: AdminLoginProps) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    void supabase.auth.getSession().then(async ({ data }) => {
-      const user = data.session?.user ?? null;
-      if (user && !isAuthorizedAdminUser(user)) {
-        await supabase.auth.signOut();
-        setError('Access denied — admin account required');
+    let cancelled = false;
+    void supabase.auth.getUser().then(async ({ data, error: userError }) => {
+      const user = !userError ? data.user : null;
+      if (!user) return;
+      if (!isAuthorizedAdminUser(user)) {
+        await supabase.auth.signOut({ scope: 'global' });
+        if (!cancelled) setError('Access denied — admin account required');
       }
     });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleGoogleLogin = async () => {
@@ -44,28 +46,6 @@ export function AdminLogin({ bakeryName, onBackToStore, onSignedIn }: AdminLogin
     }
   };
 
-  const handleLogin = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setError('');
-    setBusy(true);
-
-    try {
-      const { error: authError } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      });
-      if (authError) {
-        setError(authError.message || 'Could not sign in. Check your email and password.');
-        return;
-      }
-      onSignedIn();
-    } catch {
-      setError('Could not reach the sign-in service. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <div className="min-h-screen bg-[#EFE8DE] flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-md bg-[#F9F6F1] border border-[#E2D7C8] p-8 shadow-lg space-y-6">
@@ -76,7 +56,8 @@ export function AdminLogin({ bakeryName, onBackToStore, onSignedIn }: AdminLogin
           <div>
             <h1 className="font-heading text-xl font-extrabold text-[#3D1F16]">Baker Admin Portal</h1>
             <p className="text-xs text-[#6B5E55]">
-              Sign in to manage products, pricing, orders and WhatsApp settings
+              Sign in with the authorised Google account to manage products, pricing, orders and
+              WhatsApp settings
             </p>
           </div>
         </div>
@@ -87,74 +68,22 @@ export function AdminLogin({ bakeryName, onBackToStore, onSignedIn }: AdminLogin
           disabled={busy}
           className="flex w-full min-h-11 items-center justify-center gap-2.5 bg-[#120D0B] px-4 py-2.5 text-xs font-bold uppercase tracking-[0.12em] text-[#F9F6F1] transition-colors hover:bg-[#3D1F16] disabled:opacity-60"
         >
-          <span>Continue with Google</span>
+          <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+          <span>{busy ? 'Opening Google Sign-In…' : 'Continue with Google'}</span>
         </button>
 
-        <div className="flex items-center gap-3 text-[10px] font-mono uppercase tracking-[0.16em] text-[#8C6D58]">
-          <span className="h-px flex-1 bg-[#E2D7C8]" />
-          <span>or email</span>
-          <span className="h-px flex-1 bg-[#E2D7C8]" />
-        </div>
-
-        <form onSubmit={handleLogin} className="space-y-4">
-          <div>
-            <label
-              htmlFor="admin-email"
-              className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5"
-            >
-              Admin Email
-            </label>
-            <input
-              id="admin-email"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              autoComplete="username"
-              required
-              className="w-full px-4 py-2.5 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="admin-password"
-              className="block text-xs font-bold uppercase tracking-wider text-[#5C4A3E] mb-1.5"
-            >
-              Password
-            </label>
-            <input
-              id="admin-password"
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              autoComplete="current-password"
-              required
-              className="w-full px-4 py-2.5 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
-            />
-          </div>
-
-          {error && (
-            <p
-              role="alert"
-              className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5"
-            >
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full py-3 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] disabled:opacity-60 text-[#F9F6F1] text-xs font-bold uppercase tracking-[0.12em] flex items-center justify-center gap-2 transition-colors"
+        {error && (
+          <p
+            role="alert"
+            className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5"
           >
-            <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-            <span>{busy ? 'Signing In…' : 'Sign In Securely'}</span>
-          </button>
-        </form>
+            {error}
+          </p>
+        )}
 
         <p className="bg-[#EFE8DE] rounded-xl p-3 text-center text-[11px] leading-relaxed text-[#6B5E55]">
-          Admin access is limited to accounts with the <strong>admin</strong> role assigned in
-          Supabase. Ask the bakery owner to provision your account.
+          Admin access is limited to the bakery owner&apos;s Google account with the{' '}
+          <strong>admin</strong> role in Supabase. Password sign-in is disabled.
         </p>
 
         <button

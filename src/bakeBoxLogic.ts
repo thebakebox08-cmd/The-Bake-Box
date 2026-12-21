@@ -35,6 +35,9 @@ export function isAuthorizedAdminUid(
   return true;
 }
 
+/** The single Gmail account allowed to access the admin panel. */
+export const ALLOWED_ADMIN_EMAIL = 'thebakebox08@gmail.com';
+
 export function isAuthorizedAdminUser(
   user: {
     uid?: string;
@@ -48,6 +51,7 @@ export function isAuthorizedAdminUser(
   } | null | undefined
 ): boolean {
   if (!user || user.isAnonymous || !user.email) return false;
+  if (user.email.trim().toLowerCase() !== ALLOWED_ADMIN_EMAIL) return false;
   // Firebase exposed `emailVerified`; Supabase exposes `email_confirmed_at`.
   const verified = user.emailVerified ?? Boolean(user.email_confirmed_at);
   if (!verified) return false;

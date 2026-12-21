@@ -30,6 +30,7 @@ const ORDER_RETENTION_MS = 72 * 60 * 60 * 1000;
 const ORDER_PURGE_CRON = '15 * * * *';
 const MAX_ORDER_ITEMS = 20;
 const MAX_ORDER_TOTAL = 1_000_000;
+const ALLOWED_ADMIN_EMAIL = 'thebakebox08@gmail.com';
 
 /**
  * Per-isolate throttle. Cloudflare Workers run on many short-lived isolates
@@ -182,8 +183,10 @@ export default {
         return handleOrderWhatsApp(request, env, orderId);
       }
 
-      // Route /download BEFORE generic read
+      // Route /download BEFORE generic read. Receipt backups are admin-only.
       if (request.method === 'GET' && pathSuffix === `${orderId}/download`) {
+        const auth = await verifyAdminJwt(request, env);
+        if (!auth.ok) return errorResponse(auth.message, auth.status);
         return handleOrderDownload(request, env, orderId);
       }
 
@@ -1125,7 +1128,12 @@ async function verifyAdminJwt(request, env) {
     return { ok: false, status: 401, message: 'Unauthorized' };
   }
   const isVerified = Boolean(user.email_confirmed_at);
-  const isAdmin = !user.is_anonymous && isVerified && user.app_metadata?.role === 'admin';
+  const email = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
+  const isAdmin =
+    !user.is_anonymous &&
+    isVerified &&
+    email === ALLOWED_ADMIN_EMAIL &&
+    user.app_metadata?.role === 'admin';
   if (!isAdmin) {
     return { ok: false, status: 403, message: 'Forbidden: admin access required' };
   }

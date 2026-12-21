@@ -11,9 +11,11 @@ import {
   Instagram,
   Loader2,
   Lock,
+  LogOut,
   MessageCircle,
   Phone,
   Search,
+  ShieldAlert,
   ShoppingBag,
   UtensilsCrossed,
   X,
@@ -71,6 +73,10 @@ const CART_STORAGE_KEY = 'tbb_cart_v2';
 // after the visitor navigates to #admin.
 const AdminPanel = lazy(() =>
   import('./components/admin/AdminPanel').then((module) => ({ default: module.AdminPanel }))
+);
+
+const AdminLogin = lazy(() =>
+  import('./components/admin/AdminLogin').then((module) => ({ default: module.AdminLogin }))
 );
 
 function readStoredCart(): CartItem[] {
@@ -281,6 +287,9 @@ function StorefrontApp() {
   );
   const [orders, setOrders] = useState<Order[]>([]);
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const [adminAuthStatus, setAdminAuthStatus] = useState<
+    'checking' | 'anonymous' | 'denied' | 'authorized'
+  >('checking');
 
   const [route, setRoute] = useState<string>(currentRoute);
   type StorePath = '/' | '/menu' | '/custom' | '/info';
@@ -358,20 +367,43 @@ function StorefrontApp() {
   }, []);
 
   // Admin-only UI is never served to anonymous visitors: the chunk is imported
-  // lazily only after Supabase confirms a session with the admin role.
+  // lazily only after Supabase verifies the live session and admin identity.
   useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => {
-      setAuthUser(data.session?.user ?? null);
-    });
+    let cancelled = false;
+    const verifyAdminSession = async () => {
+      try {
+        const { data, error } = await supabase.auth.getUser();
+        if (cancelled) return;
+        const user = !error && data?.user ? data.user : null;
+        setAuthUser(user);
+        if (!user) {
+          setAdminAuthStatus('anonymous');
+        } else {
+          setAdminAuthStatus(isAuthorizedAdminUser(user) ? 'authorized' : 'denied');
+        }
+      } catch {
+        if (cancelled) return;
+        setAuthUser(null);
+        setAdminAuthStatus('anonymous');
+      }
+    };
+
+    void verifyAdminSession();
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setAuthUser(session?.user ?? null);
+    } = supabase.auth.onAuthStateChange(() => {
+      // Defer so the Supabase auth lock is released before calling getUser().
+      window.setTimeout(() => {
+        if (!cancelled) void verifyAdminSession();
+      }, 0);
     });
-    return () => subscription.unsubscribe();
+    return () => {
+      cancelled = true;
+      subscription.unsubscribe();
+    };
   }, []);
 
-  const isAdmin = isAuthorizedAdminUser(authUser);
+  const isAdmin = adminAuthStatus === 'authorized' && isAuthorizedAdminUser(authUser);
 
   const refreshData = useCallback(async () => {
     const [productsResult, storeResult, studioResult, categoriesResult] = await Promise.allSettled([
@@ -538,6 +570,66 @@ function StorefrontApp() {
   }, []);
 
   if (route === 'admin') {
+    if (adminAuthStatus === 'checking') {
+      return (
+        <div className="min-h-screen bg-[#EFE8DE] flex items-center justify-center">
+          <p className="text-sm font-semibold text-[#6B5E55]">Verifying admin session…</p>
+        </div>
+      );
+    }
+
+    if (adminAuthStatus === 'denied') {
+      return (
+        <div className="min-h-screen bg-[#EFE8DE] flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#F9F6F1] border border-[#E2D7C8] p-8 shadow-lg text-center space-y-4">
+            <ShieldAlert className="w-10 h-10 text-[#A63A2B] mx-auto" aria-hidden="true" />
+            <h1 className="font-heading text-lg font-extrabold text-[#3D1F16]">
+              Admin Access Required
+            </h1>
+            <p className="text-sm text-[#6B5E55] leading-relaxed">
+              {authUser?.email} is signed in but is not the authorised admin Google account.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={async () => {
+                  await supabase.auth.signOut({ scope: 'global' });
+                  setAuthUser(null);
+                  setAdminAuthStatus('anonymous');
+                  showToast('Signed out');
+                }}
+                className="flex-1 py-2.5 rounded-full bg-[#6E4A3A] text-[#F9F6F1] text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Sign Out</span>
+              </button>
+              <button
+                type="button"
+                onClick={exitAdmin}
+                className="flex-1 py-2.5 rounded-full border border-[#6E4A3A] text-[#4A251B] text-xs font-bold uppercase tracking-wider"
+              >
+                Back to Store
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (adminAuthStatus !== 'authorized' || !isAdmin) {
+      return (
+        <Suspense
+          fallback={
+            <div className="min-h-screen bg-[#EFE8DE] flex items-center justify-center">
+              <p className="text-sm font-semibold text-[#6B5E55]">Loading admin sign-in…</p>
+            </div>
+          }
+        >
+          <AdminLogin bakeryName={storeSettings.bakeryName} onBackToStore={exitAdmin} />
+        </Suspense>
+      );
+    }
+
     return (
       <Suspense
         fallback={

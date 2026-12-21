@@ -332,10 +332,16 @@ const ADMIN_ENV = {
 
 const ADMIN_USER = {
   id: 'admin-user-1',
-  email: 'admin@bakebox.test',
+  email: 'thebakebox08@gmail.com',
   email_confirmed_at: '2026-12-01T00:00:00.000Z',
   is_anonymous: false,
   app_metadata: { role: 'admin' },
+};
+
+const WRONG_EMAIL_ADMIN_USER = {
+  ...ADMIN_USER,
+  id: 'admin-user-2',
+  email: 'other-admin@gmail.com',
 };
 
 const NON_ADMIN_USER = {
@@ -354,6 +360,7 @@ test('GET /api/admin/storage-usage enforces 401 without token, 403 for non-admin
     if (url.pathname === '/auth/v1/user') {
       const auth = new Headers(init.headers).get('Authorization') || '';
       if (auth === 'Bearer non-admin-token') return jsonResponse(NON_ADMIN_USER, 200);
+      if (auth === 'Bearer wrong-email-admin-token') return jsonResponse(WRONG_EMAIL_ADMIN_USER, 200);
       if (auth === 'Bearer admin-token') return jsonResponse(ADMIN_USER, 200);
       return jsonResponse({ message: 'invalid token' }, 401);
     }
@@ -381,6 +388,15 @@ test('GET /api/admin/storage-usage enforces 401 without token, 403 for non-admin
       ADMIN_ENV
     );
     assert.equal(nonAdminRes.status, 403);
+
+    const wrongEmailAdminRes = await worker.fetch(
+      new Request('https://bake.test/api/admin/storage-usage', {
+        method: 'GET',
+        headers: { Authorization: 'Bearer wrong-email-admin-token' },
+      }),
+      ADMIN_ENV
+    );
+    assert.equal(wrongEmailAdminRes.status, 403);
 
     const adminRes = await worker.fetch(
       new Request('https://bake.test/api/admin/storage-usage', {

@@ -44,6 +44,16 @@ test('isAuthorizedAdminUser requires a verified app_metadata admin role', () => 
   assert.equal(
     isAuthorizedAdminUser({
       uid: 'u4',
+      email: 'other-admin@example.com',
+      emailVerified: true,
+      isAnonymous: false,
+      app_metadata: { role: 'admin' },
+    }),
+    false
+  );
+  assert.equal(
+    isAuthorizedAdminUser({
+      uid: 'u5',
       email: 'TheBakeBox08@gmail.com',
       emailVerified: true,
       isAnonymous: false,

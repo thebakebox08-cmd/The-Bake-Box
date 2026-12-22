@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MessageCircle, Minus, Plus, ShoppingBag, Store, Trash2, Truck, X } from 'lucide-react';
+import { Clock, MessageCircle, Minus, Plus, ShoppingBag, Store, Trash2, Truck, X } from 'lucide-react';
 import type { CartItem, CheckoutDetails, StoreSettings } from '../types/bakery';
 import { cartTotal, formatPreferredTime12h, todayIso, validateCheckout, type SavedAddress, type SharedCustomerDetails } from '../bakeBoxLogic';
 import { calculateDeliveryFee, DEFAULT_MAP_CENTER, fetchRoadDistanceKm, splitAddress } from '../lib/delivery';
@@ -37,6 +37,10 @@ export function CartDrawer({
   const [address, setAddress] = useState(customerDetails?.address || '');
   const [requiredDate, setRequiredDate] = useState(customerDetails?.requiredDate || todayIso);
   const [preferredTime, setPreferredTime] = useState('');
+  const [timePickerOpen, setTimePickerOpen] = useState(false);
+  const [tpHour, setTpHour] = useState(5);
+  const [tpMin, setTpMin] = useState('30');
+  const [tpPeriod, setTpPeriod] = useState<'AM' | 'PM'>('PM');
   const [notes, setNotes] = useState(customerDetails?.notes || '');
   const [error, setError] = useState('');
   const [deliveryLat, setDeliveryLat] = useState<number | null>(customerDetails?.deliveryLat ?? null);
@@ -105,6 +109,7 @@ export function CartDrawer({
     setSelectedAddressId(customerDetails.selectedAddressId || '');
     setAddingNewAddress(false);
     setPreferredTime('');
+    setTimePickerOpen(false);
     setDetailsModalOpen(false);
     setPendingCheckout(false);
   }, [open]);
@@ -434,20 +439,112 @@ export function CartDrawer({
                       className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
                     />
                   </div>
-                  <div>
+                  <div className="relative">
                     <label
-                      htmlFor="cart-time"
+                      htmlFor="cart-time-trigger"
                       className="block text-[11px] font-bold uppercase tracking-wider text-[#6B5E55] mb-1"
                     >
                       {fulfillment === 'Home Delivery' ? 'Preferred Delivery Time' : 'Preferred Pickup Time'}
                     </label>
-                    <input
-                      id="cart-time"
-                      type="time"
-                      value={preferredTime}
-                      onChange={(event) => setPreferredTime(event.target.value)}
-                      className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
-                    />
+                    <div className="flex items-center w-full px-3.5 py-2 rounded-xl bg-white border border-[#DFD3C3] text-sm focus-within:border-[#6E4A3A]">
+                      <button
+                        id="cart-time-trigger"
+                        type="button"
+                        onClick={() => setTimePickerOpen((v) => !v)}
+                        className="flex flex-1 items-center gap-2 text-left min-w-0"
+                      >
+                        <Clock className="w-4 h-4 text-[#6E4A3A] shrink-0" aria-hidden="true" />
+                        <span className={preferredTime ? 'text-[#3D1F16] font-medium truncate' : 'text-[#9A8575] truncate'}>
+                          {preferredTime ? formatPreferredTime12h(preferredTime) : 'Select time (optional)'}
+                        </span>
+                      </button>
+                      {preferredTime && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPreferredTime('');
+                            setTimePickerOpen(false);
+                          }}
+                          aria-label="Clear preferred time"
+                          className="ml-1.5 p-0.5 rounded-full text-[#8C6D58] hover:text-[#3D1F16]"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    {timePickerOpen && (
+                      <div className="mt-1.5 rounded-xl border border-[#DFD3C3] bg-[#FBF8F4] p-3 shadow-md space-y-2.5">
+                        <div className="grid grid-cols-6 gap-1">
+                          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((h) => (
+                            <button
+                              key={h}
+                              type="button"
+                              onClick={() => {
+                                setTpHour(h);
+                                const h24 = tpPeriod === 'PM' ? (h === 12 ? 12 : h + 12) : (h === 12 ? 0 : h);
+                                setPreferredTime(`${String(h24).padStart(2, '0')}:${tpMin}`);
+                              }}
+                              className={`py-1 rounded-lg text-xs font-bold ${
+                                tpHour === h ? 'bg-[#6E4A3A] text-white' : 'bg-white text-[#4A251B] border border-[#DFD3C3]'
+                              }`}
+                            >
+                              {h}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1">
+                            {['00', '15', '30', '45'].map((m) => (
+                              <button
+                                key={m}
+                                type="button"
+                                onClick={() => {
+                                  setTpMin(m);
+                                  const h24 = tpPeriod === 'PM' ? (tpHour === 12 ? 12 : tpHour + 12) : (tpHour === 12 ? 0 : tpHour);
+                                  setPreferredTime(`${String(h24).padStart(2, '0')}:${m}`);
+                                }}
+                                className={`px-2 py-1 rounded-lg text-xs font-bold ${
+                                  tpMin === m ? 'bg-[#6E4A3A] text-white' : 'bg-white text-[#4A251B] border border-[#DFD3C3]'
+                                }`}
+                              >
+                                :{m}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="flex items-center gap-1">
+                            {(['AM', 'PM'] as const).map((p) => (
+                              <button
+                                key={p}
+                                type="button"
+                                onClick={() => {
+                                  setTpPeriod(p);
+                                  const h24 = p === 'PM' ? (tpHour === 12 ? 12 : tpHour + 12) : (tpHour === 12 ? 0 : tpHour);
+                                  setPreferredTime(`${String(h24).padStart(2, '0')}:${tpMin}`);
+                                }}
+                                className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+                                  tpPeriod === p ? 'bg-[#3D1F16] text-white' : 'bg-white text-[#4A251B] border border-[#DFD3C3]'
+                                }`}
+                              >
+                                {p}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!preferredTime) {
+                              const h24 = tpPeriod === 'PM' ? (tpHour === 12 ? 12 : tpHour + 12) : (tpHour === 12 ? 0 : tpHour);
+                              setPreferredTime(`${String(h24).padStart(2, '0')}:${tpMin}`);
+                            }
+                            setTimePickerOpen(false);
+                          }}
+                          className="w-full py-1.5 rounded-lg bg-[#3D1F16] text-white text-xs font-bold"
+                        >
+                          Done
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
 

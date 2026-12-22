@@ -68,7 +68,7 @@ export function LocationPicker({
   const geocodeTimerRef = useRef<number | null>(null);
   const geocodeAbortRef = useRef<AbortController | null>(null);
   const geocodeSeqRef = useRef(0);
-  const suppressMoveEndRef = useRef(false);
+  const suppressMoveEndRef = useRef(0);
   const searchAbortRef = useRef<AbortController | null>(null);
   const searchTimerRef = useRef<number | null>(null);
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
@@ -187,17 +187,17 @@ export function LocationPicker({
         }
         gpsRunRef.current += 1;
         setLocating(false);
+        setGpsError('');
+        setGpsHint('');
+        setGpsWarning('');
       }
       setDragging(true);
-      setGpsError('');
-      setGpsHint('');
-      setGpsWarning('');
     });
 
     map.on('moveend', () => {
       setDragging(false);
-      if (suppressMoveEndRef.current) {
-        suppressMoveEndRef.current = false;
+      if (suppressMoveEndRef.current > 0) {
+        suppressMoveEndRef.current -= 1;
         return;
       }
       const center = map.getCenter();
@@ -261,7 +261,7 @@ export function LocationPicker({
       setGpsWarning('');
       const map = mapRef.current;
       if (map) {
-        suppressMoveEndRef.current = true;
+        suppressMoveEndRef.current += 1;
         map.flyTo({
           center: [parsed.lng, parsed.lat],
           zoom: 17,
@@ -291,7 +291,7 @@ export function LocationPicker({
         setGpsWarning('');
         const map = mapRef.current;
         if (map) {
-          suppressMoveEndRef.current = true;
+          suppressMoveEndRef.current += 1;
           map.flyTo({
             center: [resolved.lng, resolved.lat],
             zoom: 17,
@@ -336,7 +336,7 @@ export function LocationPicker({
     setGpsWarning('');
     const map = mapRef.current;
     if (map) {
-      suppressMoveEndRef.current = true;
+      suppressMoveEndRef.current += 1;
       map.flyTo({
         center: [item.lng, item.lat],
         zoom: 17,
@@ -348,7 +348,7 @@ export function LocationPicker({
     commitCoordsAndGeocode(item.lat, item.lng, item.displayName);
   };
 
-  const applyGpsPosition = (pos: GeolocationPosition) => {
+  const applyGpsPosition = (pos: GeolocationPosition, silent = false) => {
     const { latitude, longitude, accuracy } = pos.coords;
     userCoordsRef.current = { lat: latitude, lng: longitude };
     hasExactGpsRef.current = Number.isFinite(accuracy) && accuracy <= 35;
@@ -356,14 +356,18 @@ export function LocationPicker({
     updateUserLocationDot(latitude, longitude);
     const map = mapRef.current;
     if (map) {
-      suppressMoveEndRef.current = true;
-      map.flyTo({
-        center: [longitude, latitude],
-        zoom: MAP_ZOOM,
-        speed: 1.5,
-        curve: 1.2,
-        essential: true,
-      });
+      suppressMoveEndRef.current += 1;
+      if (silent) {
+        map.jumpTo({ center: [longitude, latitude], zoom: MAP_ZOOM });
+      } else {
+        map.flyTo({
+          center: [longitude, latitude],
+          zoom: MAP_ZOOM,
+          speed: 1.5,
+          curve: 1.2,
+          essential: true,
+        });
+      }
     }
     commitCoordsAndGeocode(latitude, longitude);
   };
@@ -398,6 +402,7 @@ export function LocationPicker({
     setLocating(true);
 
     let bestPos: GeolocationPosition | null = null;
+    let coarsePos: GeolocationPosition | null = null;
     let appliedPos: GeolocationPosition | null = null;
     let firstApplied = false;
     let settled = false;
@@ -410,8 +415,12 @@ export function LocationPicker({
       if (bestPos) {
         if (appliedPos !== bestPos) {
           appliedPos = bestPos;
-          applyGpsPosition(bestPos);
+          applyGpsPosition(bestPos, firstApplied);
         }
+      } else if (coarsePos && Number.isFinite(coarsePos.coords.accuracy)) {
+        setGpsError(
+          `GPS signal too weak (±${Math.round(coarsePos.coords.accuracy)}m) — please drag the pin or search your area.`
+        );
       } else {
         setGpsError(
           errorMsg ||
@@ -423,18 +432,24 @@ export function LocationPicker({
     gpsTimerRef.current = window.setTimeout(() => {
       if (runId !== gpsRunRef.current) return;
       finalize();
-    }, 6000);
+    }, 10000);
 
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
         if (settled || runId !== gpsRunRef.current) return;
         const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : Infinity;
+        if (acc > 250) {
+          const coarseAcc =
+            coarsePos && Number.isFinite(coarsePos.coords.accuracy) ? coarsePos.coords.accuracy : Infinity;
+          if (!coarsePos || acc < coarseAcc) coarsePos = pos;
+          return;
+        }
         const bestAcc =
           bestPos && Number.isFinite(bestPos.coords.accuracy) ? bestPos.coords.accuracy : Infinity;
         if (!bestPos || acc + 1 < bestAcc) {
           bestPos = pos;
           appliedPos = pos;
-          applyGpsPosition(pos);
+          applyGpsPosition(pos, firstApplied);
         }
         const effectiveAcc =
           bestPos && Number.isFinite(bestPos.coords.accuracy) ? bestPos.coords.accuracy : acc;
@@ -456,12 +471,13 @@ export function LocationPicker({
         if (settled || runId !== gpsRunRef.current) return;
         if (err.code === err.PERMISSION_DENIED) {
           bestPos = null;
+          coarsePos = null;
           finalize('Location permission denied. Allow location access or drag the map manually.');
         } else if (err.code === err.POSITION_UNAVAILABLE && !bestPos) {
           finalize('GPS position unavailable right now. Please drag the map to place your pin.');
         }
       },
-      { enableHighAccuracy: true, timeout: 6000, maximumAge: 10000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
   };
 

@@ -173,7 +173,18 @@ export function LocationPicker({
       console.warn('MapLibre error:', event?.error);
     });
 
-    map.on('movestart', () => {
+    map.on('movestart', (event) => {
+      if (event?.originalEvent) {
+        if (watchIdRef.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
+          navigator.geolocation.clearWatch(watchIdRef.current);
+          watchIdRef.current = null;
+        }
+        if (gpsTimerRef.current !== null) {
+          window.clearTimeout(gpsTimerRef.current);
+          gpsTimerRef.current = null;
+        }
+        setLocating(false);
+      }
       setDragging(true);
       setGpsError('');
       setGpsHint('');
@@ -330,12 +341,10 @@ export function LocationPicker({
   };
 
   const applyGpsPosition = (pos: GeolocationPosition) => {
-    const { latitude, longitude } = pos.coords;
+    const { latitude, longitude, accuracy } = pos.coords;
     userCoordsRef.current = { lat: latitude, lng: longitude };
-    hasExactGpsRef.current = true;
-    setLocating(false);
+    hasExactGpsRef.current = Number.isFinite(accuracy) && accuracy <= 35;
     setGpsError('');
-    setGpsHint('');
     updateUserLocationDot(latitude, longitude);
     const map = mapRef.current;
     if (map) {
@@ -378,6 +387,7 @@ export function LocationPicker({
     setLocating(true);
 
     let bestPos: GeolocationPosition | null = null;
+    let appliedPos: GeolocationPosition | null = null;
     let settled = false;
 
     const finalize = (errorMsg?: string) => {
@@ -386,10 +396,17 @@ export function LocationPicker({
       stopGpsWatch();
       setLocating(false);
       if (bestPos) {
-        applyGpsPosition(bestPos);
+        if (appliedPos !== bestPos) {
+          appliedPos = bestPos;
+          applyGpsPosition(bestPos);
+        }
         const accuracy = bestPos.coords.accuracy;
         if (Number.isFinite(accuracy) && accuracy > 100) {
-          setGpsHint(`Approx. location ~${Math.round(accuracy)}m · drag pin to refine`);
+          setGpsHint(`Approx. location (±${Math.round(accuracy)}m) · drag pin to your exact gate/building`);
+        } else if (Number.isFinite(accuracy) && accuracy > 35) {
+          setGpsHint(`GPS accuracy ±${Math.round(accuracy)}m · drag pin to refine if needed`);
+        } else if (Number.isFinite(accuracy)) {
+          setGpsHint(`GPS locked (±${Math.round(accuracy)}m)`);
         }
       } else {
         setGpsError(
@@ -401,7 +418,7 @@ export function LocationPicker({
 
     gpsTimerRef.current = window.setTimeout(() => {
       finalize();
-    }, 7000);
+    }, 12000);
 
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
@@ -409,9 +426,15 @@ export function LocationPicker({
         const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : Infinity;
         const bestAcc =
           bestPos && Number.isFinite(bestPos.coords.accuracy) ? bestPos.coords.accuracy : Infinity;
-        if (!bestPos || acc < bestAcc) {
+        if (!bestPos || acc + 1 < bestAcc) {
           bestPos = pos;
+          appliedPos = pos;
           applyGpsPosition(pos);
+          if (Number.isFinite(acc) && acc > 35) {
+            setGpsHint(`Refining GPS (±${Math.round(acc)}m)…`);
+          } else if (Number.isFinite(acc)) {
+            setGpsHint(`GPS locked (±${Math.round(acc)}m)`);
+          }
         }
         if (acc <= 35) {
           finalize();
@@ -425,7 +448,7 @@ export function LocationPicker({
           finalize('GPS position unavailable right now. Please drag the map to place your pin.');
         }
       },
-      { enableHighAccuracy: true, timeout: 7000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
     );
   };
 

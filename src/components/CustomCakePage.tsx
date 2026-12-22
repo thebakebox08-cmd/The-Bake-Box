@@ -522,35 +522,6 @@ export function CustomCakePage({
               </div>
             </div>
 
-            {/* DIETARY PREFERENCE: Single flat row */}
-            {customizations.egglessEnabled && (
-              <div className="flex items-center justify-between gap-4 p-5 sm:p-6">
-                <div>
-                  <p className="text-sm font-bold text-[#3D1F16]">Eggless Cake</p>
-                  <p className="text-xs text-[#6B5E55]">
-                    {customizations.egglessPrice > 0
-                      ? `+${formatINR(customizations.egglessPrice, currencySymbol)} for eggless base`
-                      : 'Included at no extra cost'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={isEggless}
-                  aria-label="Toggle eggless cake"
-                  onClick={() => setIsEggless((v) => !v)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                    isEggless ? 'bg-[#3D1F16]' : 'bg-[#D5C7B8]'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                      isEggless ? 'translate-x-6' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
-              </div>
-            )}
           </div>
         )}
 
@@ -712,6 +683,56 @@ export function CustomCakePage({
                 <p role="alert" className="text-xs font-medium text-red-700">{pictureError}</p>
               )}
             </div>
+
+            {/* DIETARY OPTION: Highlighted Callout Card */}
+            {customizations.egglessEnabled && (
+              <div className="p-5 sm:p-6">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isEggless}
+                  aria-label="Toggle eggless cake"
+                  onClick={() => setIsEggless((v) => !v)}
+                  className={`flex w-full items-center justify-between gap-4 rounded-xl border p-4 text-left transition-colors ${
+                    isEggless
+                      ? 'border-[#3D1F16] bg-[#EFE8DE]/70'
+                      : 'border-[#DFD3C3] bg-[#FBF8F4] hover:border-[#C9B8A6]'
+                  }`}
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <VegIndicator eggless={true} />
+                      <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#8C6D58]">
+                        Dietary Option
+                      </span>
+                      {isEggless && (
+                        <span className="rounded-full bg-[#3D1F16] px-2 py-0.5 text-[10px] font-bold text-white">
+                          Selected
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm font-bold text-[#3D1F16]">Eggless Cake</p>
+                    <p className="text-xs text-[#6B5E55]">
+                      {customizations.egglessPrice > 0
+                        ? `+${formatINR(customizations.egglessPrice, currencySymbol)} for eggless base`
+                        : 'Included at no extra cost'}
+                    </p>
+                  </div>
+                  <span
+                    aria-hidden="true"
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                      isEggless ? 'bg-[#3D1F16]' : 'bg-[#D5C7B8]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                        isEggless ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </span>
+                </button>
+              </div>
+            )}
 
             {/* ORDER SUMMARY */}
             <div className="p-5 sm:p-6 space-y-3">

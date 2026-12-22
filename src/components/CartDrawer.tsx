@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Clock, MessageCircle, Minus, Plus, ShoppingBag, Store, Trash2, Truck, X } from 'lucide-react';
 import type { CartItem, CheckoutDetails, StoreSettings } from '../types/bakery';
@@ -41,6 +41,21 @@ export function CartDrawer({
   const [tpHour, setTpHour] = useState(5);
   const [tpMin, setTpMin] = useState('30');
   const [tpPeriod, setTpPeriod] = useState<'AM' | 'PM'>('PM');
+  const hourWheelRef = useRef<HTMLDivElement | null>(null);
+  const minWheelRef = useRef<HTMLDivElement | null>(null);
+  const periodWheelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!timePickerOpen) return;
+    const hIdx = [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12].indexOf(tpHour);
+    const hourIndex = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].indexOf(tpHour);
+    const minIndex = ['00', '15', '30', '45'].indexOf(tpMin);
+    const periodIndex = tpPeriod === 'AM' ? 0 : 1;
+    void hIdx;
+    if (hourWheelRef.current && hourIndex >= 0) hourWheelRef.current.scrollTop = hourIndex * 40;
+    if (minWheelRef.current && minIndex >= 0) minWheelRef.current.scrollTop = minIndex * 40;
+    if (periodWheelRef.current) periodWheelRef.current.scrollTop = periodIndex * 40;
+  }, [timePickerOpen]);
   const [notes, setNotes] = useState(customerDetails?.notes || '');
   const [error, setError] = useState('');
   const [deliveryLat, setDeliveryLat] = useState<number | null>(customerDetails?.deliveryLat ?? null);
@@ -480,15 +495,26 @@ export function CartDrawer({
                         <div className="relative grid grid-cols-3 gap-1 isolate">
                           <div
                             aria-hidden="true"
-                            className="bg-[#F4EDE2] border-y border-[#D0BDAB] h-10 w-full absolute left-0 top-[48px] pointer-events-none -z-10 rounded-lg"
+                            className="bg-[#F4EDE2] border-y border-[#D0BDAB] h-10 w-full absolute left-0 top-[40px] pointer-events-none -z-10 rounded-lg"
                           />
-                          <div className="h-32 overflow-y-auto scrollbar-none text-center flex flex-col items-center py-10 snap-y snap-mandatory">
-                            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((h) => (
+                          <div
+                            ref={hourWheelRef}
+                            onScroll={(e) => {
+                              const idx = Math.min(11, Math.max(0, Math.round(e.currentTarget.scrollTop / 40)));
+                              const nextH = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12][idx];
+                              if (nextH !== tpHour) setTpHour(nextH);
+                            }}
+                            className="h-[120px] overflow-y-auto scrollbar-none text-center flex flex-col items-center py-10 snap-y snap-mandatory"
+                          >
+                            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((h, i) => (
                               <button
                                 key={h}
                                 type="button"
-                                onClick={() => setTpHour(h)}
-                                className={`h-8 shrink-0 snap-center px-3 transition-all ${
+                                onClick={() => {
+                                  setTpHour(h);
+                                  hourWheelRef.current?.scrollTo({ top: i * 40, behavior: 'smooth' });
+                                }}
+                                className={`h-10 shrink-0 snap-center px-3 flex items-center justify-center transition-all ${
                                   tpHour === h ? 'text-[#2B1B15] font-semibold text-lg' : 'text-[#8C6D58]/70 text-sm'
                                 }`}
                               >
@@ -496,13 +522,24 @@ export function CartDrawer({
                               </button>
                             ))}
                           </div>
-                          <div className="h-32 overflow-y-auto scrollbar-none text-center flex flex-col items-center py-10 snap-y snap-mandatory">
-                            {['00', '15', '30', '45'].map((m) => (
+                          <div
+                            ref={minWheelRef}
+                            onScroll={(e) => {
+                              const mins = ['00', '15', '30', '45'];
+                              const idx = Math.min(3, Math.max(0, Math.round(e.currentTarget.scrollTop / 40)));
+                              if (mins[idx] !== tpMin) setTpMin(mins[idx]);
+                            }}
+                            className="h-[120px] overflow-y-auto scrollbar-none text-center flex flex-col items-center py-10 snap-y snap-mandatory"
+                          >
+                            {['00', '15', '30', '45'].map((m, i) => (
                               <button
                                 key={m}
                                 type="button"
-                                onClick={() => setTpMin(m)}
-                                className={`h-8 shrink-0 snap-center px-3 transition-all ${
+                                onClick={() => {
+                                  setTpMin(m);
+                                  minWheelRef.current?.scrollTo({ top: i * 40, behavior: 'smooth' });
+                                }}
+                                className={`h-10 shrink-0 snap-center px-3 flex items-center justify-center transition-all ${
                                   tpMin === m ? 'text-[#2B1B15] font-semibold text-lg' : 'text-[#8C6D58]/70 text-sm'
                                 }`}
                               >
@@ -510,13 +547,24 @@ export function CartDrawer({
                               </button>
                             ))}
                           </div>
-                          <div className="h-32 overflow-y-auto scrollbar-none text-center flex flex-col items-center py-10 snap-y snap-mandatory">
-                            {(['AM', 'PM'] as const).map((p) => (
+                          <div
+                            ref={periodWheelRef}
+                            onScroll={(e) => {
+                              const idx = Math.min(1, Math.max(0, Math.round(e.currentTarget.scrollTop / 40)));
+                              const nextP = idx === 0 ? 'AM' : 'PM';
+                              if (nextP !== tpPeriod) setTpPeriod(nextP);
+                            }}
+                            className="h-[120px] overflow-y-auto scrollbar-none text-center flex flex-col items-center py-10 snap-y snap-mandatory"
+                          >
+                            {(['AM', 'PM'] as const).map((p, i) => (
                               <button
                                 key={p}
                                 type="button"
-                                onClick={() => setTpPeriod(p)}
-                                className={`h-8 shrink-0 snap-center px-3 transition-all ${
+                                onClick={() => {
+                                  setTpPeriod(p);
+                                  periodWheelRef.current?.scrollTo({ top: i * 40, behavior: 'smooth' });
+                                }}
+                                className={`h-10 shrink-0 snap-center px-3 flex items-center justify-center transition-all ${
                                   tpPeriod === p ? 'text-[#2B1B15] font-semibold text-lg' : 'text-[#8C6D58]/70 text-sm'
                                 }`}
                               >

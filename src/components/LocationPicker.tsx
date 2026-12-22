@@ -80,6 +80,7 @@ export function LocationPicker({
   const [geocoding, setGeocoding] = useState(false);
   const [gpsError, setGpsError] = useState('');
   const [gpsHint, setGpsHint] = useState('');
+  const [gpsWarning, setGpsWarning] = useState('');
   const [addressPreview, setAddressPreview] = useState('');
   const [coords, setCoords] = useState<{ lat: number; lng: number }>({
     lat:
@@ -104,6 +105,7 @@ export function LocationPicker({
   const landmarkInputRef = useRef<HTMLInputElement | null>(null);
   const watchIdRef = useRef<number | null>(null);
   const gpsTimerRef = useRef<number | null>(null);
+  const gpsRunRef = useRef(0);
 
   onChangeRef.current = onChange;
 
@@ -183,11 +185,13 @@ export function LocationPicker({
           window.clearTimeout(gpsTimerRef.current);
           gpsTimerRef.current = null;
         }
+        gpsRunRef.current += 1;
         setLocating(false);
       }
       setDragging(true);
       setGpsError('');
       setGpsHint('');
+      setGpsWarning('');
     });
 
     map.on('moveend', () => {
@@ -216,6 +220,7 @@ export function LocationPicker({
         window.clearTimeout(gpsTimerRef.current);
         gpsTimerRef.current = null;
       }
+      gpsRunRef.current += 1;
       if (geocodeTimerRef.current) window.clearTimeout(geocodeTimerRef.current);
       if (searchTimerRef.current) window.clearTimeout(searchTimerRef.current);
       geocodeSeqRef.current += 1;
@@ -253,6 +258,7 @@ export function LocationPicker({
       setSearching(false);
       setGpsError('');
       setGpsHint('');
+      setGpsWarning('');
       const map = mapRef.current;
       if (map) {
         suppressMoveEndRef.current = true;
@@ -282,6 +288,7 @@ export function LocationPicker({
         }
         setGpsError('');
         setGpsHint('');
+        setGpsWarning('');
         const map = mapRef.current;
         if (map) {
           suppressMoveEndRef.current = true;
@@ -326,6 +333,7 @@ export function LocationPicker({
     setQuery(item.title);
     setGpsError('');
     setGpsHint('');
+    setGpsWarning('');
     const map = mapRef.current;
     if (map) {
       suppressMoveEndRef.current = true;
@@ -361,6 +369,7 @@ export function LocationPicker({
   };
 
   const stopGpsWatch = () => {
+    gpsRunRef.current += 1;
     if (watchIdRef.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
       navigator.geolocation.clearWatch(watchIdRef.current);
       watchIdRef.current = null;
@@ -374,6 +383,7 @@ export function LocationPicker({
   const handleUseCurrentLocation = () => {
     setGpsError('');
     setGpsHint('');
+    setGpsWarning('');
     if (typeof window !== 'undefined' && !window.isSecureContext) {
       setGpsError('GPS requires a secure HTTPS connection. Drag the map to place your pin.');
       return;
@@ -384,10 +394,12 @@ export function LocationPicker({
     }
 
     stopGpsWatch();
+    const runId = gpsRunRef.current;
     setLocating(true);
 
     let bestPos: GeolocationPosition | null = null;
     let appliedPos: GeolocationPosition | null = null;
+    let firstApplied = false;
     let settled = false;
 
     const finalize = (errorMsg?: string) => {
@@ -400,14 +412,6 @@ export function LocationPicker({
           appliedPos = bestPos;
           applyGpsPosition(bestPos);
         }
-        const accuracy = bestPos.coords.accuracy;
-        if (Number.isFinite(accuracy) && accuracy > 100) {
-          setGpsHint(`Approx. location (±${Math.round(accuracy)}m) · drag pin to your exact gate/building`);
-        } else if (Number.isFinite(accuracy) && accuracy > 35) {
-          setGpsHint(`GPS accuracy ±${Math.round(accuracy)}m · drag pin to refine if needed`);
-        } else if (Number.isFinite(accuracy)) {
-          setGpsHint(`GPS locked (±${Math.round(accuracy)}m)`);
-        }
       } else {
         setGpsError(
           errorMsg ||
@@ -417,12 +421,13 @@ export function LocationPicker({
     };
 
     gpsTimerRef.current = window.setTimeout(() => {
+      if (runId !== gpsRunRef.current) return;
       finalize();
-    }, 12000);
+    }, 6000);
 
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
-        if (settled) return;
+        if (settled || runId !== gpsRunRef.current) return;
         const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : Infinity;
         const bestAcc =
           bestPos && Number.isFinite(bestPos.coords.accuracy) ? bestPos.coords.accuracy : Infinity;
@@ -430,17 +435,25 @@ export function LocationPicker({
           bestPos = pos;
           appliedPos = pos;
           applyGpsPosition(pos);
-          if (Number.isFinite(acc) && acc > 35) {
-            setGpsHint(`Refining GPS (±${Math.round(acc)}m)…`);
-          } else if (Number.isFinite(acc)) {
-            setGpsHint(`GPS locked (±${Math.round(acc)}m)`);
-          }
         }
-        if (acc <= 35) {
+        const effectiveAcc =
+          bestPos && Number.isFinite(bestPos.coords.accuracy) ? bestPos.coords.accuracy : acc;
+        if (Number.isFinite(effectiveAcc)) {
+          setGpsHint(`±${Math.round(effectiveAcc)}m`);
+          setGpsWarning(
+            effectiveAcc > 100 ? 'Rough signal — drag pin to your exact gate/building' : ''
+          );
+        }
+        if (!firstApplied) {
+          firstApplied = true;
+          setLocating(false);
+        }
+        if (acc <= 35 || effectiveAcc <= 35) {
           finalize();
         }
       },
       (err) => {
+        if (settled || runId !== gpsRunRef.current) return;
         if (err.code === err.PERMISSION_DENIED) {
           bestPos = null;
           finalize('Location permission denied. Allow location access or drag the map manually.');
@@ -448,7 +461,7 @@ export function LocationPicker({
           finalize('GPS position unavailable right now. Please drag the map to place your pin.');
         }
       },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 6000, maximumAge: 10000 }
     );
   };
 
@@ -462,6 +475,7 @@ export function LocationPicker({
     }
     setGpsError('');
     setGpsHint('');
+    setGpsWarning('');
     const fullAddress = cleanLandmark
       ? addressPreview
         ? `${cleanLandmark}, ${addressPreview}`
@@ -611,6 +625,12 @@ export function LocationPicker({
         {gpsError && (
           <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] font-medium text-red-700">
             {gpsError}
+          </p>
+        )}
+
+        {gpsWarning && (
+          <p role="status" className="rounded-lg border border-[#DFD3C3] bg-[#EFE8DE] px-2.5 py-1.5 text-[11px] font-medium text-[#5C4A3E]">
+            {gpsWarning}
           </p>
         )}
 

@@ -69,6 +69,7 @@ import {
 } from './lib/adminApi';
 import { receiptOrderFromResponse, type ReceiptOrder } from './lib/orders';
 import { primePrinterAudio } from './lib/printerSound';
+import { uploadCakeReferencePicture } from './lib/cakePicture';
 
 const CART_STORAGE_KEY = 'tbb_cart_v2';
 
@@ -588,19 +589,19 @@ function StorefrontApp() {
     if (cart.length === 0) return;
     primePrinterAudio();
     let hasReferencePhoto = false;
+    let uploadSessionId: string | undefined;
     if (pendingReferencePhoto) {
       try {
-        const fd = new FormData();
-        fd.append('file', pendingReferencePhoto);
-        const uploadResp = await fetch('/api/cake-picture', { method: 'POST', body: fd });
-        if (uploadResp.ok) hasReferencePhoto = true;
+        uploadSessionId = crypto.randomUUID();
+        await uploadCakeReferencePicture(pendingReferencePhoto, uploadSessionId);
+        hasReferencePhoto = true;
       } catch {
-        // Proceed with order even if photo upload fails transiently
+        uploadSessionId = undefined;
       }
     }
     const order = buildOrderPayload({ cart, details, hasReferencePhoto });
     try {
-      await handleCustomCakeOrder(order);
+      await handleCustomCakeOrder(order, uploadSessionId);
     } catch (error) {
       showToast(
         error instanceof Error && error.message
@@ -629,12 +630,14 @@ function StorefrontApp() {
   }, []);
 
   const handleCustomCakeOrder = useCallback(
-    async (order: OrderPayload) => {
+    async (order: OrderPayload, uploadSessionId?: string) => {
       let resp: Response;
       try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (uploadSessionId) headers['X-Upload-Session'] = uploadSessionId;
         resp = await fetch('/api/orders', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify(order),
         });
       } catch (error) {

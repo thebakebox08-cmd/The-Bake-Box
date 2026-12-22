@@ -1475,7 +1475,8 @@ async function handleGeoReverse(url, env) {
           const distanceMeters = Number(first.distance_meters);
           const isExactPlace =
             Number.isFinite(distanceMeters) &&
-            distanceMeters <= 50 &&
+            distanceMeters <= 15 &&
+            first?.geometry?.location_type === 'rooftop' &&
             typeof first.name === 'string' &&
             first.name.trim().length > 0;
           const cleanFormatted = typeof first.formatted_address === 'string'
@@ -1483,7 +1484,7 @@ async function handleGeoReverse(url, env) {
             : '';
           const cleanDisplay = isExactPlace
             ? cleanFormatted || [first.name.trim(), areaDisplay].filter(Boolean).join(', ')
-            : cleanFormatted || areaDisplay || 'Selected Location';
+            : areaDisplay || cleanFormatted || 'Selected Location';
           return new Response(
             JSON.stringify({
               source: 'ola',

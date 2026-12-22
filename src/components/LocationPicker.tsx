@@ -442,13 +442,13 @@ export function LocationPicker({
     gpsTimerRef.current = window.setTimeout(() => {
       if (runId !== gpsRunRef.current) return;
       finalize();
-    }, 10000);
+    }, 8000);
 
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
         if (settled || runId !== gpsRunRef.current) return;
         const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : Infinity;
-        if (acc > 50) {
+        if (acc > 250) {
           const coarseAcc =
             coarsePos && Number.isFinite(coarsePos.coords.accuracy) ? coarsePos.coords.accuracy : Infinity;
           if (!coarsePos || acc < coarseAcc) coarsePos = pos;
@@ -487,7 +487,7 @@ export function LocationPicker({
           finalize('GPS position unavailable right now. Please drag the map to place your pin.');
         }
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 }
     );
   };
 

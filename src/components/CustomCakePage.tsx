@@ -36,6 +36,7 @@ interface CustomCakePageProps {
   customerDetails?: SharedCustomerDetails;
   onCustomerDetailsChange?: (next: SharedCustomerDetails) => void;
   onAddToCart: (item: CartItem) => void;
+  onReferencePhotoChange?: (file: File | null) => void;
   onSendOrder: (order: ReturnType<typeof buildOrderPayload>) => void | Promise<void>;
 }
 
@@ -74,6 +75,7 @@ export function CustomCakePage({
   customerDetails,
   onCustomerDetailsChange,
   onAddToCart,
+  onReferencePhotoChange,
   onSendOrder,
 }: CustomCakePageProps) {
   const currencySymbol = settings.currencySymbol || '₹';
@@ -254,6 +256,7 @@ export function CustomCakePage({
     setLocalPhotoPreview(croppedUrl);
     setLocalHasPhoto(true);
     setCropOpen(false);
+    onReferencePhotoChange?.(croppedFile);
   };
 
   const handleRemovePicture = () => {
@@ -262,6 +265,7 @@ export function CustomCakePage({
     setLocalHasPhoto(false);
     setCropSource(null);
     setCropOpen(false);
+    onReferencePhotoChange?.(null);
   };
 
   const selectedFlavour = activeFlavours.find((option) => option.id === selectedFlavourId);

@@ -542,6 +542,7 @@ function StorefrontApp() {
     }
   }, [customerDetails]);
 
+  const [pendingReferencePhoto, setPendingReferencePhoto] = useState<File | null>(null);
   const activeProducts = products.length > 0 ? products : SEED_PREVIEW_PRODUCTS;
   const menuProducts = useMemo(
     () => activeProducts.filter((product) => product.isVisibleInMenu !== false),
@@ -586,7 +587,18 @@ function StorefrontApp() {
   const handleCheckout = async (details: CheckoutDetails) => {
     if (cart.length === 0) return;
     primePrinterAudio();
-    const order = buildOrderPayload({ cart, details });
+    let hasReferencePhoto = false;
+    if (pendingReferencePhoto) {
+      try {
+        const fd = new FormData();
+        fd.append('file', pendingReferencePhoto);
+        const uploadResp = await fetch('/api/cake-picture', { method: 'POST', body: fd });
+        if (uploadResp.ok) hasReferencePhoto = true;
+      } catch {
+        // Proceed with order even if photo upload fails transiently
+      }
+    }
+    const order = buildOrderPayload({ cart, details, hasReferencePhoto });
     try {
       await handleCustomCakeOrder(order);
     } catch (error) {
@@ -599,6 +611,7 @@ function StorefrontApp() {
       return;
     }
     setCart([]);
+    setPendingReferencePhoto(null);
     setCartOpen(false);
   };
 
@@ -931,6 +944,7 @@ function StorefrontApp() {
             settings={storeSettings}
             customerDetails={customerDetails}
             onCustomerDetailsChange={setCustomerDetails}
+            onReferencePhotoChange={setPendingReferencePhoto}
             onAddToCart={(item) => {
               handleAddToCart(item);
               setCartOpen(true);

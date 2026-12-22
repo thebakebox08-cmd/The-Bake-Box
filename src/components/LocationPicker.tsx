@@ -463,7 +463,7 @@ export function LocationPicker({
           firstApplied = true;
           setLocating(false);
         }
-        if (acc <= 35 || effectiveAcc <= 35) {
+        if (acc <= 10 || effectiveAcc <= 10) {
           finalize();
         }
       },

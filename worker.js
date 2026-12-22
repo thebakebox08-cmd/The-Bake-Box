@@ -397,7 +397,7 @@ function sanitizeOrder(input) {
     customerPhone,
     fulfillment,
     address,
-    requiredDate: cleanOrderText(raw.requiredDate, 20),
+    requiredDate: cleanOrderText(raw.requiredDate, 32),
     notes: cleanOrderText(raw.notes, 1000),
     items,
     total,

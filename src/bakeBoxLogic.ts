@@ -302,7 +302,7 @@ export function buildOrderPayload(params: {
     customerPhone: params.details.customerPhone.trim().slice(0, BLUEPRINT_LIMITS.maxCustomerPhone),
     fulfillment,
     address: params.details.address.trim().slice(0, BLUEPRINT_LIMITS.maxAddress),
-    requiredDate: params.details.requiredDate.slice(0, 20),
+    requiredDate: params.details.requiredDate.slice(0, 32),
     notes: params.details.notes.trim().slice(0, BLUEPRINT_LIMITS.maxOrderNotes),
     items,
     total,
@@ -436,6 +436,17 @@ export function openWhatsAppMessage(message: string): { ok: boolean; url: string
 }
 
 
+
+export function formatPreferredTime12h(time24: string): string {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(time24.trim());
+  if (!m) return '';
+  const h = Number(m[1]);
+  const min = m[2];
+  if (!Number.isFinite(h) || h < 0 || h > 23) return '';
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${min} ${suffix}`;
+}
 
 export interface SavedAddress {
   id: string;

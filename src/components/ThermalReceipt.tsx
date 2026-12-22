@@ -42,14 +42,16 @@ function formatReceiptTimestamp(dateIso: string) {
   });
 }
 
-function formatRequiredDate(dateIso: string) {
+function formatRequiredDate(value: string) {
+  const [dateIso, timePart] = value.split(' · ');
   const date = new Date(`${dateIso}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return dateIso;
-  return date.toLocaleDateString('en-IN', {
+  if (Number.isNaN(date.getTime())) return value;
+  const formatted = date.toLocaleDateString('en-IN', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
   });
+  return timePart ? `${formatted} · ${timePart}` : formatted;
 }
 
 const BARCODE_WEIGHTS = [2, 1, 3, 1, 1, 2, 3, 1, 2, 1, 1, 3, 2, 1, 2, 1, 3, 1, 2, 1, 1, 2, 3, 1, 2];

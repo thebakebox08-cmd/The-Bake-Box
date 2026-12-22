@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageCircle, Minus, Plus, ShoppingBag, Store, Trash2, Truck, X } from 'lucide-react';
 import type { CartItem, CheckoutDetails, StoreSettings } from '../types/bakery';
-import { cartTotal, todayIso, validateCheckout, type SavedAddress, type SharedCustomerDetails } from '../bakeBoxLogic';
+import { cartTotal, formatPreferredTime12h, todayIso, validateCheckout, type SavedAddress, type SharedCustomerDetails } from '../bakeBoxLogic';
 import { calculateDeliveryFee, DEFAULT_MAP_CENTER, fetchRoadDistanceKm, splitAddress } from '../lib/delivery';
 import { LocationPicker } from './LocationPicker';
 import { BakeryImage, formatINR } from './Brand';
@@ -36,6 +36,7 @@ export function CartDrawer({
   const [fulfillment, setFulfillment] = useState(customerDetails?.fulfillment || 'Store Pickup');
   const [address, setAddress] = useState(customerDetails?.address || '');
   const [requiredDate, setRequiredDate] = useState(customerDetails?.requiredDate || todayIso);
+  const [preferredTime, setPreferredTime] = useState('');
   const [notes, setNotes] = useState(customerDetails?.notes || '');
   const [error, setError] = useState('');
   const [deliveryLat, setDeliveryLat] = useState<number | null>(customerDetails?.deliveryLat ?? null);
@@ -103,6 +104,7 @@ export function CartDrawer({
     setSavedAddresses(customerDetails.savedAddresses || []);
     setSelectedAddressId(customerDetails.selectedAddressId || '');
     setAddingNewAddress(false);
+    setPreferredTime('');
     setDetailsModalOpen(false);
     setPendingCheckout(false);
   }, [open]);
@@ -205,6 +207,8 @@ export function CartDrawer({
         ? `Recipient: ${recipientName.trim() || 'Guest'}${recipientPhone.trim() ? ` (${recipientPhone.trim()})` : ''}`
         : '';
     const combinedNotes = [notes.trim(), recipientNote].filter(Boolean).join(' · ');
+    const formattedTime = preferredTime ? formatPreferredTime12h(preferredTime) : '';
+    const dateWithTime = formattedTime ? `${requiredDate} · ${formattedTime}` : requiredDate;
     return {
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
@@ -213,7 +217,7 @@ export function CartDrawer({
         fulfillment === 'Home Delivery'
           ? address.trim()
           : `Store Pickup — ${settings.address}`,
-      requiredDate,
+      requiredDate: dateWithTime,
       notes: combinedNotes,
       delivery_lat: fulfillment === 'Home Delivery' ? deliveryLat : null,
       delivery_lng: fulfillment === 'Home Delivery' ? deliveryLng : null,
@@ -413,21 +417,38 @@ export function CartDrawer({
                   </div>
                 )}
 
-                <div>
-                  <label
-                    htmlFor="cart-date"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-[#6B5E55] mb-1"
-                  >
-                    Preferred Date
-                  </label>
-                  <input
-                    id="cart-date"
-                    type="date"
-                    value={requiredDate}
-                    min={todayIso()}
-                    onChange={(event) => setRequiredDate(event.target.value)}
-                    className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label
+                      htmlFor="cart-date"
+                      className="block text-[11px] font-bold uppercase tracking-wider text-[#6B5E55] mb-1"
+                    >
+                      Preferred Date
+                    </label>
+                    <input
+                      id="cart-date"
+                      type="date"
+                      value={requiredDate}
+                      min={todayIso()}
+                      onChange={(event) => setRequiredDate(event.target.value)}
+                      className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="cart-time"
+                      className="block text-[11px] font-bold uppercase tracking-wider text-[#6B5E55] mb-1"
+                    >
+                      {fulfillment === 'Home Delivery' ? 'Preferred Delivery Time' : 'Preferred Pickup Time'}
+                    </label>
+                    <input
+                      id="cart-time"
+                      type="time"
+                      value={preferredTime}
+                      onChange={(event) => setPreferredTime(event.target.value)}
+                      className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
+                    />
+                  </div>
                 </div>
 
                 <label className="sr-only" htmlFor="cart-notes">

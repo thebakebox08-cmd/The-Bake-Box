@@ -400,9 +400,9 @@ export function CustomCakePage({
   return (
     <div
       id="custom"
-      className="mx-auto max-w-2xl px-4 pt-3 pb-28 sm:px-6 sm:pt-5 sm:pb-32 scroll-mt-24"
+      className="mx-auto max-w-2xl lg:max-w-6xl px-4 pt-3 pb-28 sm:px-6 sm:pt-5 lg:pb-12 scroll-mt-24"
     >
-      <h1 className="mb-4 font-heading text-2xl font-extrabold tracking-tight text-[#120D0B] sm:text-3xl">
+      <h1 className="mb-4 font-heading text-2xl font-extrabold tracking-tight text-[#120D0B] sm:text-3xl lg:text-center">
         Custom Cake
       </h1>
 
@@ -410,7 +410,7 @@ export function CustomCakePage({
       <div
         role="tablist"
         aria-label="Custom cake steps"
-        className="mb-4 grid grid-cols-3 rounded-full bg-[#EFE8DE] p-1 border border-[#E2D7C8]"
+        className="mb-4 lg:mb-6 mx-auto max-w-2xl grid grid-cols-3 rounded-full bg-[#EFE8DE] p-1 border border-[#E2D7C8]"
       >
         {tabs.map((t) => {
           const active = activeTab === t.id;
@@ -433,13 +433,14 @@ export function CustomCakePage({
         })}
       </div>
 
-      {/* Single Clean Card Container */}
-      <form
-        id="custom-cake-form"
-        onSubmit={handleSubmit}
-        noValidate
-        className="bg-[#F9F6F1] border border-[#E2D7C8] rounded-2xl overflow-hidden"
-      >
+      {/* Single Clean Card Container + Desktop Sticky Summary */}
+      <div className="lg:grid lg:grid-cols-12 lg:gap-6 lg:items-start">
+        <form
+          id="custom-cake-form"
+          onSubmit={handleSubmit}
+          noValidate
+          className="lg:col-span-8 bg-[#F9F6F1] border border-[#E2D7C8] rounded-2xl overflow-hidden"
+        >
         {activeTab === 'base' && (
           <div className="divide-y divide-[#E2D7C8]">
             {/* SIZE & WEIGHT: Horizontal connected node/step tracker */}
@@ -770,8 +771,100 @@ export function CustomCakePage({
         )}
       </form>
 
-      {/* Sticky Bottom Bar */}
-      <div className="fixed bottom-0 inset-x-0 z-30 border-t border-[#E2D7C8] bg-[#F9F6F1]/95 backdrop-blur-sm px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+        {/* Desktop Sticky Order Summary */}
+        <aside className="hidden lg:block lg:col-span-4 lg:sticky lg:top-24 bg-[#F9F6F1] border border-[#E2D7C8] rounded-2xl p-6 space-y-4">
+          <p className={EYEBROW}>Order Summary</p>
+          <div className="space-y-2.5 text-xs">
+            <div className="flex justify-between gap-4">
+              <span className="text-[#6B5E55]">Weight &amp; Size</span>
+              <span className="font-semibold text-[#3D1F16] tabular-nums text-right">
+                {selectedWeight?.name} ({formatINR(weightPrice, currencySymbol)})
+              </span>
+            </div>
+            <div className="flex justify-between gap-4">
+              <span className="text-[#6B5E55]">Flavour</span>
+              <span className="font-semibold text-[#3D1F16] tabular-nums text-right">
+                {selectedFlavour?.name} ({optionLabel(selectedFlavour, currencySymbol, 'Included')})
+              </span>
+            </div>
+            {selectedToppings.length > 0 && (
+              <div className="flex justify-between gap-4">
+                <span className="text-[#6B5E55]">Toppings</span>
+                <span className="font-semibold text-[#3D1F16] text-right">
+                  {selectedToppings.map((t) => t.name).join(', ')}
+                </span>
+              </div>
+            )}
+            {customTopping.trim() && (
+              <div className="flex justify-between gap-4">
+                <span className="text-[#6B5E55]">Custom Request</span>
+                <span className="font-semibold text-[#3D1F16] text-right">{customTopping.trim()}</span>
+              </div>
+            )}
+            {customizations.egglessEnabled && (
+              <div className="flex justify-between gap-4">
+                <span className="text-[#6B5E55]">Eggless</span>
+                <span className="font-semibold text-[#3D1F16]">
+                  {isEggless ? (egglessAddon > 0 ? `+${formatINR(egglessAddon, currencySymbol)}` : 'Included') : 'No'}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="border-t border-[#E2D7C8] pt-4 flex items-baseline justify-between gap-4">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8C6D58]">
+                {activeTab === 'base' ? 'Base Cake' : activeTab === 'details' ? 'Details & Message' : 'Photo & Summary'}
+              </p>
+              <p className="text-xs text-[#6B5E55]">Estimated Total</p>
+            </div>
+            <p className="font-heading text-2xl font-extrabold text-[#3D1F16] tabular-nums">
+              {formatINR(totalPrice, currencySymbol)}
+            </p>
+          </div>
+
+          <div className="space-y-2 pt-1">
+            {activeTab === 'base' ? (
+              <button
+                type="button"
+                onClick={() => setActiveTab('details')}
+                className="w-full rounded-full bg-[#3D1F16] hover:bg-[#5A2D1E] px-5 py-3.5 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors"
+              >
+                Next: Details &amp; Message →
+              </button>
+            ) : activeTab === 'details' ? (
+              <button
+                type="button"
+                onClick={() => setActiveTab('summary')}
+                className="w-full rounded-full bg-[#3D1F16] hover:bg-[#5A2D1E] px-5 py-3.5 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors"
+              >
+                Next: Photo &amp; Summary →
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                disabled={isSending}
+                className="w-full rounded-full bg-[#3D1F16] hover:bg-[#5A2D1E] px-5 py-3.5 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors disabled:opacity-60"
+              >
+                Add to Box &amp; Checkout →
+              </button>
+            )}
+            {activeTab !== 'base' && (
+              <button
+                type="button"
+                onClick={() => setActiveTab(activeTab === 'summary' ? 'details' : 'base')}
+                className="w-full rounded-full border border-[#DFD3C3] bg-white px-4 py-2.5 text-xs font-bold text-[#4A251B] hover:bg-[#EFE8DE] transition-colors"
+              >
+                ← Back
+              </button>
+            )}
+          </div>
+        </aside>
+      </div>
+
+      {/* Mobile Sticky Bottom Bar */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[#E2D7C8] bg-[#F9F6F1]/95 backdrop-blur-sm px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-4">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-wider text-[#8C6D58]">

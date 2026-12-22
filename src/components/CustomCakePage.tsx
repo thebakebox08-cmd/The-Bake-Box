@@ -254,6 +254,7 @@ export function CustomCakePage({
     const croppedUrl = URL.createObjectURL(croppedFile);
     setPictureFile(croppedFile);
     setLocalPhotoPreview(croppedUrl);
+    setPicturePreview(croppedUrl);
     setLocalHasPhoto(true);
     setCropOpen(false);
     onReferencePhotoChange?.(croppedFile);
@@ -262,6 +263,7 @@ export function CustomCakePage({
   const handleRemovePicture = () => {
     setPictureFile(null);
     setLocalPhotoPreview(null);
+    setPicturePreview('');
     setLocalHasPhoto(false);
     setCropSource(null);
     setCropOpen(false);

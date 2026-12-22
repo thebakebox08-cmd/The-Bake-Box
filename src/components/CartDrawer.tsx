@@ -446,7 +446,7 @@ export function CartDrawer({
                     >
                       {fulfillment === 'Home Delivery' ? 'Preferred Delivery Time' : 'Preferred Pickup Time'}
                     </label>
-                    <div className="flex items-center w-full px-3.5 py-2 rounded-xl bg-white border border-[#DFD3C3] text-sm focus-within:border-[#6E4A3A]">
+                    <div className="w-full border border-[#D4C3B1] rounded-full p-3 flex items-center justify-between cursor-pointer bg-white">
                       <button
                         id="cart-time-trigger"
                         type="button"
@@ -454,8 +454,8 @@ export function CartDrawer({
                         className="flex flex-1 items-center gap-2 text-left min-w-0"
                       >
                         <Clock className="w-4 h-4 text-[#6E4A3A] shrink-0" aria-hidden="true" />
-                        <span className={preferredTime ? 'text-[#3D1F16] font-medium truncate' : 'text-[#9A8575] truncate'}>
-                          {preferredTime ? formatPreferredTime12h(preferredTime) : 'Select time (optional)'}
+                        <span className={preferredTime ? 'text-sm font-bold text-[#2B1B15] truncate' : 'text-sm text-[#9A8575] truncate'}>
+                          {preferredTime ? formatPreferredTime12h(preferredTime) : 'Select time'}
                         </span>
                       </button>
                       {preferredTime && (
@@ -466,63 +466,58 @@ export function CartDrawer({
                             setTimePickerOpen(false);
                           }}
                           aria-label="Clear preferred time"
-                          className="ml-1.5 p-0.5 rounded-full text-[#8C6D58] hover:text-[#3D1F16]"
+                          className="ml-1.5 p-0.5 rounded-full text-[#8C6D58] hover:text-[#2B1B15]"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>
                     {timePickerOpen && (
-                      <div className="mt-1.5 rounded-xl border border-[#DFD3C3] bg-[#FBF8F4] p-3 shadow-md space-y-2.5">
-                        <div className="grid grid-cols-6 gap-1">
-                          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((h) => (
-                            <button
-                              key={h}
-                              type="button"
-                              onClick={() => {
-                                setTpHour(h);
-                                const h24 = tpPeriod === 'PM' ? (h === 12 ? 12 : h + 12) : (h === 12 ? 0 : h);
-                                setPreferredTime(`${String(h24).padStart(2, '0')}:${tpMin}`);
-                              }}
-                              className={`py-1 rounded-lg text-xs font-bold ${
-                                tpHour === h ? 'bg-[#6E4A3A] text-white' : 'bg-white text-[#4A251B] border border-[#DFD3C3]'
-                              }`}
-                            >
-                              {h}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1">
+                      <div className="border border-[#DFD3C3] rounded-2xl p-4 w-full bg-white shadow-sm mt-1">
+                        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#8C6D58] text-center mb-2">
+                          Set Preferred Time
+                        </p>
+                        <div className="relative grid grid-cols-3 gap-1 isolate">
+                          <div
+                            aria-hidden="true"
+                            className="bg-[#F4EDE2] border-y border-[#D0BDAB] h-10 w-full absolute left-0 top-[48px] pointer-events-none -z-10 rounded-lg"
+                          />
+                          <div className="h-32 overflow-y-auto scrollbar-none text-center flex flex-col items-center py-10 snap-y snap-mandatory">
+                            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((h) => (
+                              <button
+                                key={h}
+                                type="button"
+                                onClick={() => setTpHour(h)}
+                                className={`h-8 shrink-0 snap-center px-3 transition-all ${
+                                  tpHour === h ? 'text-[#2B1B15] font-semibold text-lg' : 'text-[#8C6D58]/70 text-sm'
+                                }`}
+                              >
+                                {h}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="h-32 overflow-y-auto scrollbar-none text-center flex flex-col items-center py-10 snap-y snap-mandatory">
                             {['00', '15', '30', '45'].map((m) => (
                               <button
                                 key={m}
                                 type="button"
-                                onClick={() => {
-                                  setTpMin(m);
-                                  const h24 = tpPeriod === 'PM' ? (tpHour === 12 ? 12 : tpHour + 12) : (tpHour === 12 ? 0 : tpHour);
-                                  setPreferredTime(`${String(h24).padStart(2, '0')}:${m}`);
-                                }}
-                                className={`px-2 py-1 rounded-lg text-xs font-bold ${
-                                  tpMin === m ? 'bg-[#6E4A3A] text-white' : 'bg-white text-[#4A251B] border border-[#DFD3C3]'
+                                onClick={() => setTpMin(m)}
+                                className={`h-8 shrink-0 snap-center px-3 transition-all ${
+                                  tpMin === m ? 'text-[#2B1B15] font-semibold text-lg' : 'text-[#8C6D58]/70 text-sm'
                                 }`}
                               >
-                                :{m}
+                                {m}
                               </button>
                             ))}
                           </div>
-                          <div className="flex items-center gap-1">
+                          <div className="h-32 overflow-y-auto scrollbar-none text-center flex flex-col items-center py-10 snap-y snap-mandatory">
                             {(['AM', 'PM'] as const).map((p) => (
                               <button
                                 key={p}
                                 type="button"
-                                onClick={() => {
-                                  setTpPeriod(p);
-                                  const h24 = p === 'PM' ? (tpHour === 12 ? 12 : tpHour + 12) : (tpHour === 12 ? 0 : tpHour);
-                                  setPreferredTime(`${String(h24).padStart(2, '0')}:${tpMin}`);
-                                }}
-                                className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
-                                  tpPeriod === p ? 'bg-[#3D1F16] text-white' : 'bg-white text-[#4A251B] border border-[#DFD3C3]'
+                                onClick={() => setTpPeriod(p)}
+                                className={`h-8 shrink-0 snap-center px-3 transition-all ${
+                                  tpPeriod === p ? 'text-[#2B1B15] font-semibold text-lg' : 'text-[#8C6D58]/70 text-sm'
                                 }`}
                               >
                                 {p}
@@ -533,15 +528,13 @@ export function CartDrawer({
                         <button
                           type="button"
                           onClick={() => {
-                            if (!preferredTime) {
-                              const h24 = tpPeriod === 'PM' ? (tpHour === 12 ? 12 : tpHour + 12) : (tpHour === 12 ? 0 : tpHour);
-                              setPreferredTime(`${String(h24).padStart(2, '0')}:${tpMin}`);
-                            }
+                            const h24 = tpPeriod === 'PM' ? (tpHour === 12 ? 12 : tpHour + 12) : (tpHour === 12 ? 0 : tpHour);
+                            setPreferredTime(`${String(h24).padStart(2, '0')}:${tpMin}`);
                             setTimePickerOpen(false);
                           }}
-                          className="w-full py-1.5 rounded-lg bg-[#3D1F16] text-white text-xs font-bold"
+                          className="bg-[#2B1B15] text-white font-medium py-3 rounded-xl w-full text-center hover:bg-[#3B231A] transition-colors mt-3 text-xs"
                         >
-                          Done
+                          Set Time
                         </button>
                       </div>
                     )}

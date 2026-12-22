@@ -418,8 +418,18 @@ export function LocationPicker({
           applyGpsPosition(bestPos, firstApplied);
         }
       } else if (coarsePos && Number.isFinite(coarsePos.coords.accuracy)) {
+        const coarseAcc = Math.round(coarsePos.coords.accuracy);
+        if (coarsePos.coords.accuracy <= 100) {
+          const { latitude, longitude } = coarsePos.coords;
+          const map = mapRef.current;
+          if (map) {
+            suppressMoveEndRef.current += 1;
+            map.jumpTo({ center: [longitude, latitude], zoom: 15 });
+          }
+          commitCoordsAndGeocode(latitude, longitude);
+        }
         setGpsError(
-          `GPS signal too weak (±${Math.round(coarsePos.coords.accuracy)}m) — please drag the pin or search your area.`
+          `GPS signal too weak (±${coarseAcc}m) — drag pin to your exact gate/building`
         );
       } else {
         setGpsError(
@@ -438,7 +448,7 @@ export function LocationPicker({
       (pos) => {
         if (settled || runId !== gpsRunRef.current) return;
         const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : Infinity;
-        if (acc > 250) {
+        if (acc > 50) {
           const coarseAcc =
             coarsePos && Number.isFinite(coarsePos.coords.accuracy) ? coarsePos.coords.accuracy : Infinity;
           if (!coarsePos || acc < coarseAcc) coarsePos = pos;
@@ -463,7 +473,7 @@ export function LocationPicker({
           firstApplied = true;
           setLocating(false);
         }
-        if (acc <= 10 || effectiveAcc <= 10) {
+        if (acc <= 25 || effectiveAcc <= 25) {
           finalize();
         }
       },
@@ -477,7 +487,7 @@ export function LocationPicker({
           finalize('GPS position unavailable right now. Please drag the map to place your pin.');
         }
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
     );
   };
 

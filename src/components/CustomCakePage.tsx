@@ -643,11 +643,18 @@ export function CustomCakePage({
               {!picturePreview ? (
                 <label
                   htmlFor="custom-reference-photo"
-                  className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#C9B8A6] bg-[#FAF6F0] px-5 py-6 text-center transition-colors hover:border-[#6E4A3A]"
+                  className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#D4C3B1] bg-[#FAF5EE] p-6 text-center transition-colors hover:bg-[#F5EDE2]"
                 >
-                  <ImagePlus className="h-5 w-5 text-[#6E4A3A]" aria-hidden="true" />
-                  <span className="text-xs font-bold text-[#3D1F16]">Upload a reference cake photo</span>
-                  <span className="text-[11px] text-[#8C6D58]">JPG, PNG, or WebP</span>
+                  <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#EFE6D8] text-[#6E4A3A]">
+                    <ImagePlus className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <span className="text-sm font-bold text-[#2B1B15]">Share an inspiration photo</span>
+                  <span className="mt-1 text-xs text-[#6B5E55]">
+                    Add a photo or sketch of your cake design (Optional)
+                  </span>
+                  <span className="mt-1.5 text-[11px] font-medium text-[#8C6D58]">
+                    Max 5MB • JPG, PNG, WebP
+                  </span>
                 </label>
               ) : (
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-[#DFD3C3] bg-white p-2.5">
@@ -682,65 +689,74 @@ export function CustomCakePage({
               )}
             </div>
 
-            {/* DIETARY OPTION: Full-width warm-tinted band */}
+            {/* DIETARY OPTION: Option 2 Modern Editorial */}
             {customizations.egglessEnabled && (
-              <button
-                type="button"
-                role="switch"
-                aria-checked={isEggless}
-                aria-label="Toggle eggless cake"
-                onClick={() => setIsEggless((v) => !v)}
-                className={`flex w-full items-center justify-between gap-4 p-5 sm:p-6 text-left transition-colors ${
-                  isEggless
-                    ? 'bg-[#EFE4D6] ring-1 ring-inset ring-[#3D1F16]/25'
-                    : 'bg-[#F6EFE7] hover:bg-[#EFE4D6]/60'
-                }`}
-              >
-                <div className="space-y-0.5 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <VegIndicator eggless={true} />
-                    <span className="text-sm font-bold text-[#3D1F16]">Eggless Cake</span>
-                  </div>
-                  <p className="text-xs text-[#6B5E55]">
-                    {customizations.egglessPrice > 0
-                      ? `+${formatINR(customizations.egglessPrice, currencySymbol)} for eggless base`
-                      : 'Included at no extra cost'}
-                  </p>
-                </div>
-                <span
-                  aria-hidden="true"
-                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                    isEggless ? 'bg-[#3D1F16]' : 'bg-[#D5C7B8]'
+              <div className="p-5 sm:p-6 space-y-2.5">
+                <p className={EYEBROW}>Dietary Option</p>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isEggless}
+                  aria-label="Toggle eggless cake"
+                  onClick={() => setIsEggless((v) => !v)}
+                  className={`flex w-full cursor-pointer select-none items-center justify-between gap-4 rounded-xl border bg-[#F4EDE2] p-5 text-left transition-all hover:border-[#D0BDAB] ${
+                    isEggless ? 'border-[#3D1F16] ring-1 ring-[#3D1F16]/20' : 'border-[#DFD3C3]'
                   }`}
                 >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <VegIndicator eggless={true} />
+                      <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B5E55]">
+                        Dietary Requirement
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center">
+                      <span className="text-lg font-semibold text-[#2B1B15]">Make it Eggless</span>
+                      <span className="ml-2 rounded-full bg-[#EBF5EA] px-2 py-0.5 text-xs font-medium text-[#227226]">
+                        Pure Veg Available
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#6B5E55]">
+                      {customizations.egglessPrice > 0
+                        ? `+${formatINR(customizations.egglessPrice, currencySymbol)} added to cake base`
+                        : 'Included at no extra cost'}
+                    </p>
+                  </div>
                   <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                      isEggless ? 'translate-x-6' : 'translate-x-1'
+                    aria-hidden="true"
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                      isEggless ? 'bg-[#3D1F16]' : 'bg-[#D5C7B8]'
                     }`}
-                  />
-                </span>
-              </button>
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                        isEggless ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </span>
+                </button>
+              </div>
             )}
 
-            {/* ORDER SUMMARY (mobile only; desktop uses sticky right card) */}
+            {/* SUMMARY & REVIEW (mobile only; desktop uses sticky right card) */}
             <div className="lg:hidden p-5 sm:p-6 space-y-3">
-              <p className={EYEBROW}>Order Summary</p>
+              <p className={EYEBROW}>Summary &amp; Review</p>
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between gap-4">
-                  <span className="text-[#6B5E55]">Weight &amp; Size</span>
+                  <span className="text-[#6B5E55]">🎂 {selectedWeight?.name} Base</span>
                   <span className="font-semibold text-[#3D1F16] tabular-nums">
-                    {selectedWeight?.name} ({formatINR(weightPrice, currencySymbol)})
+                    {formatINR(weightPrice, currencySymbol)}
                   </span>
                 </div>
                 <div className="flex justify-between gap-4">
-                  <span className="text-[#6B5E55]">Flavour</span>
+                  <span className="text-[#6B5E55]">🍫 {selectedFlavour?.name}</span>
                   <span className="font-semibold text-[#3D1F16] tabular-nums">
-                    {selectedFlavour?.name} ({optionLabel(selectedFlavour, currencySymbol, 'Included')})
+                    {optionLabel(selectedFlavour, currencySymbol, 'Included')}
                   </span>
                 </div>
                 {selectedToppings.length > 0 && (
                   <div className="flex justify-between gap-4">
-                    <span className="text-[#6B5E55]">Toppings</span>
+                    <span className="text-[#6B5E55]">✨ Toppings</span>
                     <span className="font-semibold text-[#3D1F16] text-right">
                       {selectedToppings.map((t) => t.name).join(', ')}
                     </span>
@@ -748,21 +764,21 @@ export function CustomCakePage({
                 )}
                 {customTopping.trim() && (
                   <div className="flex justify-between gap-4">
-                    <span className="text-[#6B5E55]">Custom Request</span>
+                    <span className="text-[#6B5E55]">📝 Custom Request</span>
                     <span className="font-semibold text-[#3D1F16] text-right">{customTopping.trim()}</span>
                   </div>
                 )}
                 {customizations.egglessEnabled && (
                   <div className="flex justify-between gap-4">
-                    <span className="text-[#6B5E55]">Eggless</span>
+                    <span className="text-[#6B5E55]">🟢 Eggless Option</span>
                     <span className="font-semibold text-[#3D1F16]">
                       {isEggless ? (egglessAddon > 0 ? `+${formatINR(egglessAddon, currencySymbol)}` : 'Included') : 'No'}
                     </span>
                   </div>
                 )}
                 <div className="flex justify-between gap-4 border-t border-[#E2D7C8] pt-2.5 text-sm font-bold text-[#3D1F16]">
-                  <span>Estimated Total</span>
-                  <span className="tabular-nums">{formatINR(totalPrice, currencySymbol)}</span>
+                  <span>Total (Base Cake)</span>
+                  <span className="text-base font-extrabold tabular-nums">{formatINR(totalPrice, currencySymbol)}</span>
                 </div>
               </div>
 

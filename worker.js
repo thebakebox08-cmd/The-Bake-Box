@@ -1415,6 +1415,7 @@ async function handleGeoSearch(url, env) {
             district: '',
             city: '',
             state: '',
+            ...(Number.isFinite(Number(p?.distance_meters)) ? { distance_meters: Number(p.distance_meters) } : {}),
           },
         };
       })
@@ -1427,7 +1428,7 @@ async function handleGeoSearch(url, env) {
       features = await fetchOlaAutocomplete(false);
     }
     features.sort((a, b) => distSq(a) - distSq(b));
-    return new Response(JSON.stringify({ type: 'FeatureCollection', features: features.slice(0, 6) }), {
+    return new Response(JSON.stringify({ type: 'FeatureCollection', features: features.slice(0, 8) }), {
       status: 200,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
@@ -1442,7 +1443,8 @@ async function handleGeoSearch(url, env) {
 
 async function handleGeoReverse(url, env) {
   const lat = Number(url.searchParams.get('lat'));
-  const lon = Number(url.searchParams.get('lon'));
+  const lonParam = url.searchParams.get('lon') ?? url.searchParams.get('lng');
+  const lon = lonParam !== null && lonParam.trim() !== '' ? Number(lonParam) : NaN;
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
     return errorResponse('Invalid coordinates', 400);
   }
@@ -1473,8 +1475,7 @@ async function handleGeoReverse(url, env) {
           const distanceMeters = Number(first.distance_meters);
           const isExactPlace =
             Number.isFinite(distanceMeters) &&
-            distanceMeters <= 15 &&
-            first?.geometry?.location_type === 'rooftop' &&
+            distanceMeters <= 50 &&
             typeof first.name === 'string' &&
             first.name.trim().length > 0;
           const cleanFormatted = typeof first.formatted_address === 'string'
@@ -1482,7 +1483,7 @@ async function handleGeoReverse(url, env) {
             : '';
           const cleanDisplay = isExactPlace
             ? cleanFormatted || [first.name.trim(), areaDisplay].filter(Boolean).join(', ')
-            : areaDisplay || 'Selected Location';
+            : cleanFormatted || areaDisplay || 'Selected Location';
           return new Response(
             JSON.stringify({
               source: 'ola',
@@ -1589,18 +1590,20 @@ async function handleDistance(url, env) {
       if (res.ok) {
         const data = await res.json().catch(() => null);
         const routes = Array.isArray(data?.routes) ? data.routes : [];
-        const distancesMeters = routes
+        const routeStats = routes
           .map((r) => {
             const legs = Array.isArray(r?.legs) ? r.legs : [];
-            const sum = legs.reduce((acc, l) => acc + (Number(l?.distance) || 0), 0);
-            return sum > 0 ? sum : null;
+            const dist = legs.reduce((acc, l) => acc + (Number(l?.distance) || 0), 0);
+            const dur = legs.reduce((acc, l) => acc + (Number(l?.duration) || 0), 0);
+            return dist > 0 ? { dist, dur } : null;
           })
-          .filter((m) => typeof m === 'number' && Number.isFinite(m));
-        if (distancesMeters.length > 0) {
-          const shortestMeters = Math.min(...distancesMeters);
+          .filter((s) => s !== null && Number.isFinite(s.dist));
+        if (routeStats.length > 0) {
+          const shortest = routeStats.reduce((a, b) => (b.dist < a.dist ? b : a));
           return new Response(
             JSON.stringify({
-              distanceKm: Number((shortestMeters / 1000).toFixed(2)),
+              distanceKm: Number((shortest.dist / 1000).toFixed(2)),
+              ...(shortest.dur > 0 ? { durationMin: Math.round(shortest.dur / 60) } : {}),
               estimated: false,
               source: 'ola',
             }),
@@ -1813,7 +1816,7 @@ function tuneOlaStyle(style) {
         layer.paint = { ...(layer.paint || {}), 'line-color': '#B7D9EE', 'line-opacity': 1 };
         break;
       case 'building':
-        layer.minzoom = 13;
+        layer.minzoom = 12;
         layer.paint = {
           ...(layer.paint || {}),
           'fill-color': '#E3DACD',
@@ -1823,10 +1826,10 @@ function tuneOlaStyle(style) {
         };
         break;
       case 'building-3d':
-        layer.layout = { ...(layer.layout || {}), visibility: 'none' };
+        layer.layout = { ...(layer.layout || {}), visibility: 'visible' };
         break;
       case 'building_name':
-        layer.minzoom = 14;
+        layer.minzoom = 13;
         layer.layout = {
           ...(layer.layout || {}),
           'text-field': ['get', 'name'],
@@ -1929,7 +1932,7 @@ function tuneOlaStyle(style) {
       case 'road_label_tertiary':
       case 'road_label_minor':
       case 'road_label_link':
-        layer.minzoom = id === 'road_label_secondary' ? 12.5 : id === 'road_label_tertiary' ? 13.2 : id === 'road_label_minor' ? 13.5 : 14;
+        layer.minzoom = id === 'road_label_secondary' ? 11.5 : id === 'road_label_tertiary' ? 12 : id === 'road_label_minor' ? 12.5 : 13;
         if (id === 'road_label_link') layer.filter = ['in', 'class', 'pedestrian', 'path', 'track', 'service'];
         layer.layout = {
           ...(layer.layout || {}),

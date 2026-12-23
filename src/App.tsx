@@ -638,7 +638,7 @@ function StorefrontApp() {
         resp = await fetch('/api/orders', {
           method: 'POST',
           headers,
-          body: JSON.stringify(order),
+          body: JSON.stringify(uploadSessionId ? { ...order, uploadSessionId } : order),
         });
       } catch (error) {
         console.error('Order save failed:', error);

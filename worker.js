@@ -537,7 +537,8 @@ async function handleOrderCreate(request, env, maybeId) {
   let order = body.order || body;
   const sanitized = sanitizeOrder(order);
   if (!sanitized) return errorResponse('Invalid order data', 400);
-  const uploadSessionId = order.uploadSessionId ?? body.uploadSessionId;
+  const uploadSessionId =
+    order.uploadSessionId ?? body.uploadSessionId ?? request.headers.get('X-Upload-Session') ?? undefined;
   const resolvedPhotoPath = await resolveUploadSessionPhotoPath(env, uploadSessionId, sanitized.ref);
   const hasReferencePhoto = Boolean(
     resolvedPhotoPath || order.hasReferencePhoto || body.hasReferencePhoto

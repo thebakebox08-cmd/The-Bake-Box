@@ -480,7 +480,18 @@ export function CustomCakePage({
                         >
                           <Check className="h-3.5 w-3.5" aria-hidden="true" />
                         </span>
-                        <span className="mt-2 text-xs font-bold text-[#3D1F16]">{option.name}</span>
+                        <span className="mt-2 text-xs font-bold text-[#3D1F16] leading-tight">
+                          {option.name.includes('(') ? (
+                            <>
+                              <span className="block">{option.name.slice(0, option.name.indexOf('(')).trim()}</span>
+                              <span className="block text-[10px] font-normal text-[#6B5E55] whitespace-nowrap">
+                                {option.name.slice(option.name.indexOf('('))}
+                              </span>
+                            </>
+                          ) : (
+                            option.name
+                          )}
+                        </span>
                         <span className="text-[10px] font-semibold text-[#6E4A3A] tabular-nums">
                           {formatINR(option.price, currencySymbol)}
                         </span>

@@ -15,7 +15,7 @@ export function ToastBanner({ toast }: { toast: ToastMessage | null }) {
 
   return (
     <div
-      className="pointer-events-none fixed left-1/2 top-4 z-[100] w-[calc(100%-2rem)] max-w-md -translate-x-1/2"
+      className="pointer-events-none fixed left-1/2 top-4 z-[60] w-[calc(100%-2rem)] max-w-md -translate-x-1/2"
       role={isError ? 'alert' : 'status'}
       aria-live={isError ? 'assertive' : 'polite'}
     >

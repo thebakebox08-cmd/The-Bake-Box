@@ -670,7 +670,7 @@ export function CustomCakePage({
                       alt="Reference cake"
                       className="h-12 w-12 rounded-lg object-cover shrink-0 border border-[#E2D7C8]"
                     />
-                    <span className="text-xs font-semibold text-[#3D1F16] truncate">Reference photo attached</span>
+                    <span className="text-xs font-semibold text-[#3D1F16] whitespace-nowrap">Photo attached</span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <label
@@ -897,20 +897,20 @@ export function CustomCakePage({
       {/* Mobile Sticky Bottom Bar */}
       <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[#E2D7C8] bg-[#F9F6F1]/95 backdrop-blur-sm px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-4">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[#8C6D58]">
+          <div className="shrink-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#8C6D58] whitespace-nowrap">
               {activeTab === 'base' ? 'Step 1 of 3' : activeTab === 'details' ? 'Step 2 of 3' : 'Step 3 of 3'}
             </p>
-            <p className="font-heading text-lg font-extrabold text-[#3D1F16] tabular-nums">
+            <p className="font-heading text-lg font-extrabold text-[#3D1F16] tabular-nums whitespace-nowrap">
               {formatINR(totalPrice, currencySymbol)}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             {activeTab !== 'base' && (
               <button
                 type="button"
                 onClick={() => setActiveTab(activeTab === 'summary' ? 'details' : 'base')}
-                className="rounded-full border border-[#DFD3C3] bg-white px-4 py-3 text-xs font-bold text-[#4A251B] hover:bg-[#EFE8DE] transition-colors"
+                className="rounded-full border border-[#DFD3C3] bg-white px-3 py-2.5 text-xs font-bold text-[#4A251B] hover:bg-[#EFE8DE] transition-colors whitespace-nowrap"
               >
                 ← Back
               </button>
@@ -919,7 +919,7 @@ export function CustomCakePage({
               <button
                 type="button"
                 onClick={() => setActiveTab('details')}
-                className="rounded-full bg-[#3D1F16] hover:bg-[#5A2D1E] px-5 py-3 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors"
+                className="rounded-full bg-[#3D1F16] hover:bg-[#5A2D1E] px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.08em] text-white transition-colors whitespace-nowrap"
               >
                 Next: Details &amp; Message →
               </button>
@@ -927,7 +927,7 @@ export function CustomCakePage({
               <button
                 type="button"
                 onClick={() => setActiveTab('summary')}
-                className="rounded-full bg-[#3D1F16] hover:bg-[#5A2D1E] px-5 py-3 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors"
+                className="rounded-full bg-[#3D1F16] hover:bg-[#5A2D1E] px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.08em] text-white transition-colors whitespace-nowrap"
               >
                 Next: Photo &amp; Summary →
               </button>
@@ -936,9 +936,9 @@ export function CustomCakePage({
                 type="button"
                 onClick={handleAddToCart}
                 disabled={isSending}
-                className="rounded-full bg-[#3D1F16] hover:bg-[#5A2D1E] px-5 py-3 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors disabled:opacity-60"
+                className="rounded-full bg-[#3D1F16] hover:bg-[#5A2D1E] px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.08em] text-white transition-colors disabled:opacity-60 whitespace-nowrap"
               >
-                Add to Box &amp; Checkout →
+                Add to Box →
               </button>
             )}
           </div>

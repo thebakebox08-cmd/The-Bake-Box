@@ -359,6 +359,7 @@ export function CustomCakePage({
       return;
     }
     onAddToCart(buildCustomItem());
+    resetForm();
   };
 
   const resetForm = () => {

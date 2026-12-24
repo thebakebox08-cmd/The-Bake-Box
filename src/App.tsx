@@ -659,13 +659,12 @@ function StorefrontApp() {
     []
   );
 
-  // Close the receipt printer modal and return to home if on custom cake page
+  // Close the receipt printer modal and return to home
   const closeReceiptModal = useCallback(() => {
     setReceiptModal(null);
-    if (window.location.hash.replace(/^#/, '').split('?')[0] === 'custom') {
-      window.location.hash = '#home';
-      setRoute('home');
-    }
+    setPendingReferencePhoto(null);
+    window.location.hash = '#home';
+    setRoute('home');
   }, []);
 
   const handleCustomCakeOrder = useCallback(

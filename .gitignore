@@ -7,3 +7,4 @@ dist/
 .dev.vars
 .gemini/
 the-bake-box-thebakebox08-workers-dev-audit/
+graphify-out/

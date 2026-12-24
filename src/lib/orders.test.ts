@@ -6,6 +6,7 @@ import {
   formatOrderItemsSummary,
   isDeliveryFulfillment,
   normalizeReceiptItems,
+  normalizeReceiptStatus,
   receiptOrderFromResponse,
 } from './orders';
 
@@ -34,6 +35,7 @@ test('receiptOrderFromResponse maps a worker order response into a complete Rece
     id: '11111111-1111-4111-8111-111111111111',
     ref: 'BB-TEST01',
     createdAt: '2026-12-17T10:00:00.000Z',
+    status: 'Preparing',
     type: 'Custom Cake',
     fulfillment: 'Store Pickup',
     requiredDate: '2026-12-25',
@@ -52,6 +54,14 @@ test('receiptOrderFromResponse maps a worker order response into a complete Rece
   assert.equal(receipt.fulfillment, 'Store Pickup');
   assert.equal(receipt.requiredDate, '2026-12-25');
   assert.equal(receipt.hasReferencePhoto, true);
+  assert.equal(receipt.status, 'Preparing');
+});
+
+test('normalizeReceiptStatus falls back to Pending for missing or unknown values', () => {
+  assert.equal(normalizeReceiptStatus('ready'), 'Ready');
+  assert.equal(normalizeReceiptStatus(' Completed '), 'Completed');
+  assert.equal(normalizeReceiptStatus(undefined), 'Pending');
+  assert.equal(normalizeReceiptStatus('Archived'), 'Pending');
 });
 
 test('receiptOrderFromResponse accepts an array representation and computes missing total', () => {
@@ -68,6 +78,7 @@ test('receiptOrderFromResponse accepts an array representation and computes miss
   assert.equal(receipt.total, 900);
   assert.equal(receipt.fulfillment, 'Store Pickup');
   assert.equal(receipt.hasReferencePhoto, false);
+  assert.equal(receipt.status, 'Pending');
   assert.ok(receipt.createdAt);
 });
 

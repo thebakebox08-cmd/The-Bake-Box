@@ -167,6 +167,7 @@ test('GET /api/orders/:id parses stringified items into a complete safe order', 
       return jsonResponse([
         {
           ...INSERTED_ROW,
+          status: 'Preparing',
           items: JSON.stringify(INSERTED_ROW.items),
         },
       ]);
@@ -185,6 +186,7 @@ test('GET /api/orders/:id parses stringified items into a complete safe order', 
     assert.equal(data.items.length, 1);
     assert.equal(data.total, 899);
     assert.equal(data.customerName, undefined);
+    assert.equal(data.status, 'Preparing');
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -666,6 +668,115 @@ test('sendTelegramOrderAlert skips silently when Telegram env secrets are missin
   } finally {
     globalThis.fetch = originalFetch;
     console.error = originalConsoleError;
+  }
+});
+
+test('POST /api/orders sends Telegram alert with customer phone and receipt link', async () => {
+  const { default: worker } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  let telegramBody = null;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    const method = (init.method || 'GET').toUpperCase();
+    if (url.pathname === '/rest/v1/orders' && method === 'POST') {
+      return jsonResponse(
+        [{ ...INSERTED_ROW, requiredDate: '2026-12-25 · 04:30 PM', customerPhone: '919876543210' }],
+        201
+      );
+    }
+    if (url.pathname === '/botbot-token/sendMessage' && method === 'POST') {
+      telegramBody = JSON.parse(String(init.body || '{}'));
+      return jsonResponse({ ok: true }, 200);
+    }
+    return jsonResponse({ message: 'unexpected request' }, 500);
+  };
+  const pending = [];
+
+  try {
+    const response = await worker.fetch(
+      new Request('https://bake.test/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...ORDER_PAYLOAD, requiredDate: '2026-12-25 · 04:30 PM' }),
+      }),
+      {
+        SUPABASE_URL,
+        SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
+        TELEGRAM_BOT_TOKEN: 'bot-token',
+        TELEGRAM_CHAT_ID: 'chat-id',
+      },
+      { waitUntil: (promise) => pending.push(promise) }
+    );
+
+    assert.equal(response.status, 201);
+    await Promise.all(pending);
+    assert.ok(telegramBody, 'Telegram alert must be sent');
+    assert.equal(telegramBody.disable_web_page_preview, true);
+    assert.ok(telegramBody.text.includes('Customer: Asha Rao · 919876543210'));
+    assert.ok(telegramBody.text.includes('Required: 2026-12-25 · 04:30 PM'));
+    assert.ok(
+      telegramBody.text.includes(
+        `https://the-bake-box.thebakebox08.workers.dev/bill/${INSERTED_ROW.id}`
+      )
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('sendTelegramOrderAlert sends clean order fields with link preview disabled', async () => {
+  const { sendTelegramOrderAlert } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  const env = { TELEGRAM_BOT_TOKEN: 'bot-token', TELEGRAM_CHAT_ID: 'chat-id' };
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    calls.push({
+      url,
+      method: (init.method || 'GET').toUpperCase(),
+      body: JSON.parse(String(init.body || '{}')),
+    });
+    return jsonResponse({ ok: true }, 200);
+  };
+  const order = {
+    ...INSERTED_ROW,
+    customerName: 'Asha Rao',
+    customerPhone: '919876543210',
+    requiredDate: '2026-12-25 · 04:30 PM',
+    hasReferencePhoto: true,
+  };
+
+  try {
+    await sendTelegramOrderAlert(env, order);
+
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].method, 'POST');
+    assert.equal(calls[0].url.origin, 'https://api.telegram.org');
+    assert.equal(calls[0].url.pathname, '/botbot-token/sendMessage');
+    assert.deepEqual(Object.keys(calls[0].body).sort(), [
+      'chat_id',
+      'disable_web_page_preview',
+      'text',
+    ]);
+    assert.equal(calls[0].body.chat_id, 'chat-id');
+    assert.equal(calls[0].body.disable_web_page_preview, true);
+
+    const text = calls[0].body.text;
+    assert.ok(text.includes('New order received'));
+    assert.ok(text.includes('Order Ref: BB-TEST01'));
+    assert.ok(text.includes('Customer: Asha Rao · 919876543210'));
+    assert.ok(text.includes('Fulfillment: Store Pickup'));
+    assert.ok(text.includes('Required: 2026-12-25 · 04:30 PM'));
+    assert.ok(text.includes('Items: 1x Chocolate Truffle Cake'));
+    assert.ok(text.includes('Total: ₹899'));
+    assert.ok(text.includes('Reference Photo: Yes'));
+    assert.ok(text.includes(`https://the-bake-box.thebakebox08.workers.dev/bill/${INSERTED_ROW.id}`));
+    assert.ok(text.includes('https://the-bake-box.thebakebox08.workers.dev/admin'));
+
+    await sendTelegramOrderAlert(env, { ...order, hasReferencePhoto: false });
+    assert.ok(calls[1].body.text.includes('Reference Photo: No'));
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });
 

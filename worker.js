@@ -459,11 +459,13 @@ function safeOrderRows(rows) {
   const customerName = typeof r.customerName === 'string' ? r.customerName.trim() : '';
   const address =
     r.fulfillment === 'Home Delivery' && typeof r.address === 'string' ? r.address.trim() : '';
+  const status = typeof r.status === 'string' && r.status.trim() ? r.status.trim() : 'Pending';
   return {
     id: r.id,
     ref: r.ref,
     createdAt: r.createdAt,
     type: r.type,
+    status,
     customerName: customerName || undefined,
     fulfillment: r.fulfillment,
     address: address || undefined,
@@ -587,6 +589,7 @@ async function handleOrderCreate(request, env, maybeId, ctx) {
       typeof row.customerName === 'string' && row.customerName.trim()
         ? row.customerName.trim()
         : sanitized.customerName,
+    status: typeof row.status === 'string' && row.status.trim() ? row.status.trim() : 'Pending',
     fulfillment:
       row.fulfillment === 'Home Delivery' || row.fulfillment === 'Store Pickup'
         ? row.fulfillment
@@ -616,7 +619,18 @@ async function handleOrderCreate(request, env, maybeId, ctx) {
         : sanitized.delivery_fee,
   });
   if (!maybeId) {
-    ctx?.waitUntil?.(sendTelegramOrderAlert(env, receipt));
+    const telegramOrder = {
+      id: receipt?.id ?? (typeof row.id === 'string' && row.id ? row.id : undefined),
+      ref: receipt?.ref || sanitized.ref,
+      customerName: receipt?.customerName || sanitized.customerName,
+      customerPhone: sanitized.customerPhone,
+      fulfillment: receipt?.fulfillment || sanitized.fulfillment,
+      requiredDate: receipt?.requiredDate || sanitized.requiredDate,
+      items: receipt?.items?.length ? receipt.items : sanitized.items,
+      total: receipt?.total ?? sanitized.total,
+      hasReferencePhoto: receipt?.hasReferencePhoto ?? hasReferencePhoto,
+    };
+    ctx?.waitUntil?.(sendTelegramOrderAlert(env, telegramOrder));
   }
   return jsonResponse(receipt, 201);
 }
@@ -633,7 +647,7 @@ async function handleOrderRead(request, env, orderId) {
   const filter = isUuid
     ? `id=eq.${orderId}`
     : `ref=eq.${encodeURIComponent(orderId.toUpperCase())}`;
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?${filter}&deleted_at=is.null&select=ref,type,customerName,fulfillment,address,requiredDate,items,total,hasReferencePhoto,referencePhotoPath,delivery_lat,delivery_lng,delivery_distance_km,delivery_fee,createdAt,id`, {
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?${filter}&deleted_at=is.null&select=ref,type,status,customerName,fulfillment,address,requiredDate,items,total,hasReferencePhoto,referencePhotoPath,delivery_lat,delivery_lng,delivery_distance_km,delivery_fee,createdAt,id`, {
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY,
       Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
@@ -997,14 +1011,28 @@ export async function sendTelegramOrderAlert(env, order) {
           .join(', ')
       : '';
     const total = Number(order?.total || 0).toLocaleString('en-IN');
+    const orderRef = String(order?.ref || order?.id || 'N/A').trim() || 'N/A';
+    const customerName = String(order?.customerName || 'Guest').trim() || 'Guest';
+    const customerPhone = String(order?.customerPhone || '').trim();
+    const customerLine = customerPhone ? `${customerName} · ${customerPhone}` : customerName;
+    const fulfillment = String(order?.fulfillment || '').trim() || 'N/A';
+    const requiredDate = String(order?.requiredDate || '').trim() || 'N/A';
+    const receiptId = String(order?.id || order?.ref || '').trim();
+    const siteBaseUrl = 'https://the-bake-box.thebakebox08.workers.dev';
+    const receiptUrl = receiptId
+      ? `${siteBaseUrl}/bill/${encodeURIComponent(receiptId)}`
+      : `${siteBaseUrl}/bill/`;
     const lines = [
       'New order received',
-      `Ref: ${order?.ref || order?.id || 'N/A'}`,
-      `Customer: ${order?.customerName || 'Guest'}`,
-      ...(itemSummary ? [`Items: ${itemSummary}`] : []),
+      `Order Ref: ${orderRef}`,
+      `Customer: ${customerLine}`,
+      `Fulfillment: ${fulfillment}`,
+      `Required: ${requiredDate}`,
+      `Items: ${itemSummary || 'N/A'}`,
       `Total: ₹${total}`,
-      ...(order?.fulfillment ? [`Fulfillment: ${order.fulfillment}`] : []),
-      'https://the-bake-box.thebakebox08.workers.dev/admin',
+      `Reference Photo: ${order?.hasReferencePhoto ? 'Yes' : 'No'}`,
+      `Receipt: ${receiptUrl}`,
+      `Admin: ${siteBaseUrl}/admin`,
     ];
     const res = await fetch(
       `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`,
@@ -1014,6 +1042,7 @@ export async function sendTelegramOrderAlert(env, order) {
         body: JSON.stringify({
           chat_id: env.TELEGRAM_CHAT_ID,
           text: lines.join('\n'),
+          disable_web_page_preview: true,
         }),
       }
     );

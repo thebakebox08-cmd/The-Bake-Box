@@ -1,3 +1,5 @@
+import { ORDER_STATUSES, type OrderStatus } from '../types/bakery';
+
 /**
  * Order payload accepted / returned by the new /api/orders routes.
  * Only safe fields are stored / exposed — no customerName / phone / address / notes.
@@ -9,6 +11,8 @@ export interface ReceiptOrder {
   ref: string;
   /** ISO creation time. */
   createdAt: string;
+  /** Current fulfilment status shown on the customer bill. */
+  status: OrderStatus;
   /** Order type. */
   type?: string;
   /** Customer name. */
@@ -101,6 +105,12 @@ export function normalizeReceiptItems(rawItems: unknown): ReceiptOrderItem[] {
   return items;
 }
 
+/** Map an API status value to a known ORDER_STATUSES entry, defaulting to Pending. */
+export function normalizeReceiptStatus(raw: unknown): OrderStatus {
+  const value = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  return ORDER_STATUSES.find((status) => status.toLowerCase() === value) ?? 'Pending';
+}
+
 /**
  * Normalize a POST/GET /api/orders response into a complete ReceiptOrder.
  * Accepts either the worker object or a raw Supabase row array, and guarantees
@@ -149,6 +159,7 @@ export function receiptOrderFromResponse(raw: unknown): ReceiptOrder {
     id: typeof row.id === 'string' && row.id ? row.id : undefined,
     ref,
     createdAt,
+    status: normalizeReceiptStatus(row.status),
     type: typeof row.type === 'string' && row.type ? row.type : undefined,
     customerName,
     fulfillment: fulfillment || 'Store Pickup',
@@ -179,6 +190,7 @@ export function buildReceiptOrder(payload: {
     id: crypto.randomUUID(),
     ref: payload.ref,
     createdAt: new Date().toISOString(),
+    status: 'Pending',
     type: payload.type,
     fulfillment: payload.fulfillment,
     requiredDate: payload.requiredDate,

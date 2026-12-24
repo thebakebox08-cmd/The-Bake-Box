@@ -746,7 +746,7 @@ async function handleOrderWhatsApp(request, env, orderId) {
     `Customer: ${r.customerName || 'Guest'}`,
     `Items: ${productNames}`,
     `Total: ${totalFormatted}`,
-    billUrl,
+    `Track order & receipt: ${billUrl}`,
   ].join('\n');
   return Response.redirect(`https://wa.me/${waNumber}?text=${encodeURIComponent(whatsappText)}`, 302);
 }
@@ -1031,7 +1031,7 @@ export async function sendTelegramOrderAlert(env, order) {
       `Items: ${itemSummary || 'N/A'}`,
       `Total: ₹${total}`,
       `Reference Photo: ${order?.hasReferencePhoto ? 'Yes' : 'No'}`,
-      `Receipt: ${receiptUrl}`,
+      `Track order & receipt: ${receiptUrl}`,
       `Admin: ${siteBaseUrl}/admin`,
     ];
     const res = await fetch(

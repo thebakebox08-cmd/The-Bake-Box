@@ -343,6 +343,9 @@ function BillPage({ billId }: { billId: string }) {
             {status === 'ready' && order && (
               <div className="space-y-4">
                 <BillOrderStatus status={order.status} />
+                <p className="px-1 text-center text-[11px] leading-snug text-[#8C6D58]">
+                  Save this link to check your live order status anytime.
+                </p>
                 <div className="overflow-hidden border border-[#2E221D] bg-[#120D0B] bg-[radial-gradient(circle_at_50%_42%,rgba(42,29,23,0.55)_0%,rgba(18,13,11,0.98)_78%)] p-4 shadow-2xl sm:p-6">
                   <ThermalPrinterFeed
                     order={order}

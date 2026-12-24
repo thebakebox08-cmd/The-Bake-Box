@@ -64,6 +64,34 @@ function customerWhatsAppHref(phone: string): string {
   return `https://wa.me/${digits}`;
 }
 
+const PUBLIC_TRACKING_ORIGIN = 'https://the-bake-box.thebakebox08.workers.dev';
+
+function orderTrackingUrl(order: Order): string {
+  return `${PUBLIC_TRACKING_ORIGIN}/bill/${encodeURIComponent(order.id || order.ref)}`;
+}
+
+const ACTIVE_STATUS_NUDGES: Record<
+  Exclude<Order['status'], 'Completed'>,
+  (name: string, ref: string, url: string) => string
+> = {
+  Pending: (name, ref, url) =>
+    `Hi ${name}, thanks for your order ${ref}! We've received it and will confirm shortly. Track your live order status here: ${url}`,
+  Confirmed: (name, ref, url) =>
+    `Hi ${name}, your order ${ref} is confirmed and will be prepared soon. Track your live order status here: ${url}`,
+  Preparing: (name, ref, url) =>
+    `Hi ${name}, your order ${ref} is being freshly prepared. Track your live order status here: ${url}`,
+  Ready: (name, ref, url) =>
+    `Hi ${name}, your order ${ref} is ready! Track your live order status here: ${url}`,
+};
+
+function activeOrderWhatsAppHref(order: Order): string {
+  const digits = normalizeWhatsAppNumber(order.customerPhone) ?? order.customerPhone.replace(/\D/g, '');
+  if (order.status === 'Completed') return `https://wa.me/${digits}`;
+  const nudge = ACTIVE_STATUS_NUDGES[order.status] ?? ACTIVE_STATUS_NUDGES.Pending;
+  const text = nudge(order.customerName || 'there', order.ref, orderTrackingUrl(order));
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}
+
 function playNewOrderChime() {
   try {
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
@@ -253,7 +281,7 @@ export function OrdersView({ orders, settings, onRefresh, showToast }: OrdersVie
                     <span>Call</span>
                   </a>
                   <a
-                    href={customerWhatsAppHref(order.customerPhone)}
+                    href={activeOrderWhatsAppHref(order)}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={(event) => event.stopPropagation()}

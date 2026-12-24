@@ -54,7 +54,7 @@ export function ReceiptPrinterModal({
     `Customer: ${order.customerName || 'Guest'}`,
     `Items: ${productNames}`,
     `Total: ₹${Number(order.total || 0).toLocaleString('en-IN')}`,
-    shortBillUrl,
+    `Track order & receipt: ${shortBillUrl}`,
   ].join('\n');
   const whatsappHref = order.id
     ? `/api/orders/${order.id}/whatsapp`
@@ -91,6 +91,9 @@ export function ReceiptPrinterModal({
           variant="modal"
           onPrintComplete={onPrintComplete}
         />
+        <p className="mt-3 px-2 text-center text-[11px] leading-snug text-[#9E8B80]">
+          Save this link to check your live order status anytime.
+        </p>
       </div>
     </div>
   );

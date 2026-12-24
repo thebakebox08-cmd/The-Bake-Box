@@ -663,9 +663,8 @@ function StorefrontApp() {
   const closeReceiptModal = useCallback(() => {
     setReceiptModal(null);
     setPendingReferencePhoto(null);
-    window.location.hash = '#home';
-    setRoute('home');
-  }, []);
+    navigateStore('/');
+  }, [navigateStore]);
 
   const handleCustomCakeOrder = useCallback(
     async (order: OrderPayload, uploadSessionId?: string): Promise<ReceiptOrder> => {
@@ -711,9 +710,10 @@ function StorefrontApp() {
       setPendingReferencePhoto(null);
       setCartOpen(false);
       setCartResetKey((key) => key + 1);
+      navigateStore('/');
       openReceiptModal(receipt);
     },
-    [openReceiptModal]
+    [navigateStore, openReceiptModal]
   );
 
   const goToAdmin = () => {

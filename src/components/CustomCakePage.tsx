@@ -359,10 +359,10 @@ export function CustomCakePage({
       return;
     }
     onAddToCart(buildCustomItem());
-    resetForm();
+    resetForm(true);
   };
 
-  const resetForm = () => {
+  const resetForm = (preservePendingPhoto = false) => {
     const slot = nextValidPreferredSlot(new Date(), minDate);
     setSelectedFlavourId(activeFlavours[0]?.id || '');
     setSelectedWeightId(activeWeights[0]?.id || '');
@@ -396,7 +396,7 @@ export function CustomCakePage({
     setCropSource(null);
     setCropOpen(false);
     setActiveTab('base');
-    onReferencePhotoChange?.(null);
+    if (!preservePendingPhoto) onReferencePhotoChange?.(null);
   };
 
   const handleSubmit = async (event: React.FormEvent) => {

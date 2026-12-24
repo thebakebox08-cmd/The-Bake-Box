@@ -685,10 +685,13 @@ export function CartDrawer({
                 {formatINR(total, currencySymbol)}
               </span>
             </div>
+            <p className="text-center text-xs text-[#6B5E55]">
+              Free self-pickup · Delivery fee calculated by distance at checkout
+            </p>
             <button
               type="submit"
               form="cart-checkout-form"
-              className="w-full py-3.5 px-5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] text-[#F9F6F1] text-xs font-bold uppercase tracking-[0.12em] flex items-center justify-center gap-2 transition-colors shadow-sm"
+              className="w-full min-h-12 py-3.5 px-5 rounded-full bg-[#6E4A3A] hover:bg-[#4A251B] text-[#F9F6F1] text-xs font-bold uppercase tracking-[0.12em] flex items-center justify-center gap-2 transition-colors shadow-sm"
             >
               <MessageCircle className="w-4 h-4" aria-hidden="true" />
               <span>Send Order on WhatsApp</span>

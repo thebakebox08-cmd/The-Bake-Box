@@ -950,6 +950,9 @@ export function CustomCakePage({
               {formatINR(totalPrice, currencySymbol)}
             </p>
           </div>
+          <p className="text-xs text-[#6B5E55]">
+            Free self-pickup · Delivery fee calculated by distance at checkout
+          </p>
 
           <div className="space-y-2 pt-1">
             {activeTab === 'base' ? (

@@ -88,7 +88,11 @@ export function ReceiptPrinterModal({
       >
         <div className="my-auto mx-auto flex w-full max-w-lg flex-col items-center">
           <div className="mb-4 w-full max-w-[420px]">
-            <BillOrderStatus status={order.status} />
+            <BillOrderStatus
+              status={order.status}
+              requiredDate={order.requiredDate}
+              fulfillment={order.fulfillment}
+            />
           </div>
           <ThermalPrinterFeed
             order={order}

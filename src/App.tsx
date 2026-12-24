@@ -125,6 +125,8 @@ function BillPage({ billId }: { billId: string }) {
   const [status, setStatus] = useState<BillStatus>('loading');
   const [order, setOrder] = useState<ReceiptOrder | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [lastUpdated, setLastUpdated] = useState<number | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     const previousTitle = document.title;
@@ -142,6 +144,7 @@ function BillPage({ billId }: { billId: string }) {
     const controller = new AbortController();
     setStatus('loading');
     setOrder(null);
+    setLastUpdated(null);
 
     fetch(`/api/orders/${billId}`, {
       signal: controller.signal,
@@ -156,6 +159,7 @@ function BillPage({ billId }: { billId: string }) {
         const data = await response.json();
         const receipt = receiptOrderFromResponse(data);
         setOrder(receipt);
+        setLastUpdated(Date.now());
         setStatus('ready');
       })
       .catch((error: unknown) => {
@@ -165,6 +169,31 @@ function BillPage({ billId }: { billId: string }) {
 
     return () => controller.abort();
   }, [billId, attempt]);
+
+  const refreshOrder = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const response = await fetch(`/api/orders/${billId}`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      setOrder(receiptOrderFromResponse(data));
+      setLastUpdated(Date.now());
+    } catch {
+      // Keep showing the last known order status if a background refresh fails.
+    } finally {
+      setRefreshing(false);
+    }
+  }, [billId]);
+
+  useEffect(() => {
+    if (status !== 'ready') return;
+    const timer = window.setInterval(() => {
+      void refreshOrder();
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [status, refreshOrder]);
 
   return (
     <div className="min-h-screen bg-[#EFE8DE] text-[#3D1F16] selection:bg-[#6E4A3A] selection:text-[#F9F6F1]">
@@ -263,7 +292,17 @@ function BillPage({ billId }: { billId: string }) {
 
             {status === 'ready' && order && (
               <div className="space-y-4">
-                <BillOrderStatus status={order.status} orderRef={order.ref} />
+                <BillOrderStatus
+                  status={order.status}
+                  orderRef={order.ref}
+                  requiredDate={order.requiredDate}
+                  fulfillment={order.fulfillment}
+                  lastUpdated={lastUpdated ?? undefined}
+                  onRefresh={() => {
+                    void refreshOrder();
+                  }}
+                  refreshing={refreshing}
+                />
                 <p className="px-1 text-center text-[11px] leading-snug text-[#8C6D58]">
                   Save this link to check your live order status anytime.
                 </p>

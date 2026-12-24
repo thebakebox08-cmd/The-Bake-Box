@@ -780,6 +780,48 @@ test('sendTelegramOrderAlert sends clean order fields with link preview disabled
   }
 });
 
+test('sendTelegramOrderAlert sends photo via sendPhoto and falls back to sendMessage on failure', async () => {
+  const { sendTelegramOrderAlert } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  const env = { TELEGRAM_BOT_TOKEN: 'bot-token', TELEGRAM_CHAT_ID: 'chat-id' };
+  const calls = [];
+  let failPhoto = false;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    calls.push({ url, body: JSON.parse(String(init.body || '{}')) });
+    if (failPhoto && url.pathname.endsWith('/sendPhoto')) {
+      return jsonResponse({ ok: false }, 500);
+    }
+    return jsonResponse({ ok: true }, 200);
+  };
+  const order = {
+    ...INSERTED_ROW,
+    customerName: 'Asha Rao',
+    customerPhone: '919876543210',
+    hasReferencePhoto: true,
+    referencePhotoPath: 'cake-pictures/test.jpg',
+  };
+  try {
+    await sendTelegramOrderAlert(env, order);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url.pathname, '/botbot-token/sendPhoto');
+    assert.equal(
+      calls[0].body.photo,
+      `https://the-bake-box.thebakebox08.workers.dev/api/orders/${INSERTED_ROW.id}/photo`
+    );
+    assert.ok(calls[0].body.caption.includes('Customer: Asha Rao · 9876543210'));
+
+    calls.length = 0;
+    failPhoto = true;
+    await sendTelegramOrderAlert(env, order);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].url.pathname, '/botbot-token/sendPhoto');
+    assert.equal(calls[1].url.pathname, '/botbot-token/sendMessage');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('sendTelegramOrderAlert catches network errors and non-2xx responses without throwing', async () => {
   const { sendTelegramOrderAlert } = await import('./worker.js');
   const originalFetch = globalThis.fetch;

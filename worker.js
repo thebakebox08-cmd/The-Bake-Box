@@ -1051,6 +1051,37 @@ export async function sendTelegramOrderAlert(env, order) {
       `Reference Photo: ${order?.hasReferencePhoto ? 'Yes' : 'No'}`,
       `Track order & receipt: ${receiptUrl}`,
     ];
+    const text = lines.join('\n');
+    const photoPath =
+      typeof order?.referencePhotoPath === 'string' ? order.referencePhotoPath.trim() : '';
+    if (photoPath && receiptId) {
+      try {
+        const photoRes = await fetch(
+          `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendPhoto`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              chat_id: env.TELEGRAM_CHAT_ID,
+              photo: `${siteBaseUrl}/api/orders/${encodeURIComponent(receiptId)}/photo`,
+              caption: text.slice(0, 1024),
+            }),
+          }
+        );
+        if (photoRes.ok) return;
+        console.error(
+          JSON.stringify({ event: 'telegram.order_alert.photo_failed', ok: false, status: photoRes.status })
+        );
+      } catch (photoErr) {
+        console.error(
+          JSON.stringify({
+            event: 'telegram.order_alert.photo_failed',
+            ok: false,
+            error: String(photoErr?.message || photoErr),
+          })
+        );
+      }
+    }
     const res = await fetch(
       `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`,
       {
@@ -1058,7 +1089,7 @@ export async function sendTelegramOrderAlert(env, order) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           chat_id: env.TELEGRAM_CHAT_ID,
-          text: lines.join('\n'),
+          text,
           disable_web_page_preview: true,
         }),
       }

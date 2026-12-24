@@ -75,24 +75,6 @@ export function HomePage({
         </div>
       </section>
 
-      {/* Trust & Ordering Strip */}
-      <section aria-label="Ordering highlights" className="border-b border-[#E2D7C8] bg-[#F9F6F1]">
-        <div className="mx-auto grid max-w-6xl grid-cols-1 divide-y divide-[#E2D7C8] px-4 sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:px-6">
-          <div className="py-4 text-center sm:px-4">
-            <p className="font-heading text-sm font-bold text-[#120D0B]">Freshly Baked in Dibrugarh</p>
-            <p className="mt-0.5 text-xs text-[#6B5E55]">Small-batch, made to order</p>
-          </div>
-          <div className="py-4 text-center sm:px-4">
-            <p className="font-heading text-sm font-bold text-[#120D0B]">100% Eggless Available</p>
-            <p className="mt-0.5 text-xs text-[#6B5E55]">Pure veg options across cakes &amp; bakes</p>
-          </div>
-          <div className="py-4 text-center sm:px-4">
-            <p className="font-heading text-sm font-bold text-[#120D0B]">Pickup &amp; Home Delivery</p>
-            <p className="mt-0.5 text-xs text-[#6B5E55]">Free self-pickup · Distance-based delivery</p>
-          </div>
-        </div>
-      </section>
-
       {/* Compact Bestsellers Strip */}
       {bestsellers.length > 0 && (
         <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">

@@ -329,6 +329,7 @@ function StorefrontApp() {
 
   const [cart, setCart] = useState<CartItem[]>(readStoredCart);
   const [cartOpen, setCartOpen] = useState(false);
+  const [cartResetKey, setCartResetKey] = useState(0);
   const [confirmation, setConfirmation] = useState<{ message: string } | null>(null);
 
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -605,8 +606,9 @@ function StorefrontApp() {
       }
     }
     const order = buildOrderPayload({ cart, details, hasReferencePhoto });
+    let receipt: ReceiptOrder;
     try {
-      await handleCustomCakeOrder(order, uploadSessionId);
+      receipt = await handleCustomCakeOrder(order, uploadSessionId);
     } catch (error) {
       showToast(
         error instanceof Error && error.message
@@ -617,8 +619,7 @@ function StorefrontApp() {
       return;
     }
     setCart([]);
-    setPendingReferencePhoto(null);
-    setCartOpen(false);
+    finishOrderSuccess(receipt);
   };
 
   // Open the receipt printer modal with order data from the server
@@ -635,7 +636,7 @@ function StorefrontApp() {
   }, []);
 
   const handleCustomCakeOrder = useCallback(
-    async (order: OrderPayload, uploadSessionId?: string) => {
+    async (order: OrderPayload, uploadSessionId?: string): Promise<ReceiptOrder> => {
       let resp: Response;
       try {
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -663,13 +664,21 @@ function StorefrontApp() {
         console.error('Invalid order response:', error);
         throw new Error('Could not prepare your bill. Please try again.');
       }
-      let receipt: ReceiptOrder;
       try {
-        receipt = receiptOrderFromResponse(data);
+        return receiptOrderFromResponse(data);
       } catch (error) {
         console.error('Invalid order response:', error);
         throw new Error('Could not prepare your bill. Please try again.');
       }
+    },
+    []
+  );
+
+  const finishOrderSuccess = useCallback(
+    (receipt: ReceiptOrder) => {
+      setPendingReferencePhoto(null);
+      setCartOpen(false);
+      setCartResetKey((key) => key + 1);
       openReceiptModal(receipt);
     },
     [openReceiptModal]
@@ -958,6 +967,7 @@ function StorefrontApp() {
               setCartOpen(true);
             }}
             onSendOrder={handleCustomCakeOrder}
+            onOrderSuccess={finishOrderSuccess}
           />
         )}
 
@@ -1002,6 +1012,7 @@ function StorefrontApp() {
       )}
 
       <CartDrawer
+        key={cartResetKey}
         open={cartOpen}
         onClose={() => setCartOpen(false)}
         cart={cart}

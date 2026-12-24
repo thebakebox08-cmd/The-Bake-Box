@@ -33,6 +33,7 @@ import {
 } from '../bakeBoxLogic';
 import { BakeryEmblem, VegIndicator, formatINR } from './Brand';
 import { primePrinterAudio } from '../lib/printerSound';
+import type { ReceiptOrder } from '../lib/orders';
 
 interface CustomCakePageProps {
   customizations: CustomStudioSettings;
@@ -41,7 +42,8 @@ interface CustomCakePageProps {
   onCustomerDetailsChange?: (next: SharedCustomerDetails) => void;
   onAddToCart: (item: CartItem) => void;
   onReferencePhotoChange?: (file: File | null) => void;
-  onSendOrder: (order: ReturnType<typeof buildOrderPayload>) => void | Promise<void>;
+  onSendOrder: (order: ReturnType<typeof buildOrderPayload>) => Promise<ReceiptOrder>;
+  onOrderSuccess?: (receipt: ReceiptOrder) => void;
 }
 
 const CUSTOM_CAKE_IMAGE = '/src/assets/images/cake_cherry_vanilla_1796994987226.webp';
@@ -81,6 +83,7 @@ export function CustomCakePage({
   onAddToCart,
   onReferencePhotoChange,
   onSendOrder,
+  onOrderSuccess,
 }: CustomCakePageProps) {
   const currencySymbol = settings.currencySymbol || '₹';
   const activeFlavours = useMemo(
@@ -358,6 +361,43 @@ export function CustomCakePage({
     onAddToCart(buildCustomItem());
   };
 
+  const resetForm = () => {
+    const slot = nextValidPreferredSlot(new Date(), minDate);
+    setSelectedFlavourId(activeFlavours[0]?.id || '');
+    setSelectedWeightId(activeWeights[0]?.id || '');
+    setSelectedToppingIds([]);
+    setIsEggless(customizations.egglessEnabled);
+    setCustomTopping('');
+    setOccasion(customizations.occasions[0] ?? 'Birthday');
+    setRequiredDate(slot.date);
+    setPreferredTime(slot.time);
+    setCakeMessage('');
+    setCustomerName(customerDetails?.customerName || '');
+    setCustomerPhone(customerDetails?.customerPhone || '');
+    setFulfillment(customerDetails?.fulfillment || 'Store Pickup');
+    setDeliveryLat(customerDetails?.deliveryLat ?? null);
+    setDeliveryLng(customerDetails?.deliveryLng ?? null);
+    setDeliveryDistanceKm(customerDetails?.deliveryDistanceKm ?? null);
+    setDeliveryEstimated(customerDetails?.deliveryEstimated ?? false);
+    setDeliveryFee(customerDetails?.deliveryFee ?? 0);
+    setLocationConfirmed(customerDetails?.locationConfirmed ?? false);
+    setConfirmedLandmark(customerDetails?.confirmedLandmark || '');
+    setDeliveryAddress('');
+    setFormError('');
+    setUploadSessionId(crypto.randomUUID());
+    setPictureFile(null);
+    setPicturePreview('');
+    setUploadedPicture(null);
+    setPictureError('');
+    setPictureStatus('');
+    setLocalPhotoPreview(null);
+    setLocalHasPhoto(false);
+    setCropSource(null);
+    setCropOpen(false);
+    setActiveTab('base');
+    onReferencePhotoChange?.(null);
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setFormError('');
@@ -426,7 +466,9 @@ export function CustomCakePage({
         uploadSessionId: uploadedSessionId,
       });
 
-      await onSendOrder(order);
+      const receipt = await onSendOrder(order);
+      resetForm();
+      onOrderSuccess?.(receipt);
     } catch (error) {
       setFormError(
         error instanceof Error && error.message

@@ -62,7 +62,7 @@ export function ProductCard({
               {product.name}
             </h3>
           </button>
-          <p className="mt-1 truncate font-mono text-[10px] uppercase tracking-[0.08em] text-[#8C6D58]">
+          <p className="mt-1 truncate text-xs text-[#8C6D58]">
             {specLine}
           </p>
         </div>

@@ -45,8 +45,8 @@ export function HomePage({
         />
         <div className="absolute inset-0 bg-[#120D0B]/20" />
 
-        <div className="relative z-10 mx-auto w-[92%] max-w-xl border border-[#E2D7C8]/80 bg-[#F9F6F1]/70 px-6 py-9 text-center shadow-xl sm:max-w-2xl sm:px-12 sm:py-12">
-          <p className="mb-2 font-mono text-[10px] font-bold uppercase leading-4 tracking-[0.1em] text-[#8C6D58] sm:tracking-[0.14em]">
+        <div className="relative z-10 mx-auto w-[92%] max-w-xl border border-[#E2D7C8]/80 bg-[#F9F6F1]/70 px-6 py-8 text-center shadow-xl sm:max-w-2xl sm:px-12 sm:py-10">
+          <p className="mb-2 font-mono text-xs font-bold uppercase leading-5 tracking-[0.08em] text-[#8C6D58] sm:tracking-[0.12em]">
             Dibrugarh <span aria-hidden="true">·</span> Eggless Available <span aria-hidden="true">·</span> Pre-order / Advance Notice
           </p>
           <h1 className="font-heading text-3xl font-extrabold leading-[1.08] tracking-tight text-[#120D0B] sm:text-5xl">
@@ -89,7 +89,7 @@ export function HomePage({
             <a
               href="/menu"
               onClick={(e) => go('/menu', e)}
-              className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-[#4A251B] hover:text-[#120D0B]"
+              className="inline-flex min-h-10 items-center justify-center gap-1.5 border border-[#120D0B] bg-[#F9F6F1] px-4 py-2 text-xs font-bold uppercase tracking-[0.12em] text-[#120D0B] transition-colors hover:bg-[#EFE8DE]"
             >
               <span>Full Menu</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

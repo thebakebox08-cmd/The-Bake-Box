@@ -825,24 +825,24 @@ function StorefrontApp() {
               <span>{storeSettings.phoneDisplay}</span>
             </span>
           </div>
-          <div className="flex items-center gap-3.5">
+          <div className="flex items-center gap-1">
             <a
               href={storeSettings.instagramUrl}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Instagram"
-              className="hover:text-[#3D1F16] transition-colors p-2"
+              className="inline-flex h-10 w-10 items-center justify-center text-[#4A251B] hover:text-[#120D0B] transition-colors"
             >
-              <Instagram className="w-3.5 h-3.5" aria-hidden="true" />
+              <Instagram className="w-4 h-4" aria-hidden="true" />
             </a>
             <a
               href={storeSettings.facebookUrl}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Facebook"
-              className="hover:text-[#3D1F16] transition-colors p-2"
+              className="inline-flex h-10 w-10 items-center justify-center text-[#4A251B] hover:text-[#120D0B] transition-colors"
             >
-              <Facebook className="w-3.5 h-3.5" aria-hidden="true" />
+              <Facebook className="w-4 h-4" aria-hidden="true" />
             </a>
             <a
               href="/info"

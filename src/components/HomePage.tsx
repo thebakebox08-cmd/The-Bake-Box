@@ -46,6 +46,9 @@ export function HomePage({
         <div className="absolute inset-0 bg-[#120D0B]/20" />
 
         <div className="relative z-10 mx-auto w-[92%] max-w-xl border border-[#E2D7C8]/80 bg-[#F9F6F1]/70 px-6 py-9 text-center shadow-xl sm:max-w-2xl sm:px-12 sm:py-12">
+          <p className="mb-2 font-mono text-[10px] font-bold uppercase leading-4 tracking-[0.1em] text-[#8C6D58] sm:tracking-[0.14em]">
+            Dibrugarh <span aria-hidden="true">·</span> Eggless Available <span aria-hidden="true">·</span> Pre-order / Advance Notice
+          </p>
           <h1 className="font-heading text-3xl font-extrabold leading-[1.08] tracking-tight text-[#120D0B] sm:text-5xl">
             Freshly Baked Daily
           </h1>

@@ -3,7 +3,6 @@ import { X } from 'lucide-react';
 import type { ReceiptOrder } from '../lib/orders';
 import { normalizeWhatsAppNumber } from '../lib/orders';
 import { ThermalPrinterFeed } from './ThermalPrinterFeed';
-import { BillOrderStatus } from './BillOrderStatus';
 
 interface ReceiptPrinterModalProps {
   order: ReceiptOrder;
@@ -87,22 +86,12 @@ export function ReceiptPrinterModal({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="my-auto mx-auto flex w-full max-w-lg flex-col items-center">
-          <div className="mb-4 w-full max-w-[420px]">
-            <BillOrderStatus
-              status={order.status}
-              requiredDate={order.requiredDate}
-              fulfillment={order.fulfillment}
-            />
-          </div>
           <ThermalPrinterFeed
             order={order}
             whatsappHref={whatsappHref}
             variant="modal"
             onPrintComplete={onPrintComplete}
           />
-          <p className="mt-4 w-full max-w-[420px] px-2 text-center text-[11px] leading-snug text-[#D8C7B8]">
-            Save this link to check your live order status anytime.
-          </p>
         </div>
       </div>
     </div>

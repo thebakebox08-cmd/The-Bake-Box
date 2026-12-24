@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import type { ReceiptOrder } from '../lib/orders';
 import { normalizeWhatsAppNumber } from '../lib/orders';
 import { ThermalPrinterFeed } from './ThermalPrinterFeed';
+import { BillOrderStatus } from './BillOrderStatus';
 
 interface ReceiptPrinterModalProps {
   order: ReceiptOrder;
@@ -69,7 +70,7 @@ export function ReceiptPrinterModal({
       aria-modal="true"
       aria-label={`Receipt for order ${order.ref}`}
       tabIndex={-1}
-      className="fixed inset-0 z-50 overflow-y-auto bg-[#120D0B] bg-[radial-gradient(circle_at_50%_42%,rgba(42,29,23,0.55)_0%,rgba(18,13,11,0.98)_78%)] outline-none"
+      className="fixed inset-0 z-50 overflow-y-auto overflow-x-hidden bg-[#120D0B] bg-[radial-gradient(circle_at_50%_42%,rgba(42,29,23,0.55)_0%,rgba(18,13,11,0.98)_78%)] outline-none"
       onClick={onClose}
     >
       <button
@@ -82,18 +83,23 @@ export function ReceiptPrinterModal({
       </button>
 
       <div
-        className="mx-auto flex min-h-full w-full max-w-lg flex-col justify-end px-4 pb-4 pt-8"
+        className="flex min-h-full w-full flex-col px-4 py-8 pt-[max(4.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:pt-8"
         onClick={(event) => event.stopPropagation()}
       >
-        <ThermalPrinterFeed
-          order={order}
-          whatsappHref={whatsappHref}
-          variant="modal"
-          onPrintComplete={onPrintComplete}
-        />
-        <p className="mt-3 px-2 text-center text-[11px] leading-snug text-[#9E8B80]">
-          Save this link to check your live order status anytime.
-        </p>
+        <div className="my-auto mx-auto flex w-full max-w-lg flex-col items-center">
+          <div className="mb-4 w-full max-w-[420px]">
+            <BillOrderStatus status={order.status} />
+          </div>
+          <ThermalPrinterFeed
+            order={order}
+            whatsappHref={whatsappHref}
+            variant="modal"
+            onPrintComplete={onPrintComplete}
+          />
+          <p className="mt-4 w-full max-w-[420px] px-2 text-center text-[11px] leading-snug text-[#D8C7B8]">
+            Save this link to check your live order status anytime.
+          </p>
+        </div>
       </div>
     </div>
   );

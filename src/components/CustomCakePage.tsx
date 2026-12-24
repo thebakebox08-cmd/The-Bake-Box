@@ -22,9 +22,13 @@ import {
   buildCartOrderMessage,
   buildOrderPayload,
   formatCurrency,
+  formatPreferredTime12h,
   minimumOrderDate,
+  nextValidPreferredSlot,
+  parseRequiredDateTime,
   todayIso,
   validateCheckout,
+  validateRequiredDateTime,
   type SharedCustomerDetails,
 } from '../bakeBoxLogic';
 import { BakeryEmblem, VegIndicator, formatINR } from './Brand';
@@ -91,6 +95,7 @@ export function CustomCakePage({
     () => (customizations.cakeToppings ?? []).filter((option) => option.active),
     [customizations.cakeToppings]
   );
+  const minDate = minimumOrderDate(customizations.minNoticeDays);
 
   const [selectedFlavourId, setSelectedFlavourId] = useState(activeFlavours[0]?.id || '');
   const [selectedWeightId, setSelectedWeightId] = useState(activeWeights[0]?.id || '');
@@ -98,7 +103,22 @@ export function CustomCakePage({
   const [isEggless, setIsEggless] = useState(customizations.egglessEnabled);
   const [customTopping, setCustomTopping] = useState('');
   const [occasion, setOccasion] = useState(customizations.occasions[0] ?? 'Birthday');
-  const [requiredDate, setRequiredDate] = useState(() => customerDetails?.requiredDate || minimumOrderDate(1));
+  const [initialSchedule] = useState(() => {
+    const slot = nextValidPreferredSlot(new Date(), minDate);
+    const saved = customerDetails?.requiredDate
+      ? parseRequiredDateTime(customerDetails.requiredDate)
+      : null;
+    if (saved) {
+      const time24 = saved.time24 ?? slot.time;
+      const candidate = `${saved.dateIso} · ${formatPreferredTime12h(time24)}`;
+      if (!validateRequiredDateTime(candidate, { minDate })) {
+        return { date: saved.dateIso, time: time24 };
+      }
+    }
+    return { date: slot.date, time: slot.time };
+  });
+  const [requiredDate, setRequiredDate] = useState(initialSchedule.date);
+  const [preferredTime, setPreferredTime] = useState(initialSchedule.time);
   const [cakeMessage, setCakeMessage] = useState('');
   const [customerName, setCustomerName] = useState(customerDetails?.customerName || '');
   const [customerPhone, setCustomerPhone] = useState(customerDetails?.customerPhone || '');
@@ -283,7 +303,25 @@ export function CustomCakePage({
   const activeDeliveryFee = fulfillment === 'Home Delivery' ? deliveryFee : 0;
   const grandTotal = totalPrice + activeDeliveryFee;
 
-  const minDate = minimumOrderDate(customizations.minNoticeDays);
+  const requiredDateWithTime = () =>
+    `${requiredDate} · ${formatPreferredTime12h(preferredTime)}`;
+
+  const handleRequiredDateChange = (value: string) => {
+    setFormError('');
+    if (!value) {
+      setRequiredDate('');
+      return;
+    }
+    const now = new Date();
+    const candidate = `${value} · ${formatPreferredTime12h(preferredTime)}`;
+    if (validateRequiredDateTime(candidate, { now, minDate })) {
+      const slot = nextValidPreferredSlot(now, minDate);
+      setRequiredDate(slot.date);
+      setPreferredTime(slot.time);
+      return;
+    }
+    setRequiredDate(value);
+  };
 
   const buildCustomItem = (): CartItem => ({
     key: `custom-cake|${selectedFlavourId}|${selectedWeightId}|${selectedToppingIds.join('.')}|${
@@ -312,6 +350,11 @@ export function CustomCakePage({
       setFormError('Please select a required date for your custom cake.');
       return;
     }
+    const dateTimeError = validateRequiredDateTime(requiredDateWithTime(), { minDate });
+    if (dateTimeError) {
+      setFormError(dateTimeError);
+      return;
+    }
     onAddToCart(buildCustomItem());
   };
 
@@ -327,7 +370,7 @@ export function CustomCakePage({
         fulfillment === 'Home Delivery'
           ? deliveryAddress.trim()
           : `Store Pickup — ${settings.address}`,
-      requiredDate,
+      requiredDate: requiredDateWithTime(),
       notes: cakeMessage.trim() ? `Message on cake: "${cakeMessage.trim()}"` : '',
       delivery_lat: fulfillment === 'Home Delivery' ? deliveryLat : null,
       delivery_lng: fulfillment === 'Home Delivery' ? deliveryLng : null,
@@ -621,7 +664,7 @@ export function CustomCakePage({
                     id="custom-required-date"
                     type="date"
                     value={requiredDate}
-                    onChange={(e) => setRequiredDate(e.target.value)}
+                    onChange={(e) => handleRequiredDateChange(e.target.value)}
                     disabled={isSending}
                     className={FIELD}
                     min={minDate}

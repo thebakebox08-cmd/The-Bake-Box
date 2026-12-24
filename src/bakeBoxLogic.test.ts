@@ -9,6 +9,7 @@ import {
   cartKeyFor,
   buildProductCartItem,
   validateCheckout,
+  validateRequiredDateTime,
   buildOrderPayload,
   buildCartOrderMessage,
   type ProductItem,
@@ -193,6 +194,17 @@ test('validateCheckout rejects incomplete details', () => {
     /date/i
   );
   assert.equal(validateCheckout(DETAILS, { hasItems: true }), null);
+});
+
+test('validateRequiredDateTime rejects a past IST pickup time today', () => {
+  // 12:00 UTC == 17:30 IST on 2026-12-24.
+  const now = new Date('2026-12-24T12:00:00.000Z');
+  assert.match(
+    validateRequiredDateTime('2026-12-24 · 5:00 PM', { now }) ?? '',
+    /future pickup\/delivery time/i
+  );
+  assert.equal(validateRequiredDateTime('2026-12-24 · 5:31 PM', { now }), null);
+  assert.equal(validateRequiredDateTime('2026-12-25 · 5:00 PM', { now }), null);
 });
 
 test('buildOrderPayload caps quantities and recomputes the total', () => {

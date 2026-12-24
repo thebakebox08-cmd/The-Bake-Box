@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Clock, MessageCircle, Minus, Plus, ShoppingBag, Store, Trash2, Truck, X } from 'lucide-react';
 import type { CartItem, CheckoutDetails, StoreSettings } from '../types/bakery';
-import { cartTotal, formatPreferredTime12h, todayIso, validateCheckout, type SavedAddress, type SharedCustomerDetails } from '../bakeBoxLogic';
+import { cartTotal, formatPreferredTime12h, nextValidPreferredSlot, todayIso, validateCheckout, validateRequiredDateTime, type SavedAddress, type SharedCustomerDetails } from '../bakeBoxLogic';
 import { calculateDeliveryFee, DEFAULT_MAP_CENTER, fetchRoadDistanceKm, splitAddress } from '../lib/delivery';
 import { LocationPicker } from './LocationPicker';
 import { BakeryImage, formatINR } from './Brand';
@@ -35,8 +35,9 @@ export function CartDrawer({
   const [customerPhone, setCustomerPhone] = useState(customerDetails?.customerPhone || '');
   const [fulfillment, setFulfillment] = useState(customerDetails?.fulfillment || 'Store Pickup');
   const [address, setAddress] = useState(customerDetails?.address || '');
-  const [requiredDate, setRequiredDate] = useState(customerDetails?.requiredDate || todayIso);
-  const [preferredTime, setPreferredTime] = useState('');
+  const [initialSlot] = useState(() => nextValidPreferredSlot());
+  const [requiredDate, setRequiredDate] = useState(customerDetails?.requiredDate || initialSlot.date);
+  const [preferredTime, setPreferredTime] = useState(initialSlot.time);
   const [timePickerOpen, setTimePickerOpen] = useState(false);
   const [tpHour, setTpHour] = useState(5);
   const [tpMin, setTpMin] = useState('30');
@@ -47,15 +48,25 @@ export function CartDrawer({
 
   useEffect(() => {
     if (!timePickerOpen) return;
-    const hIdx = [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12].indexOf(tpHour);
-    const hourIndex = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].indexOf(tpHour);
-    const minIndex = ['00', '15', '30', '45'].indexOf(tpMin);
-    const periodIndex = tpPeriod === 'AM' ? 0 : 1;
-    void hIdx;
+    const mins = ['00', '15', '30', '45'];
+    const [rawHour, rawMin] = (preferredTime || '17:30').split(':');
+    const h24 = Number(rawHour) || 17;
+    const minNum = Number(rawMin) || 0;
+    const period: 'AM' | 'PM' = h24 >= 12 ? 'PM' : 'AM';
+    const hour12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    const minLabel = mins.reduce((best, candidate) =>
+      Math.abs(Number(candidate) - minNum) < Math.abs(Number(best) - minNum) ? candidate : best
+    );
+    const hourIndex = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].indexOf(hour12);
+    const minIndex = mins.indexOf(minLabel);
+    const periodIndex = period === 'AM' ? 0 : 1;
+    setTpHour(hour12);
+    setTpMin(minLabel);
+    setTpPeriod(period);
     if (hourWheelRef.current && hourIndex >= 0) hourWheelRef.current.scrollTop = hourIndex * 40;
     if (minWheelRef.current && minIndex >= 0) minWheelRef.current.scrollTop = minIndex * 40;
     if (periodWheelRef.current) periodWheelRef.current.scrollTop = periodIndex * 40;
-  }, [timePickerOpen]);
+  }, [timePickerOpen, preferredTime]);
   const [notes, setNotes] = useState(customerDetails?.notes || '');
   const [error, setError] = useState('');
   const [deliveryLat, setDeliveryLat] = useState<number | null>(customerDetails?.deliveryLat ?? null);
@@ -110,24 +121,44 @@ export function CartDrawer({
     setCustomerPhone(customerDetails.customerPhone || '');
     setFulfillment(customerDetails.fulfillment || 'Store Pickup');
     setAddress(customerDetails.address || '');
-    if (customerDetails.requiredDate) setRequiredDate(customerDetails.requiredDate);
-    setNotes(customerDetails.notes || '');
-    setDeliveryLat(customerDetails.deliveryLat ?? null);
-    setDeliveryLng(customerDetails.deliveryLng ?? null);
-    setDeliveryDistanceKm(customerDetails.deliveryDistanceKm ?? null);
-    setDeliveryEstimated(customerDetails.deliveryEstimated ?? false);
-    setDeliveryFee(customerDetails.deliveryFee ?? 0);
-    setLocationConfirmed(customerDetails.locationConfirmed ?? false);
-    setConfirmedAddress(customerDetails.confirmedAddress || '');
-    setConfirmedLandmark(customerDetails.confirmedLandmark || '');
-    setSavedAddresses(customerDetails.savedAddresses || []);
-    setSelectedAddressId(customerDetails.selectedAddressId || '');
-    setAddingNewAddress(false);
-    setPreferredTime('');
+    const slot = nextValidPreferredSlot();
+    const today = todayIso();
+    if (customerDetails.requiredDate && customerDetails.requiredDate > today) {
+      setRequiredDate(customerDetails.requiredDate);
+    } else if (customerDetails.requiredDate === today && slot.date === today) {
+      setRequiredDate(customerDetails.requiredDate);
+    } else {
+      setRequiredDate(slot.date);
+    }
+    setPreferredTime(slot.time);
     setTimePickerOpen(false);
     setDetailsModalOpen(false);
     setPendingCheckout(false);
   }, [open]);
+
+  const handleRequiredDateChange = (value: string) => {
+    setError('');
+    setRequiredDate(value);
+    if (!value) return;
+    const today = todayIso();
+    if (value < today) {
+      const slot = nextValidPreferredSlot();
+      setRequiredDate(slot.date);
+      setPreferredTime(slot.time);
+      return;
+    }
+    if (value === today) {
+      const chosen = preferredTime ? formatPreferredTime12h(preferredTime) : '';
+      const problem =
+        !chosen ||
+        validateRequiredDateTime(`${value} · ${chosen}`, { now: new Date(), minDate: today }) !== null;
+      if (problem) {
+        const slot = nextValidPreferredSlot();
+        setRequiredDate(slot.date);
+        setPreferredTime(slot.time);
+      }
+    }
+  };
 
   useEffect(() => {
     if (!onCustomerDetailsChange) return;
@@ -450,7 +481,7 @@ export function CartDrawer({
                       type="date"
                       value={requiredDate}
                       min={todayIso()}
-                      onChange={(event) => setRequiredDate(event.target.value)}
+                      onChange={(event) => handleRequiredDateChange(event.target.value)}
                       className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#DFD3C3] text-sm focus:outline-none focus:border-[#6E4A3A]"
                     />
                   </div>
@@ -577,7 +608,21 @@ export function CartDrawer({
                           type="button"
                           onClick={() => {
                             const h24 = tpPeriod === 'PM' ? (tpHour === 12 ? 12 : tpHour + 12) : (tpHour === 12 ? 0 : tpHour);
-                            setPreferredTime(`${String(h24).padStart(2, '0')}:${tpMin}`);
+                            const nextTime = `${String(h24).padStart(2, '0')}:${tpMin}`;
+                            const nextDateValue =
+                              requiredDate === todayIso() &&
+                              validateRequiredDateTime(`${requiredDate} · ${formatPreferredTime12h(nextTime)}`, {
+                                now: new Date(),
+                                minDate: todayIso(),
+                              }) !== null
+                                ? nextValidPreferredSlot()
+                                : null;
+                            if (nextDateValue) {
+                              setRequiredDate(nextDateValue.date);
+                              setPreferredTime(nextDateValue.time);
+                            } else {
+                              setPreferredTime(nextTime);
+                            }
                             setTimePickerOpen(false);
                           }}
                           className="bg-[#2B1B15] text-white font-medium py-3 rounded-xl w-full text-center hover:bg-[#3B231A] transition-colors mt-3 text-xs"

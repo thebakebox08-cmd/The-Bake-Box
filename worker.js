@@ -1030,9 +1030,9 @@ export async function sendTelegramOrderAlert(env, order) {
           .join(', ')
       : '';
     const total = Number(order?.total || 0).toLocaleString('en-IN');
-    const orderRef = String(order?.ref || order?.id || 'N/A').trim() || 'N/A';
     const customerName = String(order?.customerName || 'Guest').trim() || 'Guest';
-    const customerPhone = String(order?.customerPhone || '').trim();
+    const rawCustomerPhone = String(order?.customerPhone || '').trim();
+    const customerPhone = rawCustomerPhone.replace(/^91(\d{10})$/, '$1');
     const customerLine = customerPhone ? `${customerName} · ${customerPhone}` : customerName;
     const fulfillment = String(order?.fulfillment || '').trim() || 'N/A';
     const requiredDate = String(order?.requiredDate || '').trim() || 'N/A';
@@ -1043,7 +1043,6 @@ export async function sendTelegramOrderAlert(env, order) {
       : `${siteBaseUrl}/bill/`;
     const lines = [
       'New order received',
-      `Order Ref: ${orderRef}`,
       `Customer: ${customerLine}`,
       `Fulfillment: ${fulfillment}`,
       `Required: ${requiredDate}`,
@@ -1051,7 +1050,6 @@ export async function sendTelegramOrderAlert(env, order) {
       `Total: ₹${total}`,
       `Reference Photo: ${order?.hasReferencePhoto ? 'Yes' : 'No'}`,
       `Track order & receipt: ${receiptUrl}`,
-      `Admin: ${siteBaseUrl}/admin`,
     ];
     const res = await fetch(
       `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`,

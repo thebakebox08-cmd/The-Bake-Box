@@ -712,7 +712,7 @@ test('POST /api/orders sends Telegram alert with customer phone and receipt link
     await Promise.all(pending);
     assert.ok(telegramBody, 'Telegram alert must be sent');
     assert.equal(telegramBody.disable_web_page_preview, true);
-    assert.ok(telegramBody.text.includes('Customer: Asha Rao · 919876543210'));
+    assert.ok(telegramBody.text.includes('Customer: Asha Rao · 9876543210'));
     assert.ok(telegramBody.text.includes('Required: 2026-12-25 · 04:30 PM'));
     assert.ok(
       telegramBody.text.includes(
@@ -763,15 +763,15 @@ test('sendTelegramOrderAlert sends clean order fields with link preview disabled
 
     const text = calls[0].body.text;
     assert.ok(text.includes('New order received'));
-    assert.ok(text.includes('Order Ref: BB-TEST01'));
-    assert.ok(text.includes('Customer: Asha Rao · 919876543210'));
+    assert.ok(!text.includes('Order Ref:'));
+    assert.ok(text.includes('Customer: Asha Rao · 9876543210'));
     assert.ok(text.includes('Fulfillment: Store Pickup'));
     assert.ok(text.includes('Required: 2026-12-25 · 04:30 PM'));
     assert.ok(text.includes('Items: 1x Chocolate Truffle Cake'));
     assert.ok(text.includes('Total: ₹899'));
     assert.ok(text.includes('Reference Photo: Yes'));
     assert.ok(text.includes(`https://the-bake-box.thebakebox08.workers.dev/bill/${INSERTED_ROW.id}`));
-    assert.ok(text.includes('https://the-bake-box.thebakebox08.workers.dev/admin'));
+    assert.ok(!text.includes('Admin:'));
 
     await sendTelegramOrderAlert(env, { ...order, hasReferencePhoto: false });
     assert.ok(calls[1].body.text.includes('Reference Photo: No'));

@@ -46,22 +46,23 @@ export function HomePage({
         <div className="absolute inset-0 bg-[#120D0B]/20" />
 
         <div className="relative z-10 mx-auto w-[92%] max-w-xl border border-[#E2D7C8]/80 bg-[#F9F6F1]/70 px-6 py-8 text-center shadow-xl sm:max-w-2xl sm:px-12 sm:py-10">
-          <p className="mb-2 font-mono text-xs font-bold uppercase leading-5 tracking-[0.08em] text-[#8C6D58] sm:tracking-[0.12em]">
-            Dibrugarh <span aria-hidden="true">·</span> Eggless Available <span aria-hidden="true">·</span> Pre-order / Advance Notice
+          <p className="mb-2 text-xs font-medium leading-5 text-[#6B5E55]">
+            Dibrugarh <span aria-hidden="true">·</span> Eggless Available <span aria-hidden="true">·</span> Made to Order
           </p>
           <h1 className="font-heading text-3xl font-extrabold leading-[1.08] tracking-tight text-[#120D0B] sm:text-5xl">
             Freshly Baked Daily
           </h1>
-          <p className="mx-auto mt-2.5 max-w-sm text-xs leading-relaxed text-[#5C4A3E] sm:text-sm">
+          <p className="mx-auto mt-2.5 max-w-sm text-sm font-medium leading-relaxed text-[#3D2E25] sm:text-base">
             Handcrafted celebration cakes and artisan bakes, made to order.
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
             <a
               href="/menu"
               onClick={(e) => go('/menu', e)}
-              className="inline-flex min-h-11 items-center justify-center bg-[#120D0B] px-6 py-2.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#F9F6F1] transition-colors hover:bg-[#3D1F16]"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 bg-[#120D0B] px-6 py-2.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#F9F6F1] transition-colors hover:bg-[#3D1F16]"
             >
-              Explore Menu
+              <span>Explore Menu</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </a>
             <a
               href="/custom"
@@ -114,7 +115,15 @@ export function HomePage({
             </a>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <div
+            className={`grid grid-cols-2 gap-4 sm:gap-6 ${
+              bestsellers.length <= 2
+                ? 'mx-auto max-w-2xl lg:grid-cols-2'
+                : bestsellers.length === 3
+                  ? 'lg:grid-cols-3'
+                  : 'lg:grid-cols-4'
+            }`}
+          >
             {bestsellers.map((product) => (
               <ProductCard
                 key={product.id}

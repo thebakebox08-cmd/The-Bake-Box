@@ -643,6 +643,11 @@ function StorefrontApp() {
       return;
     }
     setCart([]);
+    try {
+      localStorage.removeItem(CART_STORAGE_KEY);
+    } catch {
+      // Storage may be blocked; in-memory state is already cleared.
+    }
     finishOrderSuccess(receipt);
   };
 
@@ -654,9 +659,13 @@ function StorefrontApp() {
     []
   );
 
-  // Close the receipt printer modal
+  // Close the receipt printer modal and return to home if on custom cake page
   const closeReceiptModal = useCallback(() => {
     setReceiptModal(null);
+    if (window.location.hash.replace(/^#/, '').split('?')[0] === 'custom') {
+      window.location.hash = '#home';
+      setRoute('home');
+    }
   }, []);
 
   const handleCustomCakeOrder = useCallback(

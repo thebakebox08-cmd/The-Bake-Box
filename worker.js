@@ -19,6 +19,13 @@ import {
   normalizeWhatsAppNumber,
   purgeExpiredCakePictures,
 } from './workerCakePicture.js';
+import {
+  isValidPushSubscription,
+  notifyOrderStatusPush,
+  ORDER_PUSH_STATUSES,
+} from './workerPush.js';
+
+const ORDER_STATUS_VALUES = ['Pending', 'Confirmed', 'Preparing', 'Ready', 'Completed'];
 
 const KEEPALIVE_PATH = '/rest/v1/products?select=id&limit=1';
 const WHATSAPP_ORDER_PATH = '/api/whatsapp-order';
@@ -236,6 +243,18 @@ export default {
     }
     if (url.pathname === '/api/resolve-map-url' && request.method === 'GET') {
       return handleResolveMapUrl(url);
+    }
+
+    if (url.pathname === '/api/push/vapid-public-key' && request.method === 'GET') {
+      return handlePushVapidKey(env);
+    }
+    if (url.pathname === '/api/push/subscribe' && request.method === 'POST') {
+      return handlePushSubscribe(request, env);
+    }
+
+    const adminStatusMatch = url.pathname.match(/^\/api\/admin\/orders\/([^/]+)\/status$/);
+    if (adminStatusMatch && request.method === 'POST') {
+      return handleAdminOrderStatus(request, env, adminStatusMatch[1], ctx);
     }
 
     if (url.pathname === '/api/admin/storage-usage' && request.method === 'GET') {
@@ -1281,6 +1300,133 @@ async function verifyAdminJwt(request, env) {
     return { ok: false, status: 403, message: 'Forbidden: admin access required' };
   }
   return { ok: true, user };
+}
+
+function handlePushVapidKey(env) {
+  if (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY) {
+    return jsonResponse({ enabled: true, publicKey: env.VAPID_PUBLIC_KEY });
+  }
+  return jsonResponse({ enabled: false });
+}
+
+async function handlePushSubscribe(request, env) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    return errorResponse('Configuration error', 503);
+  }
+  if (isRateLimited(request)) {
+    return errorResponse('Too many requests', 429);
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResponse('Invalid request body', 400);
+  }
+  const orderRef = typeof body?.order_ref === 'string' ? body.order_ref.trim() : '';
+  if (!/^[A-Za-z0-9-]{4,32}$/.test(orderRef)) {
+    return errorResponse('Invalid order reference', 400);
+  }
+  const subscription = body?.subscription || body;
+  if (!isValidPushSubscription(subscription)) {
+    return errorResponse('Invalid push subscription', 400);
+  }
+
+  const headers = {
+    apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+    Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+  };
+  const orderRes = await fetch(
+    `${env.SUPABASE_URL}/rest/v1/orders?ref=eq.${encodeURIComponent(orderRef)}&deleted_at=is.null&select=id&limit=1`,
+    { headers }
+  );
+  if (!orderRes.ok) {
+    console.error(JSON.stringify({ event: 'push.subscribe.order_lookup_failed', ok: false, status: orderRes.status }));
+    return errorResponse('Unable to verify order', 500);
+  }
+  const orders = await orderRes.json().catch(() => []);
+  if (!Array.isArray(orders) || orders.length === 0) {
+    return errorResponse('Order not found', 404);
+  }
+
+  const saveRes = await fetch(
+    `${env.SUPABASE_URL}/rest/v1/order_push_subscriptions?on_conflict=order_ref,endpoint`,
+    {
+      method: 'POST',
+      headers: {
+        ...headers,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal',
+      },
+      body: JSON.stringify({
+        order_ref: orderRef,
+        endpoint: subscription.endpoint,
+        p256dh: subscription.keys.p256dh,
+        auth: subscription.keys.auth,
+        created_at: new Date().toISOString(),
+      }),
+    }
+  );
+  if (!saveRes.ok) {
+    console.error(JSON.stringify({ event: 'push.subscribe.save_failed', ok: false, status: saveRes.status }));
+    return errorResponse('Unable to save subscription', 500);
+  }
+  return jsonResponse({ ok: true });
+}
+
+async function handleAdminOrderStatus(request, env, orderId, ctx) {
+  const auth = await verifyAdminJwt(request, env);
+  if (!auth.ok) return errorResponse(auth.message, auth.status);
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    return errorResponse('Configuration error', 503);
+  }
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orderId || '');
+  if (!isUuid) return errorResponse('Invalid order ID', 400);
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResponse('Invalid request body', 400);
+  }
+  const status = typeof body?.status === 'string' ? body.status.trim() : '';
+  if (!ORDER_STATUS_VALUES.includes(status)) {
+    return errorResponse('Invalid order status', 400);
+  }
+
+  const headers = {
+    apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+    Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+  };
+  const updateRes = await fetch(
+    `${env.SUPABASE_URL}/rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&deleted_at=is.null`,
+    {
+      method: 'PATCH',
+      headers: {
+        ...headers,
+        'Content-Type': 'application/json',
+        Prefer: 'return=representation',
+      },
+      body: JSON.stringify({ status, updatedAt: new Date().toISOString() }),
+    }
+  );
+  if (!updateRes.ok) {
+    console.error(JSON.stringify({ event: 'orders.status.update_failed', ok: false, status: updateRes.status }));
+    return errorResponse('Order update failed', 500);
+  }
+  const rows = await updateRes.json().catch(() => []);
+  const row = Array.isArray(rows) ? rows[0] : rows;
+  if (!row || typeof row !== 'object') {
+    return errorResponse('Order not found', 404);
+  }
+  const orderRef = typeof row.ref === 'string' ? row.ref : '';
+  if (orderRef && ORDER_PUSH_STATUSES.includes(status)) {
+    ctx?.waitUntil?.(
+      notifyOrderStatusPush(env, orderRef, status).catch((error) => {
+        console.error(JSON.stringify({ event: 'push.notify.failed', ok: false, error: String(error) }));
+      })
+    );
+  }
+  return jsonResponse({ ok: true, status, ref: orderRef || undefined });
 }
 
 function isMissingDeletedAtError(status, text) {

@@ -263,7 +263,7 @@ function BillPage({ billId }: { billId: string }) {
 
             {status === 'ready' && order && (
               <div className="space-y-4">
-                <BillOrderStatus status={order.status} />
+                <BillOrderStatus status={order.status} orderRef={order.ref} />
                 <p className="px-1 text-center text-[11px] leading-snug text-[#8C6D58]">
                   Save this link to check your live order status anytime.
                 </p>

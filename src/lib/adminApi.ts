@@ -211,13 +211,21 @@ export async function loadOrders(): Promise<Order[]> {
 }
 
 export async function setOrderStatus(id: string, status: string): Promise<void> {
-  const { error } = await supabase
-    .from('orders')
-    .update({ status, updatedAt: new Date().toISOString() })
-    .eq('id', id)
-    .select('id')
-    .single();
-  if (error) throw error;
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData?.session?.access_token;
+  if (!token) throw new Error('Admin session required.');
+  const res = await fetch(`/api/admin/orders/${encodeURIComponent(id)}/status`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ status }),
+  });
+  if (!res.ok) {
+    const message = await res.text().catch(() => '');
+    throw new Error(message || `Order status update failed (${res.status})`);
+  }
 }
 
 export function isMissingTableError(error: unknown): boolean {

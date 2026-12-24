@@ -407,17 +407,7 @@ export function ThermalPrinterFeed({
       {/* Phase 4: Settled sharp-edged action bar */}
       {isSettled && (
         <div className="relative z-30 mt-5 w-full max-w-[420px] space-y-3 border border-[#2E221D] bg-[#1A120E] p-4 shadow-[0_14px_34px_rgba(0,0,0,0.65)]">
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <a
-              href={whatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-12 items-center justify-center gap-2 bg-[#25D366] px-4 py-3 text-[11px] font-bold uppercase tracking-[0.08em] text-[#111111] transition-colors hover:bg-[#1FB858] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F9F6F1]"
-            >
-              <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Send to WhatsApp</span>
-            </a>
-
+          <div className="flex flex-col gap-2.5">
             <button
               type="button"
               onClick={handleDownload}

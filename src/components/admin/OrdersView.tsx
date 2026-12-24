@@ -6,6 +6,7 @@ import {
   MapPin,
   MessageCircle,
   Phone,
+  Search,
   User,
   X,
 } from 'lucide-react';
@@ -126,6 +127,7 @@ function playNewOrderChime() {
 export function OrdersView({ orders, settings, onRefresh, showToast }: OrdersViewProps) {
   const [activeTab, setActiveTab] = useState<'active' | 'completed'>('active');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [busy, setBusy] = useState(false);
   const seenOrderIds = useRef<Set<string> | null>(null);
@@ -139,13 +141,15 @@ export function OrdersView({ orders, settings, onRefresh, showToast }: OrdersVie
     [orders]
   );
 
-  const filtered = useMemo(
-    () =>
+  const filtered = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    const base =
       activeTab === 'active'
         ? activeOrders.filter((order) => statusFilter === 'All' || order.status === statusFilter)
-        : completedOrders,
-    [activeTab, activeOrders, completedOrders, statusFilter]
-  );
+        : completedOrders;
+    if (!query) return base;
+    return base.filter((order) => (order.customerName || '').toLowerCase().includes(query));
+  }, [activeTab, activeOrders, completedOrders, statusFilter, searchQuery]);
 
   useEffect(() => {
     const currentIds = orders.map((order) => order.id);
@@ -190,6 +194,31 @@ export function OrdersView({ orders, settings, onRefresh, showToast }: OrdersVie
           Review customer details and update preparation status. Orders are deleted automatically 72
           hours after they are placed.
         </p>
+      </div>
+
+      <div className="relative max-w-sm">
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8C6D58]"
+          aria-hidden="true"
+        />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search by customer name..."
+          aria-label="Search orders by customer name"
+          className="w-full min-h-10 rounded-full border border-[#E2D7C8] bg-[#F9F6F1] py-2 pl-9 pr-9 text-sm text-[#3D1F16] placeholder:text-[#8C6D58] focus:border-[#6E4A3A] focus:outline-none"
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            aria-label="Clear search"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-[#8C6D58] hover:text-[#3D1F16]"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Order views">

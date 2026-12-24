@@ -77,6 +77,11 @@ Evidence-based architecture map of `D:\thebakebox` (generated from source files 
 **Key headers:**
 - `X-Upload-Session`: UUID v4 session ID linking a `/api/cake-picture` upload to an order (fallback to `order.uploadSessionId` / `body.uploadSessionId` at `worker.js:541`).
 
+### Order Alerts, Retention & Photo Purge (`worker.js`)
+- **Telegram new-order alert:** New order creation on `POST /api/orders` calls `sendTelegramOrderAlert(env, receipt)` via `ctx.waitUntil` after the insert; order updates (`POST /api/orders/:id`) do not send an alert. Requires Worker secrets `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. If either secret is missing, the alert skips silently with no fetch or error log. Network errors and non-2xx Telegram responses are logged as `telegram.order_alert` failures and never fail the order response.
+- **Completed photo-only purge after 7 days:** The hourly `ORDER_PURGE_CRON` (`15 * * * *`) runs `purgeDeliveredOrderPhotos(env)`, `purgeExpiredCakePictures(env)`, and `purgeExpiredCustomerData(env)`. `purgeDeliveredOrderPhotos` targets `status=eq.Completed` orders with a non-null `referencePhotoPath` older than 7 days (`DELIVERED_PHOTO_RETENTION_MS`), deletes the storage object(s) from `cake-reference-images`, then `PATCH`es `{ referencePhotoPath: null, hasReferencePhoto: false }` without deleting the order row.
+- **Unfinished orders never auto-expire:** `purgeExpiredOrders(env)` is not scheduled on `ORDER_PURGE_CRON`. Pending, Confirmed, Preparing, and Ready orders are never deleted after 72 hours; only explicit admin customer-data deletion removes orders.
+
 ---
 
 ## 3. Fragile Cross-Cutting Rules

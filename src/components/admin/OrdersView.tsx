@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   ChevronRight,
@@ -53,15 +53,90 @@ function customerChatUrl(order: Order, settings: StoreSettings): string {
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
 
+const ACTIVE_STATUSES = ORDER_STATUSES.filter((status) => status !== 'Completed');
+
+function customerTelHref(phone: string): string {
+  return `tel:${phone.replace(/[^\d+]/g, '')}`;
+}
+
+function customerWhatsAppHref(phone: string): string {
+  const digits = normalizeWhatsAppNumber(phone) ?? phone.replace(/\D/g, '');
+  return `https://wa.me/${digits}`;
+}
+
+function playNewOrderChime() {
+  try {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const AudioCtor =
+      window.AudioContext ??
+      (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtor) return;
+    const ctx = new AudioCtor();
+    const now = ctx.currentTime;
+    [880, 1174.66].forEach((freq, index) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const start = now + index * 0.12;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.08, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.24);
+    });
+    window.setTimeout(() => {
+      void ctx.close();
+    }, 600);
+  } catch {
+    // Audio is best-effort; ignore autoplay or Web Audio failures.
+  }
+}
+
 export function OrdersView({ orders, settings, onRefresh, showToast }: OrdersViewProps) {
+  const [activeTab, setActiveTab] = useState<'active' | 'completed'>('active');
   const [statusFilter, setStatusFilter] = useState('All');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [busy, setBusy] = useState(false);
+  const seenOrderIds = useRef<Set<string> | null>(null);
+
+  const activeOrders = useMemo(
+    () => orders.filter((order) => order.status !== 'Completed'),
+    [orders]
+  );
+  const completedOrders = useMemo(
+    () => orders.filter((order) => order.status === 'Completed'),
+    [orders]
+  );
 
   const filtered = useMemo(
-    () => orders.filter((order) => statusFilter === 'All' || order.status === statusFilter),
-    [orders, statusFilter]
+    () =>
+      activeTab === 'active'
+        ? activeOrders.filter((order) => statusFilter === 'All' || order.status === statusFilter)
+        : completedOrders,
+    [activeTab, activeOrders, completedOrders, statusFilter]
   );
+
+  useEffect(() => {
+    const currentIds = orders.map((order) => order.id);
+    const seen = seenOrderIds.current;
+    if (!seen) {
+      seenOrderIds.current = new Set(currentIds);
+      return;
+    }
+    const hasNewOrder = currentIds.some((id) => !seen.has(id));
+    currentIds.forEach((id) => seen.add(id));
+    if (hasNewOrder) playNewOrderChime();
+  }, [orders]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void onRefresh();
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [onRefresh]);
 
   const updateOrderStatus = async (order: Order, status: string) => {
     setBusy(true);
@@ -89,34 +164,74 @@ export function OrdersView({ orders, settings, onRefresh, showToast }: OrdersVie
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {['All', ...ORDER_STATUSES].map((status) => (
-          <button
-            key={status}
-            type="button"
-            onClick={() => setStatusFilter(status)}
-            aria-pressed={statusFilter === status}
-            className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors ${
-              statusFilter === status
-                ? 'bg-[#6E4A3A] text-[#F9F6F1]'
-                : 'bg-[#F9F6F1] text-[#5C4A3E] border border-[#E2D7C8]'
-            }`}
-          >
-            {status}
-          </button>
-        ))}
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Order views">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'active'}
+          onClick={() => setActiveTab('active')}
+          className={`px-4 py-2 rounded-full text-xs font-bold transition-colors ${
+            activeTab === 'active'
+              ? 'bg-[#6E4A3A] text-[#F9F6F1]'
+              : 'bg-[#F9F6F1] text-[#5C4A3E] border border-[#E2D7C8]'
+          }`}
+        >
+          Active Queue ({activeOrders.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'completed'}
+          onClick={() => setActiveTab('completed')}
+          className={`px-4 py-2 rounded-full text-xs font-bold transition-colors ${
+            activeTab === 'completed'
+              ? 'bg-[#6E4A3A] text-[#F9F6F1]'
+              : 'bg-[#F9F6F1] text-[#5C4A3E] border border-[#E2D7C8]'
+          }`}
+        >
+          Completed ({completedOrders.length})
+        </button>
       </div>
+
+      {activeTab === 'active' && (
+        <div className="flex flex-wrap gap-2">
+          {['All', ...ACTIVE_STATUSES].map((status) => (
+            <button
+              key={status}
+              type="button"
+              onClick={() => setStatusFilter(status)}
+              aria-pressed={statusFilter === status}
+              className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                statusFilter === status
+                  ? 'bg-[#6E4A3A] text-[#F9F6F1]'
+                  : 'bg-[#F9F6F1] text-[#5C4A3E] border border-[#E2D7C8]'
+              }`}
+            >
+              {status}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="bg-[#F9F6F1] border border-[#E2D7C8] rounded-xl divide-y divide-[#E5DACB]">
         {filtered.length === 0 ? (
-          <p className="p-8 text-center text-sm text-[#6B5E55]">No orders in this status.</p>
+          <p className="p-8 text-center text-sm text-[#6B5E55]">
+            {activeTab === 'active' ? 'No orders in this status.' : 'No completed orders yet.'}
+          </p>
         ) : (
           filtered.map((order) => (
-            <button
-              type="button"
+            <div
               key={order.id}
+              role="button"
+              tabIndex={0}
               onClick={() => setSelectedOrder(order)}
-              className="w-full text-left p-4 sm:p-5 hover:bg-[#EFE8DE]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors"
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  setSelectedOrder(order);
+                }
+              }}
+              className="w-full text-left p-4 sm:p-5 hover:bg-[#EFE8DE]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors cursor-pointer"
             >
               <div>
                 <div>
@@ -128,6 +243,26 @@ export function OrdersView({ orders, settings, onRefresh, showToast }: OrdersVie
                 <p className="text-xs text-[#6B5E55] mt-1">
                   {order.type} • {order.fulfillment} • Needed: {order.requiredDate || 'ASAP'}
                 </p>
+                <div className="flex flex-wrap items-center gap-2 mt-2">
+                  <a
+                    href={customerTelHref(order.customerPhone)}
+                    onClick={(event) => event.stopPropagation()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F9F6F1] border border-[#E2D7C8] text-[#4A251B] text-[11px] font-bold"
+                  >
+                    <Phone className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Call</span>
+                  </a>
+                  <a
+                    href={customerWhatsAppHref(order.customerPhone)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(event) => event.stopPropagation()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#25D366] hover:bg-[#1FB858] text-white text-[11px] font-bold"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>WhatsApp</span>
+                  </a>
+                </div>
               </div>
 
               <div className="flex items-center gap-3">
@@ -143,7 +278,7 @@ export function OrdersView({ orders, settings, onRefresh, showToast }: OrdersVie
                 </span>
                 <ChevronRight className="w-4 h-4 text-[#8C7B6E]" aria-hidden="true" />
               </div>
-            </button>
+            </div>
           ))
         )}
       </div>

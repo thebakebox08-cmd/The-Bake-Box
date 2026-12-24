@@ -27,6 +27,7 @@ const MAX_MESSAGE_LENGTH = 2000;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 12;
 const ORDER_RETENTION_MS = 72 * 60 * 60 * 1000;
+const DELIVERED_PHOTO_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const ORDER_PURGE_CRON = '15 * * * *';
 const MAX_ORDER_ITEMS = 20;
 const MAX_ORDER_TOTAL = 1_000_000;
@@ -125,7 +126,7 @@ const NOT_FOUND_HTML = `<!doctype html>
 </html>`;
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
     // Force HTTPS at the edge, independent of zone-level settings.
@@ -163,7 +164,7 @@ export default {
 
     // Handle POST /api/orders (create new order via flat JSON payload)
     if (url.pathname === '/api/orders' && request.method === 'POST') {
-      return handleOrderCreate(request, env);
+      return handleOrderCreate(request, env, undefined, ctx);
     }
 
     // Handle POST /api/orders/:id (update existing order)
@@ -202,7 +203,7 @@ export default {
 
       // Generic POST /api/orders/:id (update order)
       if (request.method === 'POST') {
-        return handleOrderCreate(request, env, orderId);
+        return handleOrderCreate(request, env, orderId, ctx);
       }
 
       return errorResponse('Unknown order route', 404);
@@ -289,9 +290,9 @@ export default {
   },
 
   async scheduled(controller, env, ctx) {
-    // Hourly purge keeps customer PII inside the 72-hour retention window.
-    // The same cron expires 24-hour cake pictures, retries failed Storage
-    // deletes, and removes orphaned reference images older than 24 hours.
+    // Hourly purge removes Completed order photos after 7 days, expires
+    // 24-hour cake pictures, retries failed Storage deletes, and purges
+    // soft-deleted customer data. Unfinished orders are never auto-deleted.
     if (controller && controller.cron === '*/10 * * * *') {
       ctx.waitUntil(purgeExpiredCustomerData(env));
       return;
@@ -299,7 +300,7 @@ export default {
     if (controller && controller.cron === ORDER_PURGE_CRON) {
       ctx.waitUntil(
         Promise.allSettled([
-          purgeExpiredOrders(env),
+          purgeDeliveredOrderPhotos(env),
           purgeExpiredCakePictures(env),
           purgeExpiredCustomerData(env),
         ])
@@ -517,7 +518,7 @@ async function resolveUploadSessionPhotoPath(env, sessionId, orderRef) {
   }
 }
 
-async function handleOrderCreate(request, env, maybeId) {
+async function handleOrderCreate(request, env, maybeId, ctx) {
   if (!env.SUPABASE_SERVICE_ROLE_KEY) {
     return errorResponse('Order capture skipped: SUPABASE_SERVICE_ROLE_KEY not set', 500);
   }
@@ -614,6 +615,9 @@ async function handleOrderCreate(request, env, maybeId) {
         ? Number(row.delivery_fee)
         : sanitized.delivery_fee,
   });
+  if (!maybeId) {
+    ctx?.waitUntil?.(sendTelegramOrderAlert(env, receipt));
+  }
   return jsonResponse(receipt, 201);
 }
 
@@ -877,14 +881,14 @@ async function handleOrderDownload(request, env, orderId) {
   });
 }
 
-async function purgeExpiredOrders(env) {
+export async function purgeExpiredOrders(env) {
   if (!env.SUPABASE_SERVICE_ROLE_KEY) {
     console.error('Order purge skipped: SUPABASE_SERVICE_ROLE_KEY is not set');
     return;
   }
 
   const cutoff = encodeURIComponent(new Date().toISOString());
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?expiresAt=lt.${cutoff}`, {
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/orders?expiresAt=lt.${cutoff}&status=neq.Completed`, {
     method: 'DELETE',
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY,
@@ -901,6 +905,124 @@ async function purgeExpiredOrders(env) {
       at: new Date().toISOString(),
     })
   );
+}
+
+export async function purgeDeliveredOrderPhotos(env) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    console.error('Delivered order photo purge skipped: Supabase service config is not set');
+    return;
+  }
+
+  const headers = {
+    apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+    Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+  };
+  const cutoff = encodeURIComponent(new Date(Date.now() - DELIVERED_PHOTO_RETENTION_MS).toISOString());
+  const res = await fetch(
+    `${env.SUPABASE_URL}/rest/v1/orders?status=eq.Completed&referencePhotoPath=not.is.null&createdAt=lte.${cutoff}&select=id,referencePhotoPath`,
+    { headers }
+  );
+  if (!res.ok) {
+    console.error(JSON.stringify({ event: 'orders.photos.purge.read', ok: false, status: res.status }));
+    return;
+  }
+
+  const data = await res.json();
+  const rows = Array.isArray(data) ? data : [];
+  const targets = rows
+    .map((row) => ({
+      id: typeof row?.id === 'string' ? row.id.trim() : '',
+      path: typeof row?.referencePhotoPath === 'string' ? row.referencePhotoPath.trim() : '',
+    }))
+    .filter((row) => row.id && row.path);
+  if (targets.length === 0) return;
+
+  const paths = targets.map((row) => row.path);
+  const deleteRes = await fetch(
+    `${env.SUPABASE_URL}/storage/v1/object/${CAKE_PICTURE_BUCKET}`,
+    {
+      method: 'DELETE',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prefixes: paths }),
+    }
+  );
+  if (!deleteRes.ok && deleteRes.status !== 404) {
+    console.error(JSON.stringify({ event: 'orders.photos.purge.delete', ok: false, status: deleteRes.status }));
+  }
+
+  const ids = targets.map((row) => row.id);
+  const patchRes = await fetch(
+    `${env.SUPABASE_URL}/rest/v1/orders?id=in.(${ids.join(',')})`,
+    {
+      method: 'PATCH',
+      headers: {
+        ...headers,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify({ referencePhotoPath: null, hasReferencePhoto: false }),
+    }
+  );
+
+  console.log(
+    JSON.stringify({
+      event: 'orders.photos.purge',
+      ok: patchRes.ok,
+      status: patchRes.status,
+      rows: targets.length,
+      at: new Date().toISOString(),
+    })
+  );
+}
+
+export async function sendTelegramOrderAlert(env, order) {
+  if (!env?.TELEGRAM_BOT_TOKEN || !env?.TELEGRAM_CHAT_ID) return;
+  try {
+    const rawItems = order?.items;
+    let items = rawItems;
+    if (typeof items === 'string') {
+      try {
+        items = JSON.parse(items);
+      } catch {
+        items = [];
+      }
+    }
+    const itemSummary = Array.isArray(items)
+      ? items
+          .map((item) => {
+            const name = String(item?.name || 'Item').trim();
+            const quantity = Number(item?.quantity) || 1;
+            return `${quantity}x ${name}`;
+          })
+          .join(', ')
+      : '';
+    const total = Number(order?.total || 0).toLocaleString('en-IN');
+    const lines = [
+      'New order received',
+      `Ref: ${order?.ref || order?.id || 'N/A'}`,
+      `Customer: ${order?.customerName || 'Guest'}`,
+      ...(itemSummary ? [`Items: ${itemSummary}`] : []),
+      `Total: ₹${total}`,
+      ...(order?.fulfillment ? [`Fulfillment: ${order.fulfillment}`] : []),
+      'https://the-bake-box.thebakebox08.workers.dev/admin',
+    ];
+    const res = await fetch(
+      `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: env.TELEGRAM_CHAT_ID,
+          text: lines.join('\n'),
+        }),
+      }
+    );
+    if (!res.ok) {
+      console.error(JSON.stringify({ event: 'telegram.order_alert', ok: false, status: res.status }));
+    }
+  } catch (err) {
+    console.error(JSON.stringify({ event: 'telegram.order_alert', ok: false, error: String(err?.message || err) }));
+  }
 }
 
 async function pingSupabase(env) {

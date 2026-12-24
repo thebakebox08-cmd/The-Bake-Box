@@ -642,3 +642,167 @@ test('scheduled */10 purgeExpiredCustomerData deletes photos from cake-reference
     globalThis.fetch = originalFetch;
   }
 });
+
+test('sendTelegramOrderAlert skips silently when Telegram env secrets are missing', async () => {
+  const { sendTelegramOrderAlert } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  const originalConsoleError = console.error;
+  let fetchCalls = 0;
+  let errorLogs = 0;
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    return jsonResponse({ ok: true }, 200);
+  };
+  console.error = () => {
+    errorLogs += 1;
+  };
+
+  try {
+    await sendTelegramOrderAlert({}, INSERTED_ROW);
+    await sendTelegramOrderAlert({ TELEGRAM_BOT_TOKEN: 'bot-token' }, INSERTED_ROW);
+    await sendTelegramOrderAlert({ TELEGRAM_CHAT_ID: 'chat-id' }, INSERTED_ROW);
+    assert.equal(fetchCalls, 0);
+    assert.equal(errorLogs, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.error = originalConsoleError;
+  }
+});
+
+test('sendTelegramOrderAlert catches network errors and non-2xx responses without throwing', async () => {
+  const { sendTelegramOrderAlert } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  const originalConsoleError = console.error;
+  const errors = [];
+  const env = { TELEGRAM_BOT_TOKEN: 'bot-token', TELEGRAM_CHAT_ID: 'chat-id' };
+  console.error = (...args) => {
+    errors.push(args.map(String).join(' '));
+  };
+
+  try {
+    globalThis.fetch = async () => {
+      throw new Error('network down');
+    };
+    await assert.doesNotReject(() => sendTelegramOrderAlert(env, INSERTED_ROW));
+
+    globalThis.fetch = async () => jsonResponse({ ok: false }, 500);
+    await assert.doesNotReject(() => sendTelegramOrderAlert(env, INSERTED_ROW));
+
+    assert.equal(errors.length, 2);
+    assert.ok(errors.every((line) => line.includes('"event":"telegram.order_alert"') && line.includes('"ok":false')));
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.error = originalConsoleError;
+  }
+});
+
+test('purgeDeliveredOrderPhotos deletes storage objects and PATCHes photo fields without deleting orders', async () => {
+  const { purgeDeliveredOrderPhotos } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  const before = Date.now();
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    const method = (init.method || 'GET').toUpperCase();
+    calls.push({
+      method,
+      path: url.pathname,
+      url,
+      headers: init.headers,
+      body: init.body ? JSON.parse(String(init.body)) : null,
+    });
+    if (url.pathname === '/rest/v1/orders' && method === 'GET') {
+      return jsonResponse(
+        [
+          { id: 'order-1', referencePhotoPath: 'cake-pictures/order-1.jpg' },
+          { id: 'order-2', referencePhotoPath: 'cake-pictures/order-2.png' },
+        ],
+        200
+      );
+    }
+    if (url.pathname === '/storage/v1/object/cake-reference-images' && method === 'DELETE') {
+      return jsonResponse([], 200);
+    }
+    if (url.pathname === '/rest/v1/orders' && method === 'PATCH') {
+      return new Response(null, { status: 204 });
+    }
+    return jsonResponse({ message: 'unexpected request' }, 500);
+  };
+
+  try {
+    await purgeDeliveredOrderPhotos({ SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY });
+    const after = Date.now();
+
+    assert.equal(calls.length, 3);
+    assert.equal(calls[0].method, 'GET');
+    assert.equal(calls[0].path, '/rest/v1/orders');
+    assert.equal(calls[0].url.searchParams.get('status'), 'eq.Completed');
+    assert.equal(calls[0].url.searchParams.get('referencePhotoPath'), 'not.is.null');
+    assert.equal(calls[0].url.searchParams.get('select'), 'id,referencePhotoPath');
+    const createdAtFilter = calls[0].url.searchParams.get('createdAt') || '';
+    assert.ok(createdAtFilter.startsWith('lte.'));
+    const cutoff = Date.parse(createdAtFilter.slice(4));
+    assert.ok(cutoff >= before - 7 * 24 * 60 * 60 * 1000);
+    assert.ok(cutoff <= after - 7 * 24 * 60 * 60 * 1000);
+
+    assert.equal(calls[1].method, 'DELETE');
+    assert.equal(calls[1].path, '/storage/v1/object/cake-reference-images');
+    assert.deepEqual(calls[1].body, {
+      prefixes: ['cake-pictures/order-1.jpg', 'cake-pictures/order-2.png'],
+    });
+
+    assert.equal(calls[2].method, 'PATCH');
+    assert.equal(calls[2].path, '/rest/v1/orders');
+    assert.equal(calls[2].url.searchParams.get('id'), 'in.(order-1,order-2)');
+    assert.equal(calls[2].headers.Prefer, 'return=minimal');
+    assert.deepEqual(calls[2].body, { referencePhotoPath: null, hasReferencePhoto: false });
+    assert.equal(
+      calls.some((call) => call.method === 'DELETE' && call.path === '/rest/v1/orders'),
+      false
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('scheduled ORDER_PURGE_CRON never deletes orders so unfinished orders never auto-expire', async () => {
+  const { default: worker } = await import('./worker.js');
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    const method = (init.method || 'GET').toUpperCase();
+    calls.push({ method, path: url.pathname, url });
+    if (url.pathname.startsWith('/storage/v1/object/list/')) {
+      return jsonResponse([], 200);
+    }
+    return jsonResponse([], 200);
+  };
+
+  try {
+    const pending = [];
+    await worker.scheduled(
+      { cron: '15 * * * *' },
+      ADMIN_ENV,
+      { waitUntil: (p) => pending.push(p) }
+    );
+    await Promise.all(pending);
+
+    assert.equal(
+      calls.some((call) => call.method === 'DELETE' && call.path === '/rest/v1/orders'),
+      false
+    );
+    assert.equal(calls.some((call) => call.url.searchParams.has('expiresAt')), false);
+    assert.ok(
+      calls.some(
+        (call) =>
+          call.method === 'GET' &&
+          call.path === '/rest/v1/orders' &&
+          call.url.searchParams.get('status') === 'eq.Completed' &&
+          call.url.searchParams.get('referencePhotoPath') === 'not.is.null'
+      )
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

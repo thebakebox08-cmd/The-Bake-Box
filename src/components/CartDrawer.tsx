@@ -17,6 +17,7 @@ interface CartDrawerProps {
   onUpdateQty: (key: string, delta: number) => void;
   onRemove: (key: string) => void;
   onSubmit: (details: CheckoutDetails) => void;
+  onBrowseMenu?: () => void;
 }
 
 export function CartDrawer({
@@ -29,6 +30,7 @@ export function CartDrawer({
   onUpdateQty,
   onRemove,
   onSubmit,
+  onBrowseMenu,
 }: CartDrawerProps) {
   const currencySymbol = settings.currencySymbol || '₹';
   const [customerName, setCustomerName] = useState(customerDetails?.customerName || '');
@@ -362,7 +364,10 @@ export function CartDrawer({
               </p>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={() => {
+                  onClose();
+                  onBrowseMenu?.();
+                }}
                 className="mt-2 px-5 py-2 rounded-full bg-[#6E4A3A] text-[#F9F6F1] text-xs font-bold uppercase tracking-wider"
               >
                 Browse the Menu

@@ -1054,6 +1054,7 @@ function StorefrontApp() {
         onUpdateQty={handleUpdateQty}
         onRemove={handleRemove}
         onSubmit={handleCheckout}
+        onBrowseMenu={() => navigateStore('/menu')}
       />
 
       <ItemCustomizationSheet
